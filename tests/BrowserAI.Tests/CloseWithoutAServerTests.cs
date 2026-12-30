@@ -64,6 +64,9 @@ internal sealed class CloseWithoutAServerTests
         await Assert.That(session.BrowserIsOpen).IsTrue()
             .Because("with no browser up nothing is asked of the server, and this would be about nothing");
 
+        // The call lets go of the countdown after its answer is out, and until then a countdown that runs out closes nothing.
+        await WaitUntilAsync(() => session.Idle!.ClosesAt is not null, "the call that brought the browser up never let go of the countdown");
+
         var closing = beginAsync();
 
         try

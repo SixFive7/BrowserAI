@@ -36,6 +36,10 @@ internal sealed class PagePermissionTests
     private static readonly string[] WithoutANameInPlaywright = ["background-fetch", "keyboard-lock", "pointer-lock"];
 
     /// <summary>The page: it reads every state and hands them to the site as a header of one request.</summary>
+    /// <remarks>
+    /// A question without an answer is given up, so that the table names it. Its time begins when the browser has answered
+    /// another question that was put after it: a browser that is only slow, as at a cold start, answers both.
+    /// </remarks>
     private const string Page =
         $$"""
         <!doctype html><title>permissions</title><script>
@@ -44,7 +48,7 @@ internal sealed class PagePermissionTests
           for (const descriptor of {{Descriptors}}) {
             const { name, ...rest } = descriptor;
             read[[name, ...Object.keys(rest).filter((key) => rest[key] === true && key !== 'userVisibleOnly')].join('+')] =
-              await Promise.race([navigator.permissions.query(descriptor).then((status) => status.state, (refused) => refused.name), new Promise((late) => setTimeout(() => late('no answer'), 5000))]);
+              await Promise.race([navigator.permissions.query(descriptor).then((status) => status.state, (refused) => refused.name), navigator.permissions.query({ name: 'geolocation' }).then(() => new Promise((late) => setTimeout(() => late('no answer'), 5000)))]);
           }
           await fetch('/read-by-' + location.pathname.slice(1), { headers: { 'x-permissions': JSON.stringify(read) } });
         })();

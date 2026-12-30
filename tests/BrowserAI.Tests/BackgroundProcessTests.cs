@@ -50,6 +50,7 @@ internal sealed class BackgroundProcessTests
 
         // The first relay opens the session and leaves a page in it.
         var first = await background.StartRelayAsync(scratch.Path);
+        var relay = first.ProcessId;
 
         try
         {
@@ -77,6 +78,9 @@ internal sealed class BackgroundProcessTests
             // The relay dies the way Codex ends a server: its job is terminated, with nothing sent first.
             await first.DisposeAsync();
         }
+
+        // The background has to have seen the first relay go: until then that relay drives the session.
+        _ = await background.WaitForLineAsync($"Relay {relay.ToString(CultureInfo.InvariantCulture)}-", " disconnected; ");
 
         // The next relay: the page is still there.
         await using var second = await background.StartRelayAsync(scratch.Path);
@@ -108,9 +112,12 @@ internal sealed class BackgroundProcessTests
 
         var marker = $"KEPT-{Guid.NewGuid():N}";
         var session = Path.Combine(scratch.Path, "kept-across-an-eof");
+        int relay;
 
         await using (var first = await background.StartRelayAsync(scratch.Path))
         {
+            relay = first.ProcessId;
+
             _ = await first.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
             _ = await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
@@ -133,6 +140,9 @@ internal sealed class BackgroundProcessTests
             // The relay ends on its own once its input has ended.
             await Assert.That(await first.CloseAndWaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
         }
+
+        // The background has to have seen the first relay go: until then that relay drives the session.
+        _ = await background.WaitForLineAsync($"Relay {relay.ToString(CultureInfo.InvariantCulture)}-", " disconnected; ");
 
         await using var second = await background.StartRelayAsync(scratch.Path);
 

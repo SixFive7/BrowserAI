@@ -150,7 +150,11 @@ internal static class BackgroundRecord
     /// reads as a crash. It does not throw for a failed write, because it runs in the hidden window's
     /// procedure at a sign-out and in an update's hand-over, where that would end the process halfway.
     /// </summary>
-    public static async Task<bool> EndedCleanlyAsync(string path, BackgroundEnd how, DateTimeOffset now)
+    /// <param name="path">The record.</param>
+    /// <param name="how">How this process ends.</param>
+    /// <param name="now">When it ends.</param>
+    /// <param name="patience">How long it waits for another change and for a reader. Only a test gives another time than <see cref="WriteBound"/>.</param>
+    public static async Task<bool> EndedCleanlyAsync(string path, BackgroundEnd how, DateTimeOffset now, TimeSpan? patience = null)
     {
         var ended = false;
 
@@ -160,10 +164,10 @@ internal static class BackgroundRecord
             {
                 if (await ReadAsync(path).ConfigureAwait(false) is { } state && IsOf(state, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess()))
                 {
-                    await WriteAsync(path, state with { Ended = how, EndedAt = now }).ConfigureAwait(false);
+                    await WriteAsync(path, state with { Ended = how, EndedAt = now }, patience).ConfigureAwait(false);
                     ended = true;
                 }
-            }).ConfigureAwait(false);
+            }, patience).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -210,11 +214,12 @@ internal static class BackgroundRecord
     /// <param name="exitCode">Its exit code, or <see langword="null"/> when it could not be read.</param>
     /// <param name="endedAt">When it ended, read from the process, or <see langword="null"/> from a relay that only found it gone.</param>
     /// <param name="now">The time of that find, which stands in the record until somebody knows better.</param>
+    /// <param name="patience">How long it waits for another change and for a reader. Only a test gives another time than <see cref="WriteBound"/>.</param>
     /// <remarks>
     /// Several relays write, some of them days later, and all of them have to name one time and the log of that day. So a
     /// find leaves alone what stands there, and the time at which the process ended is the same whoever reads it.
     /// </remarks>
-    public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset? endedAt, DateTimeOffset now)
+    public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset? endedAt, DateTimeOffset now, TimeSpan? patience = null)
     {
         var tells = false;
 
@@ -226,12 +231,12 @@ internal static class BackgroundRecord
 
                 if (told != state)
                 {
-                    await WriteAsync(path, told).ConfigureAwait(false);
+                    await WriteAsync(path, told, patience).ConfigureAwait(false);
                 }
 
                 tells = true;
             }
-        }).ConfigureAwait(false);
+        }, patience).ConfigureAwait(false);
 
         return tells;
     }
@@ -242,9 +247,10 @@ internal static class BackgroundRecord
     /// </summary>
     /// <param name="path">The record.</param>
     /// <param name="of">What the record said when the caller decided to remove it.</param>
-    /// <exception cref="IOException">Somebody kept the record open for longer than <see cref="WriteBound"/>.</exception>
+    /// <param name="patience">How long it waits for another change and for a reader. Only a test gives another time than <see cref="WriteBound"/>.</param>
+    /// <exception cref="IOException">Somebody kept the record open for longer than that.</exception>
     /// <exception cref="UnauthorizedAccessException">The record may not be removed.</exception>
-    public static async Task ClearAsync(string path, BackgroundRecordState of)
+    public static async Task ClearAsync(string path, BackgroundRecordState of, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(of);
 
@@ -252,9 +258,9 @@ internal static class BackgroundRecord
         {
             if (await ReadAsync(path).ConfigureAwait(false) is { } state && IsOf(state, of.ProcessId, of.CreatedFileTime))
             {
-                await WaitingAReaderOutAsync(() => FileSystemThread.DeleteFileAsync(path)).ConfigureAwait(false);
+                await WaitingAReaderOutAsync(() => FileSystemThread.DeleteFileAsync(path), patience).ConfigureAwait(false);
             }
-        }).ConfigureAwait(false);
+        }, patience).ConfigureAwait(false);
     }
 
     /// <summary>Reads a record, or <see langword="null"/> when there is none or it cannot be read.</summary>
@@ -344,7 +350,7 @@ internal static class BackgroundRecord
     private static DateTimeOffset? Time(JsonElement root, string name) =>
         WireJson.TextMember(root, name) is { } text ? DateTimeOffset.Parse(text, CultureInfo.InvariantCulture) : null;
 
-    private static async Task WriteAsync(string path, BackgroundRecordState state)
+    private static async Task WriteAsync(string path, BackgroundRecordState state, TimeSpan? patience = null)
     {
         _ = await FileSystemThread.CreateDirectoryAsync(Path.GetDirectoryName(path)!).ConfigureAwait(false);
 
@@ -405,7 +411,7 @@ internal static class BackgroundRecord
 
         try
         {
-            await WaitingAReaderOutAsync(() => FileSystemThread.MoveFileAsync(temporary, path, overwrite: true)).ConfigureAwait(false);
+            await WaitingAReaderOutAsync(() => FileSystemThread.MoveFileAsync(temporary, path, overwrite: true), patience).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -431,7 +437,7 @@ internal static class BackgroundRecord
     /// Without the lock when Windows does not give it, or when somebody has it for longer than <see cref="WriteBound"/>:
     /// a background that wrote no record would be worse than two changes that meet.
     /// </remarks>
-    private static async Task WhileNobodyElseChangesItAsync(string path, Func<Task> change)
+    private static async Task WhileNobodyElseChangesItAsync(string path, Func<Task> change, TimeSpan? patience = null)
     {
         MachineMutex? mutex = null;
         MutexHold? hold = null;
@@ -439,7 +445,7 @@ internal static class BackgroundRecord
         try
         {
             mutex = MachineMutex.Create(LockNameFor(path));
-            hold = await mutex.HoldAsync(WriteBound).ConfigureAwait(false);
+            hold = await mutex.HoldAsync(patience ?? WriteBound).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or IOException or NotSupportedException)
         {
@@ -466,9 +472,9 @@ internal static class BackgroundRecord
     /// Windows refuses to rename over a file that anybody has open, also when it is shared for deletion, and to delete
     /// one that is open without that share. A reader takes the record in one call.
     /// </remarks>
-    private static async Task WaitingAReaderOutAsync(Func<Task> change)
+    private static async Task WaitingAReaderOutAsync(Func<Task> change, TimeSpan? patience)
     {
-        var deadline = Environment.TickCount64 + (long)WriteBound.TotalMilliseconds;
+        var deadline = Environment.TickCount64 + (long)(patience ?? WriteBound).TotalMilliseconds;
 
         while (true)
         {

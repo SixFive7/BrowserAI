@@ -191,6 +191,9 @@ internal sealed class SettingsHoldBackTests
         await OpenAsync(harness, directory, Settings(headed: false));
         _ = await NavigateAsync(harness, directory, "the call that starts the browser");
 
+        // The call lets go of the countdown after its answer is out, and while it has not, no moment of a close is known.
+        await WaitUntilAsync(() => harness.Host.Sessions.Countdowns().Single().ClosesAt is not null, "the call that started the browser never let go of the countdown");
+
         var before = rig.SessionChildren[^1];
         var asked = Settings(headed: true, idle: 60);
 

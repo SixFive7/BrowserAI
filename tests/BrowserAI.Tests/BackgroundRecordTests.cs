@@ -214,7 +214,9 @@ internal sealed class BackgroundRecordTests
 
         await Assert.That(hold.Held).IsTrue();
 
-        var exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43));
+        // The relay waits for the lock for as long as the write below can take. After its own bound it would go on
+        // without the lock, and find the old record when that write is late.
+        var exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), TestDefaults.InProcessHang);
 
         // The next background's own write, which has the lock.
         await HandWrittenRecord.WriteAsync(path, Next, Created);
@@ -435,22 +437,23 @@ internal sealed class BackgroundRecordTests
 
         Task<bool> ending;
 
-        // A reader that opened the record as BackgroundRecord.ReadAsync does, held for a tenth of the bound.
+        // A reader that opened the record as BackgroundRecord.ReadAsync does, held for a tenth of the bound. This write
+        // has more time than the bound, because the test itself can be late to let the reader go.
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
-            ending = Task.Run(() => BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Stopped, StartedAt.AddHours(1)));
+            ending = Task.Run(() => BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Stopped, StartedAt.AddHours(1), TestDefaults.InProcessHang));
 
             await Task.Delay(BackgroundRecord.WriteBound / 10);
 
             await Assert.That(ending.IsCompleted).IsFalse()
-                .Because("a write gave up while a reader held the record for a tenth of its bound");
+                .Because("a write did not wait for a reader that held the record");
         }
 
         await Assert.That(await ending.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.Stopped);
         await Assert.That(Beside(path)).IsEqualTo(Path.GetFileName(path)).Because("a write that waited left a file of its own beside the record");
 
-        // A reader that holds it past the bound: the write gives up and the record is as it was.
+        // A reader that holds it past the program's own bound: the write gives up and the record is as it was.
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
             await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Update, StartedAt.AddHours(2))).IsFalse();
@@ -473,12 +476,13 @@ internal sealed class BackgroundRecordTests
 
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
-            clearing = Task.Run(() => BackgroundRecord.ClearAsync(path, record));
+            // With more time than the bound, because the test itself can be late to let the reader go.
+            clearing = Task.Run(() => BackgroundRecord.ClearAsync(path, record, TestDefaults.InProcessHang));
 
             await Task.Delay(BackgroundRecord.WriteBound / 10);
 
             await Assert.That(clearing.IsCompleted).IsFalse()
-                .Because("a clear gave up while a reader held the record for a tenth of its bound");
+                .Because("a clear did not wait for a reader that held the record");
         }
 
         await clearing.WaitAsync(TestDefaults.InProcessHang);

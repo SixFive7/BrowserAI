@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 
@@ -237,18 +238,16 @@ internal sealed class DedicatedThreadTests
 
         await Assert.That(once).IsEqualTo(1);
 
-        // A holder that stays is waited for as long as the caller says, and is then the answer.
-        var kept = 0;
+        // A holder that stays is waited for as long as the caller says, and is then the answer. The time is read and not
+        // the number of tries, because one try can take the whole time on a busy PC.
+        var budget = TimeSpan.FromMilliseconds(100);
+        var waited = Stopwatch.StartNew();
 
         _ = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => FileSystemThread.WaitOutABusyDestinationAsync(
-            () =>
-            {
-                kept++;
-                return Task.FromException(new UnauthorizedAccessException("Access to the path is denied."));
-            },
-            TimeSpan.FromMilliseconds(100)).WaitAsync(TestDefaults.InProcessHang));
+            static () => Task.FromException(new UnauthorizedAccessException("Access to the path is denied.")),
+            budget).WaitAsync(TestDefaults.InProcessHang));
 
-        await Assert.That(kept).IsGreaterThan(1);
+        await Assert.That(waited.Elapsed).IsGreaterThanOrEqualTo(budget);
 
         // A real record, held open the way a reader holds it.
         using var scratch = await ScratchDirectory.CreateAsync("file-system-thread-replace");
