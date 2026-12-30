@@ -528,9 +528,15 @@ internal abstract class JsonLinesTransport : TransportBase
 
         if (JsonLines.TryReadPayload(frame, out var payload))
         {
-            _watched[id] = payload;
+            Keep(id, payload);
         }
     }
+
+    /// <summary>
+    /// Keeps an answer's bytes for the call that waits for them. A long answer takes a while to copy, and one whose
+    /// call has ended meanwhile is not kept: nobody would take it out again.
+    /// </summary>
+    internal void Keep(RequestId id, VerbatimPayload payload) => _ = _watched.TryUpdate(id, payload, null);
 
     /// <summary>What a caller reads of an answer that is no JSON-RPC message.</summary>
     private const string Unreadable =

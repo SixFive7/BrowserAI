@@ -122,6 +122,31 @@ internal sealed class JsonLinesTransportTests
         await Assert.That(IdsOf(connection.Written)).IsEqualTo("1 | 2");
     }
 
+    /// <summary>
+    /// An answer whose call ended while its bytes were copied is not kept. Nobody takes it out again, and it can be as
+    /// large as a picture of a whole page.
+    /// </summary>
+    [Test]
+    public async Task AnAnswerWhoseCallEndedWhileItWasCopiedIsNotKept()
+    {
+        await using var connection = new RecordingConnection(afterTheFirstWrite: static () => Task.CompletedTask);
+        await using var transport = new PipeServerTransport(connection, "the suite's stream");
+
+        var waits = new RequestId("waits");
+        var ended = new RequestId("ended");
+        var answer = new VerbatimPayload("{}"u8.ToArray(), IsError: false);
+
+        transport.Watch(waits);
+        transport.Watch(ended);
+        transport.Forget(ended);
+
+        transport.Keep(waits, answer);
+        transport.Keep(ended, answer);
+
+        await Assert.That(transport.TryTakePayload(waits, out _)).IsTrue();
+        await Assert.That(transport.TryTakePayload(ended, out _)).IsFalse();
+    }
+
     private static JsonRpcResponse Answer(int id, string text) =>
         new() { Id = new RequestId(id), Result = new JsonObject { ["text"] = text } };
 
