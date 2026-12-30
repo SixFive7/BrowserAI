@@ -777,8 +777,9 @@ internal sealed partial class SessionStoreConnection
         return counted <= most ? counted : throw NotOurRecord(Path, "its log holds more calls than any session makes");
     }
 
-    /// <summary>When the newest call that used the session was made, as it is stored, or <see langword="null"/> when there is none.</summary>
+    /// <summary>When the newest call that used the session ended, or was made while it has not, as it is stored. <see langword="null"/> when there is none.</summary>
     /// <remarks>
+    /// Its end, because a clock that is set back while it runs leaves its beginning in the future.
     /// Rows of <c>browserai_catch_up</c> are passed over: every look leaves one, and reading an old session must
     /// not make it look used today. The order is the row's id and not its time, because a clock can be moved.
     /// </remarks>
@@ -795,7 +796,7 @@ internal sealed partial class SessionStoreConnection
         }
 
         using var statement = _database.Prepare(
-            "SELECT at FROM (SELECT at, tool FROM log ORDER BY id DESC LIMIT ?) WHERE tool <> ? LIMIT 1;");
+            "SELECT COALESCE(settled_at, at) FROM (SELECT at, settled_at, tool FROM log ORDER BY id DESC LIMIT ?) WHERE tool <> ? LIMIT 1;");
 
         return statement.BindInt64(1, most).BindText(2, SessionToolSurface.CatchUp).Step() ? statement.TextAt(0) : null;
     }

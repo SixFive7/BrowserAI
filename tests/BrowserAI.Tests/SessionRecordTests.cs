@@ -292,6 +292,35 @@ internal sealed class SessionRecordTests
     }
 
     /// <summary>
+    /// A clock can also be set back while a call runs, a close above all, which waits for a page. The call then began in
+    /// what is the future by now, and its end is the last use.
+    /// </summary>
+    [Test]
+    public async Task ACallDuringWhichTheClockWasSetBackIsTheLastUseByItsEnd()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("record-closed-before-the-clock");
+        var path = NewSession(scratch, "closed");
+        var noon = new DateTimeOffset(2030, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var end = noon.AddMinutes(-55);
+
+        await using (var store = await SessionStore.OpenForWritingAsync(path.DataFile))
+        {
+            await store.AppendAsync(new StoredStatement(RecordFields.Directory, SessionRecordReader.Stamp(noon.AddMinutes(-5)), path.FullPath));
+            await store.AppendAsync(new StoredStatement(RecordFields.Opened, SessionRecordReader.Stamp(noon.AddMinutes(-5)), SessionToolSurface.Init));
+
+            var row = await store.AppendLogAsync(SessionRecordReader.Stamp(noon), SessionToolSurface.Close, "the close", SessionStore.InFlight);
+
+            // While it has not ended, its beginning is all there is.
+            await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastUsed).IsEqualTo(noon);
+
+            await store.AppendAsync(new StoredStatement(RecordFields.Closed, SessionRecordReader.Stamp(end), new RecordedClose(SessionCloseCause.Caller).Write()));
+            _ = await store.RunAsync(opened => opened.Settle(row, SessionStore.Successful, SessionRecordReader.Stamp(end.AddSeconds(1)), failure: null));
+        }
+
+        await Assert.That((await SessionLock.ReadRecordAsync(path))!.LastUsed).IsEqualTo(end.AddSeconds(1));
+    }
+
+    /// <summary>
     /// A call that worked has given its answer to the caller, and a copy here would make the record a transcript of
     /// every page. What a failed call said cannot be found again.
     /// </summary>

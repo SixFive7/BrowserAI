@@ -80,7 +80,7 @@ internal sealed class SessionRecord
     /// <summary>When this session was created: the time of the first statement in the record, also when a clock that was set back gave a later one an earlier time.</summary>
     public required DateTimeOffset Created { get; init; }
 
-    /// <summary>When the session was last used: the time of the last statement, or of the newest log row that is not a look when that is later.</summary>
+    /// <summary>When the session was last used: the time of the last statement, or of the end of the newest call that is not a look when that is later.</summary>
     public required DateTimeOffset LastUsed { get; init; }
 
     /// <summary>The path the newest <c>directory</c> statement names.</summary>
