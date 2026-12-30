@@ -630,6 +630,61 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
+    /// A background that came while the start waited is asked and not ended: another start has ended the hung one, and the
+    /// new one has had none of its time.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundThatCameDuringTheWaitIsAskedAndNotEnded()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-another-came");
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
+
+        // The hung one, and the one after it. Both are this process here, and only the time tells them apart.
+        var created = ProcessLiveness.CreationTimeOfThisProcess();
+
+        await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, created - 1);
+
+        var ended = new ConcurrentQueue<long>();
+        var tasks = new ScriptedLogonTasks();
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        using var logs = new CapturingLoggerProvider();
+
+        try
+        {
+            var shown = await OpenAsync(
+                scratch.Settings(tasks) with
+                {
+                    HandOutBound = PersonStart.LookInterval,
+                    HungBound = PersonStart.LookInterval * 30,
+                    TellThePerson = async (_, _) =>
+                    {
+                        await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, created);
+                        background.Verbs.HoldsShow = false;
+                    },
+                    EndProcess = (_, at, _) =>
+                    {
+                        ended.Enqueue(at);
+                        return null;
+                    },
+                },
+                page: null,
+                logs);
+
+            await Assert.That(ended).IsEmpty();
+            await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
+            await Assert.That(Lines(logs, 6108)).IsEmpty();
+            await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson}");
+            await Assert.That((await BackgroundRecord.ReadAsync(scratch.RecordPath))?.CreatedFileTime).IsEqualTo(created);
+        }
+        finally
+        {
+            background.Verbs.Release();
+        }
+    }
+
+    /// <summary>
     /// A start shows one box however often it waits, promises a restart only where there is an install
     /// to restart, and says in a last box that no page came.
     /// </summary>

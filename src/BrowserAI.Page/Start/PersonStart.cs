@@ -185,6 +185,7 @@ internal static partial class PersonStart
     {
         var parameters = page is { Length: > 0 } named ? $"{{\"page\":\"{JsonEncodedText.Encode(named)}\"}}" : null;
         var box = new WaitingBox(settings, logger);
+        var before = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
         var answer = await AskForThePageAsync(settings, parameters, box, endsAHungOne: settings.InstallRoot is not null).ConfigureAwait(false);
 
         switch (answer.Outcome)
@@ -200,7 +201,7 @@ internal static partial class PersonStart
                 return ThePipeIsNotOurs(answer, logger);
 
             case BackgroundAnswerOutcome.NoAnswer:
-                if (await EndTheHungBackgroundAsync(settings, answer.ServerProcessId, answer.Sentence, logger).ConfigureAwait(false) is { } why)
+                if (await EndTheHungBackgroundAsync(settings, before, answer.ServerProcessId, answer.Sentence, logger).ConfigureAwait(false) is { } why)
                 {
                     return why;
                 }
@@ -518,10 +519,28 @@ internal static partial class PersonStart
     /// <summary>A reason without its own full stop, for a log line that puts one behind it.</summary>
     private static string Clause(string why) => why.TrimEnd().TrimEnd('.');
 
-    /// <summary>Ends a hung background. Answers <see langword="null"/> when it was ended, and otherwise what the person reads.</summary>
-    private static async Task<PersonStartEnd.NoPage?> EndTheHungBackgroundAsync(PersonStartSettings settings, int? processId, string? why, ILogger logger)
+    /// <summary>
+    /// Ends a hung background. Answers <see langword="null"/> when it is gone, and otherwise what the person reads.
+    /// </summary>
+    /// <remarks>
+    /// It ends only the one that was asked from the beginning. Another start can have ended that one meanwhile, and the
+    /// background that came after it has had none of the time that a background gets. The start goes on as if this one
+    /// had ended it, and asks the new one.
+    /// </remarks>
+    /// <param name="settings">What the start works with.</param>
+    /// <param name="before">The record from before the wait.</param>
+    /// <param name="processId">The process that took the connection, or <see langword="null"/> when none did.</param>
+    /// <param name="why">Why it counts as hung.</param>
+    /// <param name="logger">Where it is written down.</param>
+    private static async Task<PersonStartEnd.NoPage?> EndTheHungBackgroundAsync(PersonStartSettings settings, BackgroundRecordState? before, int? processId, string? why, ILogger logger)
     {
         var record = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
+
+        if (settings.InstallRoot is not null && (record?.ProcessId != before?.ProcessId || record?.CreatedFileTime != before?.CreatedFileTime))
+        {
+            PersonStartLog.AnotherCame(logger, before?.ProcessId ?? 0, record?.ProcessId ?? 0);
+            return null;
+        }
 
         // A pipe that stayed busy gave no connection to read a pid from, so the record's is used. It is
         // verified below like any other: its creation time, and its image under the install root.
@@ -616,6 +635,9 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6117, Level = LogLevel.Warning, Message = "BrowserAI's updater still runs after {Seconds} s, so this start opens no page and starts no background. An update that was installed starts one, unless its task is disabled or deleted.")]
     public static partial void UpdaterStillRuns(ILogger logger, double seconds);
+
+    [LoggerMessage(EventId = 6122, Level = LogLevel.Information, Message = "The background changed while this start waited: its record named pid {Before} and names pid {Now} now (0 is none). Nothing is ended, and the one that runs now is asked.")]
+    public static partial void AnotherCame(ILogger logger, int before, int now);
 
     [LoggerMessage(EventId = 6118, Level = LogLevel.Error, Message = "This start opens no page and starts no background. {Why}")]
     public static partial void PipeNotOurs(ILogger logger, string why);
