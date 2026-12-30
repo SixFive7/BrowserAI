@@ -159,9 +159,9 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A reinstall first looks whether it can start the download, and deletes nothing when it cannot.**
   That is so when Node, or the file that starts Playwright, is missing or empty in BrowserAI's own folder,
-  when nothing can be written in the folder for downloads, and when there is a session in a folder that the
-  install empties. The answer names the file or the folder. A reinstall that is cancelled before it deletes
-  something leaves the browser there too.
+  when another program holds a file of Playwright there, when nothing can be written in the folder for
+  downloads, and when there is a session in a folder that the install empties. The answer names the file or
+  the folder. A reinstall that is cancelled before it deletes something leaves the browser there too.
 
 - 🐛 **When another program holds the browsers' folder, an agent is told so after a minute.**
   Opening a session waited for as long as that took, and called it a reinstall.

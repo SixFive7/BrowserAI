@@ -84,11 +84,16 @@ internal sealed class ReinstallBrowserTests
 
         // The size it removed is reported, because the caller should see what a delete cost.
         await Assert.That(text).Contains("MiB");
+
+        // What it tried out in the folder for downloads before the delete has gone again.
+        var downloads = BrowserProvisioner.DownloadDirectoryOf(sessions.Environment.Paths.BrowsersDirectory, ProvisionedBrowsers.Chromium);
+
+        await Assert.That(string.Join("|", Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(downloads)!, "*", SearchOption.AllDirectories))).IsEqualTo(downloads);
     }
 
     /// <summary>
-    /// A BrowserAI whose own files are incomplete, or that cannot write where a browser is downloaded to, could delete a
-    /// browser and not install one. So it deletes nothing and names the file or the folder.
+    /// A BrowserAI whose own files are incomplete or cannot be read, or that cannot write where a browser is downloaded
+    /// to, could delete a browser and not install one. So it deletes nothing and names the file or the folder.
     /// </summary>
     /// <param name="target">What is to be installed again.</param>
     /// <param name="fault">What stops an installer.</param>
@@ -99,10 +104,15 @@ internal sealed class ReinstallBrowserTests
     [Arguments(ProvisionedBrowsers.Shared, "an empty cli.js")]
     [Arguments(ProvisionedBrowsers.Chromium, "an empty node.exe")]
     [Arguments(ProvisionedBrowsers.Shared, "an empty node.exe")]
+    [Arguments(ProvisionedBrowsers.Chromium, "a cli.js that somebody holds")]
+    [Arguments(ProvisionedBrowsers.Shared, "a cli.js that somebody holds")]
+    [Arguments(ProvisionedBrowsers.Chromium, "a script behind cli.js that somebody holds")]
     [Arguments(ProvisionedBrowsers.Chromium, "a file where the downloads go")]
     [Arguments(ProvisionedBrowsers.Shared, "a file where the downloads go")]
     [Arguments(ProvisionedBrowsers.Chromium, "no right to write a download")]
     [Arguments(ProvisionedBrowsers.Shared, "no right to write a download")]
+    [Arguments(ProvisionedBrowsers.Chromium, "no right to make the folder for a download again")]
+    [Arguments(ProvisionedBrowsers.Shared, "no right to make the folder for a download again")]
     public async Task ItDeletesNothingWhenNoInstallerCouldFollow(string target, string fault)
     {
         using var scratch = await ScratchDirectory.CreateAsync("reinstall-incomplete-payload");
@@ -133,6 +143,7 @@ internal sealed class ReinstallBrowserTests
         var downloads = BrowserProvisioner.DownloadDirectoryOf(browsers, target is ProvisionedBrowsers.Shared ? ProvisionedBrowsers.SharedInstallTarget : target);
         var kept = Path.Combine(downloads, "of-another-download.zip");
         var named = payload.PlaywrightMcpCli;
+        var held = default(string);
 
         switch (fault)
         {
@@ -152,6 +163,16 @@ internal sealed class ReinstallBrowserTests
                 await File.WriteAllBytesAsync(named, []);
                 break;
 
+            case "a cli.js that somebody holds":
+                held = named;
+                break;
+
+            case "a script behind cli.js that somebody holds":
+                held = named = Path.Combine(Path.GetDirectoryName(payload.BrowsersManifest)!, "lib", "loaded-by-cli.js");
+                _ = Directory.CreateDirectory(Path.GetDirectoryName(held)!);
+                await File.WriteAllTextAsync(held, "// Never run here.");
+                break;
+
             case "a file where the downloads go":
                 named = downloads;
                 await File.WriteAllTextAsync(Path.GetDirectoryName(downloads)!, "not a folder");
@@ -164,9 +185,19 @@ internal sealed class ReinstallBrowserTests
                 break;
         }
 
-        using var denial = fault is "no right to write a download"
-            ? DirectoryDenial.Apply(downloads, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None)
-            : null;
+        using var denial = fault switch
+        {
+            "no right to write a download" => DirectoryDenial.Apply(downloads, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None),
+
+            // An installer empties the folder by deleting it, and makes it again.
+            "no right to make the folder for a download again" => DirectoryDenial.Apply(Path.GetDirectoryName(downloads)!, FileSystemRights.CreateDirectories, InheritanceFlags.None, PropagationFlags.None),
+            _ => null,
+        };
+
+        // Its size and its date can still be read.
+        await using var holder = held is null
+            ? null
+            : new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous);
 
         var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
         var text = TextOf(answer);

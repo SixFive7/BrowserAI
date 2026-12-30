@@ -197,6 +197,10 @@ internal sealed partial class BrowserProvisioner : IDisposable
     /// </remarks>
     public Func<string, long, long> WeighBrowsersRoot { get; init; } = static (root, previous) => ObservedBytes([root], previous);
 
+    /// <summary>What a folder weighs that a reinstall is about to delete, or <c>-1</c> for unknown, because zero would say that nothing was there.</summary>
+    /// <remarks>A test replaces it, to cancel the reinstall while it weighs.</remarks>
+    public Func<string, long> WeighRemoved { get; init; } = static directory => FolderWeight.OfAllHere(directory) ?? -1;
+
     /// <summary>The browsers root this provisioner installs into. Always absolute.</summary>
     public string BrowsersDirectory { get; }
 

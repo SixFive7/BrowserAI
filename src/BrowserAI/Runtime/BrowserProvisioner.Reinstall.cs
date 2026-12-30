@@ -99,28 +99,28 @@ internal sealed partial class BrowserProvisioner
     {
         var downloads = DownloadDirectoryOf(BrowsersDirectory, ProvisionedBrowsers.IsShared(target) ? ProvisionedBrowsers.SharedInstallTarget : target);
 
+        if (await FileSystemThread.RunAsync(_payload.WhyUnusableHere).ConfigureAwait(false) is { } unusable)
+        {
+            return unusable;
+        }
+
         try
         {
-            await FileSystemThread.RunAsync(() =>
-            {
-                _payload.Verify();
-                TryToWriteInHere(downloads);
-            }).ConfigureAwait(false);
-        }
-        catch (FileNotFoundException incomplete)
-        {
-            return incomplete.Message;
+            await FileSystemThread.RunAsync(() => TryToWriteInHere(downloads)).ConfigureAwait(false);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
-            return $"a browser is downloaded into '{downloads}', and no file can be made there. {refused.Message}";
+            return $"a browser is downloaded into '{downloads}', and no file or folder can be made there. {refused.Message}";
         }
 
         return await JobLauncher.WhyNotAProgramAsync(_payload.NodeExecutable).ConfigureAwait(false)
             ?? await ASessionInTheWayAsync(await ManifestAsync().ConfigureAwait(false), directories).ConfigureAwait(false);
     }
 
-    /// <summary>Makes a folder, and a file in it that goes at once, which is how the start of an installer begins.</summary>
+    /// <summary>
+    /// Makes a folder, and a file in it and a folder beside it that go at once. The start of an installer deletes the
+    /// folder and makes it again, and whether that may be is the right of the folder above.
+    /// </summary>
     /// <remarks>
     /// What is in the folder stays, because another process may be downloading into it. The file is empty: a full disk is
     /// no reason to refuse, because the delete makes room.
@@ -130,6 +130,11 @@ internal sealed partial class BrowserProvisioner
         _ = FileSystemThread.Here.CreateDirectory(directory);
 
         File.OpenHandle(Path.Combine(directory, $"{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.Asynchronous | FileOptions.DeleteOnClose).Dispose();
+
+        var beside = $"{directory}-{Guid.NewGuid():N}.tmp";
+
+        _ = FileSystemThread.Here.CreateDirectory(beside);
+        TreeDelete.RemoveHere(beside, []);
     }
 
     /// <summary>Where each shared component is, or would be, in the order of <see cref="ProvisionedBrowsers.SharedComponents"/>.</summary>
@@ -193,7 +198,7 @@ internal sealed partial class BrowserProvisioner
                 return (false, true, 0, []);
             }
 
-            var removedBytes = await FileSystemThread.RunAsync(() => SizeOfHere(directory)).ConfigureAwait(false);
+            var removedBytes = await FileSystemThread.RunAsync(() => WeighRemoved(directory)).ConfigureAwait(false);
             var failures = new List<string>();
 
             // After the weighing, which can take long: this is the last moment at which nothing has gone.
@@ -248,10 +253,7 @@ internal sealed partial class BrowserProvisioner
                 acquired.Add(held);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-            begins?.Invoke();
-
-            return await RebuildSharedAsync(directories).ConfigureAwait(false);
+            return await RebuildSharedAsync(directories, begins, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -269,12 +271,16 @@ internal sealed partial class BrowserProvisioner
 
     /// <summary>The delete and the install of the shared components, with every mutex held.</summary>
     /// <remarks>One run of the installer brings every component that is missing, and each is then checked by its own marker.</remarks>
-    private async Task<ReinstallOutcome> RebuildSharedAsync(IReadOnlyList<string> directories)
+    private async Task<ReinstallOutcome> RebuildSharedAsync(IReadOnlyList<string> directories, Action? begins, CancellationToken cancellationToken)
     {
-        var sizes = await FileSystemThread.RunAsync(() => directories.Select(SizeOfHere).ToList()).ConfigureAwait(false);
+        var sizes = await FileSystemThread.RunAsync(() => directories.Select(WeighRemoved).ToList()).ConfigureAwait(false);
         var removedBytes = sizes.Contains(-1) ? -1 : sizes.Sum();
         var failures = new List<string>();
         var touched = false;
+
+        // After the weighing, as for a family.
+        cancellationToken.ThrowIfCancellationRequested();
+        begins?.Invoke();
 
         foreach (var directory in directories)
         {
@@ -361,7 +367,4 @@ internal sealed partial class BrowserProvisioner
         {
             Directories = directories,
         };
-
-    /// <summary>What a folder weighs, or <c>-1</c> for unknown, because zero would say that nothing was there.</summary>
-    private static long SizeOfHere(string directory) => FolderWeight.OfAllHere(directory) ?? -1;
 }

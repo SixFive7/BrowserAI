@@ -1164,6 +1164,58 @@ internal sealed partial class ProvisioningTests
     }
 
     /// <summary>
+    /// A reinstall that is cancelled while it looks how much there is to delete deletes nothing. That look can take
+    /// long on a slow disk, and nothing has gone before it ends.
+    /// </summary>
+    [Test]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Shared)]
+    public async Task AReinstallCancelledWhileItWeighsDeletesNothing(string target)
+    {
+        using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
+        using var scratch = await ScratchDirectory.CreateAsync("provision-cancelled-weighing");
+
+        var root = Path.Combine(scratch.Path, "browsers");
+        var began = false;
+        var installs = 0;
+        string[] directories = target is ProvisionedBrowsers.Shared
+            ? [.. BrowserAiPaths.SharedComponentDirectoriesIn(root)]
+            : [Path.Combine(root, RigSessionEnvironment.ChromiumDirectoryName)];
+
+        foreach (var directory in directories)
+        {
+            await InstallationMarker.WriteAsync(directory);
+        }
+
+        using var cancelled = new CancellationTokenSource();
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, Quick())
+        {
+            WeighRemoved = _ =>
+            {
+                cancelled.Cancel();
+                return 0;
+            },
+            StartInstaller = (_, _) =>
+            {
+                installs++;
+                return Task.FromResult<IInstallerRun>(FakeInstaller.SucceedingForAll(directories, TimeSpan.Zero));
+            },
+        };
+
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => target is ProvisionedBrowsers.Shared
+            ? provisioner.ReinstallSharedAsync(() => began = true, cancelled.Token)
+            : provisioner.ReinstallAsync(target, () => began = true, cancelled.Token));
+
+        await Assert.That(began).IsFalse();
+        await Assert.That(installs).IsEqualTo(0);
+
+        foreach (var directory in directories)
+        {
+            await Assert.That(File.Exists(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
+        }
+    }
+
+    /// <summary>
     /// Which calls need the program that writes a video, by the browser and the file name: Chromium writes
     /// an <c>.mp4</c> itself, and that is what it records when no name is given.
     /// </summary>

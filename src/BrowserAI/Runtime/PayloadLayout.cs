@@ -49,4 +49,32 @@ internal sealed class PayloadLayout(string? root = null)
             }
         }
     }
+
+    /// <summary>Why Playwright could not be run from the payload, or <see langword="null"/> when it could: <see cref="Verify"/>, and whether every file of it can be read.</summary>
+    /// <remarks>
+    /// For a caller that deletes a browser which only Playwright's installer brings back. Every file is opened, because the
+    /// installer loads many, and one that another program holds stops it. Runs on the file-system thread.
+    /// </remarks>
+    public string? WhyUnusableHere()
+    {
+        try
+        {
+            Verify();
+
+            foreach (var file in FileSystemThread.Here.Files(Path.Combine(Root, "mcp"), "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }))
+            {
+                File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous).Dispose();
+            }
+
+            return null;
+        }
+        catch (FileNotFoundException incomplete)
+        {
+            return incomplete.Message;
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return $"a download needs BrowserAI's own files, and one of them cannot be read. {refused.Message}";
+        }
+    }
 }
