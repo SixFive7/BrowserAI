@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BrowserAI.Protocol;
 using BrowserAI.Sessions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -136,9 +137,21 @@ internal sealed class CallInHand
         && (!_ready.Task.IsCompleted || lastCall <= Came);
 
     /// <summary>Whether it asks for the same as another call (<see cref="WhatItAsks"/>). Not when either cannot be read.</summary>
-    /// <remarks>As elements, because the comparison of nodes throws at a name that comes twice further down, and that would end the connection.</remarks>
-    public bool Asks(JsonObject? asks) =>
-        _asks is not null && asks is not null && JsonElement.DeepEquals(JsonElement.Parse(_asks.ToJsonString()), JsonElement.Parse(asks.ToJsonString()));
+    /// <remarks>
+    /// As elements, because the comparison of nodes throws at a name that comes twice further down. Half a character beside such
+    /// a name passes the look and throws here. Either would end the connection.
+    /// </remarks>
+    public bool Asks(JsonObject? asks)
+    {
+        try
+        {
+            return _asks is not null && asks is not null && JsonElement.DeepEquals(JsonElement.Parse(_asks.ToJsonString()), JsonElement.Parse(asks.ToJsonString()));
+        }
+        catch (Exception failure) when (WireJson.IsUnreadable(failure))
+        {
+            return false;
+        }
+    }
 
     /// <summary>A copy of a call's arguments without <c>why</c>, or <see langword="null"/> for a call that cannot be read.</summary>
     public static JsonObject? WhatItAsks(JsonRpcRequest request)

@@ -367,6 +367,26 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
+    /// Half a character beside a name that comes twice passes the look at a call. It is no repeat of anything, and the
+    /// comparison with the first one does not end the connection.
+    /// </summary>
+    [Test]
+    public async Task ACallWithHalfACharacterBesideANameTwiceIsNoRepeatAndCostsNoOtherCall()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "half-a-character");
+        var value = await rig.GoSlowAsync(relay, "slow", directory, Navigate);
+
+        await relay.SendAsync(Call("odd", directory, Navigate, "twice").Replace("\"twice\"", """{"a":1,"a":2,"b":"\ud83d"}""", StringComparison.Ordinal));
+        rig.Release(Navigate);
+        await rig.IsReadyAsync(value);
+
+        await Assert.That((await FetchAsync(relay, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));
+    }
+
+    /// <summary>
     /// The sentence that a repeat reads is a block behind a tool's own error. A JSON-RPC error has no blocks, so
     /// there it stands in the message.
     /// </summary>
