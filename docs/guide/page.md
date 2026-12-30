@@ -58,7 +58,7 @@ Nothing can be closed from this page. An agent closes its own browser, a window 
 <img src="../../assets/page/storage-light.png" width="720" alt="The page Storage. It gives the size of all session folders together, of those open now and of those not open, and then lists every folder with its size, the largest first, each with a button that opens it.">
 </picture></p>
 
-Every session folder that BrowserAI knows, the largest first, with a button that opens it in Explorer. A copy you made yourself is not among them until an agent has opened it. BrowserAI never deletes one by itself. When nobody needs a session, ask an agent to destroy it. You can also delete its folder in Explorer, but look first whether another session lies inside it, because that one goes too.
+Every session folder that BrowserAI knows, the largest first, with a button that opens it in Explorer. A copy you made yourself is not among them until an agent has opened it. BrowserAI never deletes one by itself. When nobody needs a session, ask an agent to destroy it. You can also delete its folder in Explorer, once the page no longer says *Open now* beside it: BrowserAI has the folder open until its conversation has ended and its browser is closed. Look first whether another session lies inside it, because that one goes too.
 
 ## Your AI apps
 

@@ -186,7 +186,7 @@ internal sealed class ConversationsMapTests
 
         await Assert.That(pricing).Contains("<dt>Traces</dt><dd>checkout-total.zip<span class=\"dd-note\">Recordings Playwright can replay, in the session's output folder.</span></dd>");
         await Assert.That(pricing).Contains("<dt>Size</dt><dd>188 MB</dd>");
-        await Assert.That(pricing).Contains("<p class=\"keep-note\">BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it, and so can you: open its folder and delete it in Explorer.</p>");
+        await Assert.That(pricing).Contains("<p class=\"keep-note\">BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it. So can you, in Explorer, once the session is no longer on this page: BrowserAI has the folder open until its conversation has ended and its browser is closed. Look first whether another session lies inside it, because that one goes too.</p>");
         await Assert.That(pricing).Contains("<button type=\"button\" class=\"pick inline\" id=\"iu-s-" + OpaqueId.Of(Pricing) + "\" data-inspect=\"c-401-0\">");
         await Assert.That(pricing).Contains("This window is on your screen. While it is open, it holds back any update. Closing it ends the browser and keeps the session.");
         await Assert.That(history).Contains("No browser open. An agent can open it again.");
@@ -199,6 +199,30 @@ internal sealed class ConversationsMapTests
         // Nothing in the inspector leads to a page of one session.
         await Assert.That(html!).DoesNotContain("il-session-");
         await Assert.That(html).DoesNotContain(">Details</a>");
+    }
+
+    /// <summary>
+    /// Explorer does not warn anybody. So where the page sends a person there to delete a folder, it says until when
+    /// BrowserAI has the folder open, and that a session inside it goes too.
+    /// </summary>
+    [Test]
+    public async Task WhereThePageSpeaksOfDeletingInExplorerItSaysWhatToLookAtFirst()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Sessions.Snapshot = Mixed();
+
+        var sessions = (await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Sessions))).Body;
+        var storage = (await PageRig.GetAsync(rig.Root + "storage?tab=1")).Body;
+        var said = Regex.Matches(sessions, "<p class=\"keep-note\">.*?</p>").Select(static note => note.Value).ToList();
+
+        // Four sessions, each on the map and in the list.
+        await Assert.That(said.Count).IsEqualTo(8);
+
+        foreach (var words in said.Append(storage))
+        {
+            await Assert.That(words).Contains("in Explorer").And.Contains("its conversation has ended and its browser is closed").And.Contains("another session lies inside");
+        }
     }
 
     [Test]

@@ -228,6 +228,7 @@ internal sealed partial class UserPagesTests
     [Arguments("docs/reference/files.md", "You can delete a session's folder in Explorer", "Move out any other session")]
     [Arguments("docs/guide/sessions.md", "You can also delete the folder yourself in Explorer", "Explorer deletes that one too")]
     [Arguments("docs/guide/page.md", "Every session folder that BrowserAI knows", "that one goes too")]
+    [Arguments("docs/guide/page.md", "Every session folder that BrowserAI knows", "its conversation has ended and its browser is closed")]
     [Arguments("docs/guide/slow-calls.md", "**The same call sent again", "over the same connection")]
     [Arguments("docs/guide/slow-calls.md", "**The same call sent again", "is no other call")]
     [Arguments("docs/reference/for-agents.md", "| `still_running` with a value", "is no other call")]

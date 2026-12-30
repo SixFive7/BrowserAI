@@ -35,7 +35,7 @@ internal static class StorageContent
             .Append(PageContent.Crumbs(view.Tab, "Storage"))
             .Append(PageContent.Title(
                 "Storage",
-                "BrowserAI keeps a folder for each session, wherever its agent put it, and never deletes one on its own; this page deletes nothing either. A folder stays until the agent that made it deletes it, or you do: open its folder and delete it in Explorer."));
+                "BrowserAI keeps a folder for each session, wherever its agent put it, and never deletes one on its own; this page deletes nothing either. A folder stays until the agent that made it deletes it, or you do in Explorer. Leave one that is open now: BrowserAI has the folder open until its conversation has ended and its browser is closed. Look first whether another session lies inside the folder, because that one goes too."));
 
         PageContent.AppendNote(html, view.Note);
 

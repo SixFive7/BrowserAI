@@ -28,7 +28,7 @@ internal static class ConversationsContent
 
     private const string TracesOpen = " Each opens in Playwright's trace viewer, in a new tab.";
 
-    private const string KeepNote = "BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it, and so can you: open its folder and delete it in Explorer.";
+    private const string KeepNote = "BrowserAI never deletes a session folder on its own, and this page deletes nothing. The agent that made this one can delete it. So can you, in Explorer, once the session is no longer on this page: BrowserAI has the folder open until its conversation has ended and its browser is closed. Look first whether another session lies inside it, because that one goes too.";
 
     /// <summary>The order in which a conversation's strands are drawn: a window, a hidden browser, no browser open.</summary>
     private static readonly string[] StrandOrder = ["w", "h", "c"];
