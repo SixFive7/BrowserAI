@@ -264,7 +264,7 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
 
     /// <summary>
     /// Writes one record, or answers <see langword="false"/> when the caller must go on to the next file:
-    /// this one is full, or somebody holds its lock.
+    /// this one is full or of another day, or somebody holds its lock.
     /// </summary>
     /// <remarks>
     /// The length is read and the time is taken inside the lock, so the limit is exact and the records
@@ -280,8 +280,15 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
             return false;
         }
 
+        var now = _clock.GetUtcNow().UtcDateTime;
+
+        if (DayOf(now) != _currentDay)
+        {
+            return false;
+        }
+
         var length = RandomAccess.GetLength(handle);
-        var bytes = LineOf(record);
+        var bytes = LineOf(now, record);
 
         if (length + bytes.Length > _maxBytesPerFile)
         {
@@ -302,10 +309,10 @@ internal sealed class RollingFileWriter : ILogSink, IDisposable
     /// An AI decides how long the reason of a call is, and that reason is in the log. Without the cut one line would
     /// take a file past its size, and a day past what <see cref="FilesForWarnings"/> files hold.
     /// </remarks>
-    private byte[] LineOf(string record)
+    private byte[] LineOf(DateTime now, string record)
     {
         // LF and not CRLF, like every other file BrowserAI writes.
-        var line = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(_clock.GetUtcNow().UtcDateTime) + record + "\n");
+        var line = Encoding.UTF8.GetBytes(FileLoggerProvider.WriteStamp(now) + record + "\n");
 
         if (line.Length <= _maxBytesPerFile)
         {

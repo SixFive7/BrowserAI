@@ -1255,11 +1255,14 @@ internal sealed partial class ProcessLogTests
     }
 
     /// <summary>
-    /// A line can wait for the lock of a full file until after midnight. It gets the time of after the wait, so it goes
+    /// A line can wait for the lock of a file until after midnight. It gets the time of after the wait, so it goes
     /// into the new day's first file: whoever looks for what a crash left opens the files of that day.
     /// </summary>
+    /// <param name="full">Whether the file it waits at has no room for it.</param>
     [Test]
-    public async Task ALineThatMeetsMidnightAtAFullFileGoesIntoTheNewDay()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ALineThatMeetsMidnightAtTheLockGoesIntoTheNewDay(bool full)
     {
         const int FileBytes = 4096;
 
@@ -1273,7 +1276,7 @@ internal sealed partial class ProcessLogTests
 
         using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: clock))
         {
-            writer.Write(LogLevel.Information, "leaves no room" + new string('.', FileBytes - 64));
+            writer.Write(LogLevel.Information, "the line before it" + (full ? new string('.', FileBytes - 64) : string.Empty));
 
             // The first reading is for the day, the second for the line, once the lock is held.
             clock.AtTheNextReading(() => clock.Advance(lastTick));
@@ -1283,6 +1286,7 @@ internal sealed partial class ProcessLogTests
         string[] expected = ["browserai-19700101-000.log", "browserai-19700102-000.log"];
 
         await Assert.That(Directory.EnumerateFiles(scratch.Path).Select(static file => Path.GetFileName(file))).IsEquivalentTo(expected);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, expected[0]))).Contains("the line before it").And.DoesNotContain("the last line of a process that crashes");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, expected[1]))).Contains("the last line of a process that crashes");
     }
 
