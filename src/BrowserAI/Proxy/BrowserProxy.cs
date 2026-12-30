@@ -286,11 +286,17 @@ internal sealed partial class BrowserProxy : IAsyncDisposable
         await RefuseAsync(call, refusal).ConfigureAwait(false);
     }
 
+    /// <summary>The first thing in a call that cannot be read, in one of the three objects that are looked into here.</summary>
+    internal static JsonFault? WhatCannotBeRead(JsonRpcRequest call) =>
+        WireJson.Fault(call.Params)
+        ?? WireJson.Fault(WireJson.Member(call.Params, "arguments"))
+        ?? WireJson.Fault(WireJson.Member(call.Params, "_meta"));
+
     private async Task AnswerToolsCallAsync(CallInHand call, JsonRpcRequest request, CancellationToken cancellationToken)
     {
         // First, because nothing below can read such a call or send it on: half a character throws wherever
         // it is touched, and a name twice throws at the first look into the object.
-        if ((WireJson.Fault(request.Params) ?? WireJson.Fault(WireJson.Member(request.Params, "arguments"))) is { } fault)
+        if (WhatCannotBeRead(request) is { } fault)
         {
             await RefuseACallThatCannotBeReadAsync(call, request, fault).ConfigureAwait(false);
             return;

@@ -7,12 +7,14 @@ using System.Security.AccessControl;
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
+using BrowserAI.Protocol;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
+using ModelContextProtocol.Protocol;
 
 namespace BrowserAI.Tests;
 
@@ -542,6 +544,27 @@ internal sealed partial class ErrorCatalogueTests
         await Assert.That(rig.Child.FramesReceived.Select(FrameChannel.TextOf).Any(frame => frame.Contains(@"""url"":{""a"":1,""a"":2}", StringComparison.Ordinal))).IsTrue();
 
         Record(nameof(SessionErrors.CallCannotBeRead));
+    }
+
+    /// <summary>
+    /// One name twice is found in each object of a call that BrowserAI looks into, the call's own metadata among them.
+    /// Found later, the call would stand in the session's record without an end. Deeper ones are nobody's here.
+    /// </summary>
+    /// <remarks>
+    /// Asked of the check and not over a connection. While something listens to the tracing of the SDK (2.5.0), as TUnit
+    /// (1.96.0) does here and nothing does in the program, the SDK looks into the metadata first and answers by itself.
+    /// </remarks>
+    [Test]
+    [Arguments(@"{""name"":""browser_navigate"",""arguments"":{""url"":""a""},""_meta"":{""x"":1,""x"":2}}", true)]
+    [Arguments(@"{""name"":""browser_navigate"",""arguments"":{""url"":""a"",""url"":""b""}}", true)]
+    [Arguments(@"{""name"":""browser_navigate"",""name"":""browser_click""}", true)]
+    [Arguments(@"{""name"":""browser_navigate"",""arguments"":{""url"":{""x"":1,""x"":2}},""_meta"":{""y"":{""x"":1,""x"":2}}}", false)]
+    [Arguments(@"{""name"":""browser_navigate"",""_meta"":[1]}", false)]
+    public async Task OneNameTwiceIsFoundInEachObjectOfACallThatIsLookedInto(string parameters, bool isFound)
+    {
+        var call = new JsonRpcRequest { Id = new RequestId(1), Method = RequestMethods.ToolsCall, Params = JsonNode.Parse(parameters) };
+
+        await Assert.That(BrowserProxy.WhatCannotBeRead(call)).IsEqualTo(isFound ? new JsonFault(NameTwice: true, Member: null) : null);
     }
 
     /// <summary>
