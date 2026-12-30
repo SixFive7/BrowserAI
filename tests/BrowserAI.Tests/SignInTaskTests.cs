@@ -874,7 +874,9 @@ internal sealed class SignInTaskTests
 
         await Assert.That((await PatientScheduler.Real.ReplaceAsync(name, none, none)).Change).IsEqualTo(TaskChange.NotRegistered);
         await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
-        await Assert.That((await ScheduledTasks.Instance.RunAsync(name, Page.Start.PersonStart.StartedByPerson)).Change).IsEqualTo(TaskChange.NotRegistered);
+
+        // Asked again when the scheduler answers late. There is no task here that a second ask could start twice.
+        await Assert.That(await WaitForAsync(async () => (await ScheduledTasks.Instance.RunAsync(name, Page.Start.PersonStart.StartedByPerson)).Change is TaskChange.NotRegistered)).IsTrue();
     }
 
     /// <summary>
@@ -904,6 +906,14 @@ internal sealed class SignInTaskTests
 
         var absent = new SlowScheduler(clock, (TimeSpan.Zero, new TaskReport(TaskChange.Absent, "x")));
         await Assert.That((await new PatientScheduler(absent, clock).RemoveAsync("x")).Change).IsEqualTo(TaskChange.Absent);
+
+        // A start that ran past the bound can still come: it is not asked for again, and counts as made.
+        var startedLate = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Started, "x")));
+        await Assert.That(await new PatientScheduler(startedLate, clock).RunAsync("x", "--y")).IsEqualTo(late with { Change = TaskChange.Started });
+        await Assert.That(startedLate.Left).IsEqualTo(1);
+
+        var notStarted = new SlowScheduler(clock, (TimeSpan.FromSeconds(1), refused));
+        await Assert.That(await new PatientScheduler(notStarted, clock).RunAsync("x", "--y")).IsEqualTo(refused);
 
         // One that never answers is given up on, with its last answer.
         var never = new SlowScheduler(clock, [.. Enumerable.Repeat((TimeSpan.FromMinutes(4), late), 9)]);

@@ -55,10 +55,10 @@ internal sealed partial class RealInstallerTests
         await SeedTheProvisionedChromiumAsync(install.DataRoot);
 
         // The task runs, as its sign-in trigger runs it.
-        var run = await ScheduledTasks.Instance.RunAsync(install.TaskName, StartedByTheSuite);
+        var run = await PatientScheduler.Real.RunAsync(install.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
-        await Assert.That(await WaitForAsync(install.BackgroundRunsAsync)).IsTrue().Because(await install.EvidenceAsync());
+        await Assert.That(await WaitForAsync(install.BackgroundRunsAsync)).IsTrue().Because($"{run.Detail} {await install.EvidenceAsync()}");
 
         var background = await TheSchedulersBackgroundAsync(install, StartedByTheSuite);
 
@@ -217,11 +217,11 @@ internal sealed partial class RealInstallerTests
     /// </summary>
     private static async Task<BackgroundRecordState> StartThroughTheTaskAsync(InstalledPlace place)
     {
-        var run = await ScheduledTasks.Instance.RunAsync(place.TaskName, StartedByTheSuite);
+        var run = await PatientScheduler.Real.RunAsync(place.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
         await Assert.That(await WaitForAsync(async () => await BackgroundRecord.ReadAsync(place.Record) is { Ended: null })).IsTrue()
-            .Because($"the task that the install hook registered starts the background. {await RegistrationSaidAsync(place)}");
+            .Because($"the task that the install hook registered starts the background. {run.Detail} {await RegistrationSaidAsync(place)}");
 
         return await BackgroundRecord.ReadAsync(place.Record)
             ?? throw new InvalidOperationException($"The record {place.Record} was there a moment ago and is not any more.");

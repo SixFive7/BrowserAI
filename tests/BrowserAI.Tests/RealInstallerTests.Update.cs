@@ -73,13 +73,13 @@ internal sealed partial class RealInstallerTests
         await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: 0 })).IsTrue()
             .Because(await install.EvidenceAsync());
 
-        var run = await ScheduledTasks.Instance.RunAsync(install.TaskName, StartedByTheSuite);
+        var run = await PatientScheduler.Real.RunAsync(install.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
 
         // Only the new version writes this record: the update ends the background that installs it.
         await Assert.That(await WaitForAsync(async () => await BackgroundRecord.ReadAsync(install.Record) is { Ended: null } record && record.Build == version)).IsTrue()
-            .Because(await UpdateEvidenceAsync(install));
+            .Because($"{run.Detail} {await UpdateEvidenceAsync(install)}");
 
         // The start that Velopack makes after an update asked the task for it.
         var updated = await TheSchedulersBackgroundAsync(install, PersonStart.StartedAfterAnUpdate);

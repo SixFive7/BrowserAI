@@ -444,7 +444,7 @@ internal sealed partial class RealInstallerTests
         await Assert.That((await StoredTaskOfAsync(install.TaskName))?.Arguments).IsEqualTo(install.TaskAction);
 
         // The task runs, as its sign-in trigger runs it.
-        var run = await ScheduledTasks.Instance.RunAsync(install.TaskName, StartedByTheSuite);
+        var run = await PatientScheduler.Real.RunAsync(install.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
 
@@ -452,7 +452,7 @@ internal sealed partial class RealInstallerTests
         // and the record both say.
         await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: RefusedExitCode }))
             .IsTrue()
-            .Because($"the task's last result should become {RefusedExitCode}. {await install.EvidenceAsync()}");
+            .Because($"the task's last result should become {RefusedExitCode}. {run.Detail} {await install.EvidenceAsync()}");
 
         var refusal = await BackgroundRecord.ReadAsync(install.Record);
 

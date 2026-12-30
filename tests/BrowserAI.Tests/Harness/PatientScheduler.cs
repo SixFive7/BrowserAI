@@ -35,8 +35,19 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
     }
 
     /// <inheritdoc />
-    /// <remarks>Asked once: a start that ran past the bound can still come, and a second ask would be a second start.</remarks>
-    public Task<TaskReport> RunAsync(string name, string argument) => inner.RunAsync(name, argument);
+    /// <remarks>
+    /// Asked once, because a second ask would be a second start. One that ran past the bound can still come, so it counts
+    /// as started, with the scheduler's own sentence: what the test waits for next says whether it came.
+    /// </remarks>
+    public async Task<TaskReport> RunAsync(string name, string argument)
+    {
+        var from = clock.GetTimestamp();
+        var report = await inner.RunAsync(name, argument);
+
+        return report.Change is TaskChange.Failed && clock.GetElapsedTime(from) >= ScheduledTasks.CallBound
+            ? report with { Change = TaskChange.Started }
+            : report;
+    }
 
     /// <summary>Where a task of the real scheduler stands, read without changing it.</summary>
     public static async Task<ScheduledTaskReading> StateOfAsync(string name)
