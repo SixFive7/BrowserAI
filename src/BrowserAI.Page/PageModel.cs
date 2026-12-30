@@ -237,6 +237,9 @@ internal sealed record PageView(
 
     public FolderMeasure? Folders { get; init; }
 
+    /// <summary>How long ago <see cref="Folders"/> was measured, by the time that passed: the time of day can be set.</summary>
+    public TimeSpan FoldersAge { get; init; }
+
     /// <summary>Whether the last measurement of the folders failed. <see cref="Folders"/> is then the one before it.</summary>
     public bool FoldersUnmeasured { get; init; }
 

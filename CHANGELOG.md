@@ -192,8 +192,8 @@ puts each headline on the release page, with a link to its details.
 
 - 🐛 **A session shows its last use also after the clock of your PC was set back.**
   The list kept the time from before, until the clock had passed it again. The sizes in that list are as old as it
-  says, and on BrowserAI's page the CPU figures stay right and a tab still says within seconds that
-  BrowserAI has stopped.
+  says, and on BrowserAI's page the CPU figures stay right, the storage page goes on saying how old its sizes
+  are, and a tab still says within seconds that BrowserAI has stopped.
 
 - 🐛 **A refused call keeps its session open in every spelling of the folder.**
   With `C:/work` in the place of `C:\work` the browser could close a moment later, and some of those calls

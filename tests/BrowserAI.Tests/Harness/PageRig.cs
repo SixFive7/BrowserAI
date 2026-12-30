@@ -112,7 +112,7 @@ internal sealed class PageRig : IAsyncDisposable
 
     public FakeSessions Sessions { get; } = new();
 
-    public FakeFolders Folders { get; } = new();
+    public FakeFolders Folders => field ??= new FakeFolders(Clock);
 
     public FakeUsage Usage { get; } = new();
 
@@ -230,7 +230,8 @@ internal sealed class FakeSessions : IPageSessions
 }
 
 /// <summary>The session folders, scripted.</summary>
-internal sealed class FakeFolders : IPageFolders
+/// <param name="clock">The clock of the page. A measurement is as long ago as <see cref="At"/> is when it is made.</param>
+internal sealed class FakeFolders(ManualClock clock) : IPageFolders
 {
     public IReadOnlyList<SessionFolder> Folders { get; set; } = [];
 
@@ -261,7 +262,10 @@ internal sealed class FakeFolders : IPageFolders
             await hold.Task;
         }
 
-        return Failure is { } failure ? throw failure : Latest = new FolderMeasure(At, [.. Folders.OrderByDescending(static folder => folder.Bytes ?? -1)]);
+        return Failure is { } failure ? throw failure : Latest = new FolderMeasure(At, [.. Folders.OrderByDescending(static folder => folder.Bytes ?? -1)])
+        {
+            Timestamp = clock.GetTimestamp() - (clock.GetUtcNow() - At).Ticks,
+        };
     }
 }
 

@@ -173,6 +173,33 @@ internal sealed class PageBoardTests
     }
 
     /// <summary>
+    /// The age of the sizes is the time that passed since. A clock that is set back meanwhile does not hide it, neither in
+    /// what the page is drawn with nor in the moment from which its script counts on.
+    /// </summary>
+    [Test]
+    public async Task TheAgeOfAMeasurementStaysOnTheStoragePageWhenTheClockIsSetBack()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(CheckoutRounding), CheckoutRounding, 1024 * 1024)];
+
+        var at = rig.Folders.At = rig.Clock.GetUtcNow();
+
+        _ = await PageRig.GetAsync(await rig.HandOutAsync(PageKind.Storage));
+        await Assert.That(await WaitForAsync(() => rig.Page.View(PageKind.Storage).Folders is not null)).IsTrue();
+
+        rig.Clock.SetTheWallClock(TimeSpan.FromHours(-1));
+        rig.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        await Assert.That(rig.Clock.GetUtcNow()).IsLessThan(at);
+
+        var drawn = StorageContent.Render(rig.Page.View(PageKind.Storage));
+
+        await Assert.That(drawn).Contains($"Measured at {PageWords.ClockToTheSecond(at)}, 10 min ago.");
+        await Assert.That(drawn).Contains($"data-measured-at=\"{(rig.Clock.GetUtcNow() - TimeSpan.FromMinutes(10)).ToUnixTimeMilliseconds()}\"");
+    }
+
+    /// <summary>
     /// The page measures by itself when it is opened. A click during that is answered at once on every tab, with the
     /// words of a measurement the person asked for, which stay until the one after the click has ended.
     /// </summary>

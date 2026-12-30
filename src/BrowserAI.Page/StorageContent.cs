@@ -15,15 +15,14 @@ internal static class StorageContent
     /// <summary>
     /// When the sizes were measured, and how long ago once that is not fresh. The element carries the
     /// moment, how long it is fresh and the words before the age, because the page's script counts the
-    /// age on.
+    /// age on. That moment is by the time of day as it is set now, and the words have the one it was then.
     /// </summary>
-    private static string MeasuredAt(DateTimeOffset at, DateTimeOffset now)
+    private static string MeasuredAt(DateTimeOffset at, TimeSpan age, DateTimeOffset now)
     {
         var fresh = BrowserAI.Sessions.SessionTimes.FolderSizesFreshFor;
         var words = $"Measured at {PageWords.ClockToTheSecond(at)}";
-        var age = now - at;
 
-        return string.Create(CultureInfo.InvariantCulture, $"<span data-measured-at=\"{at.ToUnixTimeMilliseconds()}\" data-fresh-for=\"{(long)fresh.TotalMilliseconds}\" data-words=\"{PageContent.Text(words)}\">")
+        return string.Create(CultureInfo.InvariantCulture, $"<span data-measured-at=\"{(now - age).ToUnixTimeMilliseconds()}\" data-fresh-for=\"{(long)fresh.TotalMilliseconds}\" data-words=\"{PageContent.Text(words)}\">")
             + PageContent.Text(age > fresh ? $"{words}, {PageWords.Minutes(age)} ago." : words + ".") + "</span>";
     }
 
@@ -45,7 +44,7 @@ internal static class StorageContent
         }
 
         _ = html.Append("<p class=\"small read-at\">")
-            .Append(view.Measuring ? "Measuring again." : view.Folders is { MeasuredAt: var at } ? MeasuredAt(at, view.Now) : "Not measured yet.")
+            .Append(view.Measuring ? "Measuring again." : view.Folders is { MeasuredAt: var at } ? MeasuredAt(at, view.FoldersAge, view.Now) : "Not measured yet.")
             .Append(' ').Append(PageContent.Button("b-measure-sessions", "measure-sessions", "Measure again", "btn quiet", "refresh")).Append("</p>\n");
 
         if (view.Folders is not { } measured)

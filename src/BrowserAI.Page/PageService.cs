@@ -362,6 +362,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             Subject = subject,
             Updates = kind is PageKind.Update or PageKind.Status or PageKind.Sessions or PageKind.Install ? _holds.Watch() : UpdateWatch.Unreported,
             Folders = folders,
+            FoldersAge = folders is null ? TimeSpan.Zero : _clock.GetElapsedTime(folders.Timestamp),
             FoldersUnmeasured = foldersNote is not null,
             Measuring = measuring,
             Now = _clock.GetUtcNow(),

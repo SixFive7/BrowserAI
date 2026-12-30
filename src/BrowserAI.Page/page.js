@@ -29,6 +29,9 @@
   let lifted = 0;
   let heldBack = null;
   let drawn = '';
+  // The time of day at which this page's own count began, by the PC's clock as it stood at the last
+  // draw. An age goes on by that count, because the clock can be set while the page is open.
+  let began = Date.now() - performance.now();
 
   const pad = (value) => String(value).padStart(2, '0');
   const left = (milliseconds) => {
@@ -42,7 +45,7 @@
       element.textContent = left(Number(element.dataset.endsAt) - Date.now());
     }
     for (const element of main.querySelectorAll('[data-measured-at]')) {
-      const age = Date.now() - Number(element.dataset.measuredAt);
+      const age = began + performance.now() - Number(element.dataset.measuredAt);
       element.textContent = element.dataset.words + (age > Number(element.dataset.freshFor) ? ', ' + Math.floor(age / 60000) + ' min ago.' : '.');
     }
   };
@@ -270,6 +273,7 @@
     const scrolled = document.getElementById('inspector') ? document.getElementById('inspector').scrollTop : 0;
     const kept = selected();
     main.innerHTML = html;
+    began = Date.now() - performance.now();
     for (const id of open) {
       const element = document.getElementById(id);
       if (element && element.tagName === 'DETAILS') { element.open = true; }

@@ -404,6 +404,44 @@ internal sealed class PageBrowserTests
     }
 
     /// <summary>
+    /// The storage page counts the age of its sizes on by the time that passes, also when the PC's clock is set back while
+    /// the tab is open.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Browser")]
+    [Arguments(ProvisionedBrowsers.Chromium)]
+    [Arguments(ProvisionedBrowsers.Firefox)]
+    public async Task InARealBrowserTheAgeOfTheSizesGoesOnWhenTheClockIsSetBack(string browser)
+    {
+        const string Age = "() => 'age=' + document.querySelector('[data-measured-at]')?.textContent";
+
+        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        {
+            // The tab goes by the PC's own time of day.
+            rig.Clock.SetTheWallClock(DateTimeOffset.UtcNow - rig.Clock.GetUtcNow());
+            rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(session), session, 1024)];
+            rig.Folders.At = rig.Clock.GetUtcNow();
+
+            _ = await CallAsync(client, "browser_navigate", new JsonObject
+            {
+                ["url"] = await rig.HandOutAsync(PageKind.Storage),
+                [SessionToolSurface.SessionParameter] = session,
+                [SessionToolSurface.WhyParameter] = "the suite opening the storage page of BrowserAI's own page",
+            });
+
+            var measured = $"age=Measured at {PageWords.ClockToTheSecond(rig.Folders.At)}";
+
+            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Age)).Contains(measured + ".", StringComparison.Ordinal))).IsTrue();
+
+            // Ten minutes pass for this tab, and the clock is set back an hour meanwhile.
+            _ = await evaluateAsync("() => { const date = Date.now; const count = performance.now.bind(performance); Date.now = () => date() - 3000000; performance.now = () => count() + 600000; return 'set back'; }");
+
+            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Age)).Contains(measured + ", 10 min ago.", StringComparison.Ordinal))).IsTrue();
+        });
+    }
+
+    /// <summary>
     /// An entry of the changelog that a person has open stays open, with the keyboard on it or on a link in it, when
     /// another conversation starts a session and the page is drawn again.
     /// </summary>
