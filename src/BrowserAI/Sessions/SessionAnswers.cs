@@ -74,7 +74,7 @@ internal static class SessionAnswers
         $"The session is already live, so nothing changed{(purposeChanged ? " but its recorded purpose, which is now the one you passed" : string.Empty)}: "
         + (browserUp
             ? "its browser, its tabs and its settings are as they were."
-            : "its browser has not started yet, and the first browser call starts it with the settings the session already has.")
+            : "its browser is not up yet, and the first browser call starts it with the settings the session already has, or waits for a resume that is starting it.")
         + (never
             ? " It has no idle countdown, because its idle setting is never."
             : " This call started its idle countdown again, as every call that names the session does.");

@@ -308,11 +308,11 @@ internal sealed class IdleCountdownTests
             + "This call started its idle countdown again, as every call that names the session does.");
 
         await Assert.That(notYetAnswer).StartsWith(
-            "The session is already live, so nothing changed: its browser has not started yet, and the first browser call starts it with the settings the session already has. "
+            "The session is already live, so nothing changed: its browser is not up yet, and the first browser call starts it with the settings the session already has, or waits for a resume that is starting it. "
             + "This call started its idle countdown again, as every call that names the session does.");
 
         await Assert.That(neverAnswer).StartsWith(
-            "The session is already live, so nothing changed: its browser has not started yet, and the first browser call starts it with the settings the session already has. "
+            "The session is already live, so nothing changed: its browser is not up yet, and the first browser call starts it with the settings the session already has, or waits for a resume that is starting it. "
             + "It has no idle countdown, because its idle setting is never.");
 
         // No time, in either unit, in the lead line of any of them.
