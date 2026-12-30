@@ -157,7 +157,7 @@ The script asks for `-v:normal`. At that level the command line of the C# compil
 
 A native program does its reads and writes on the thread pool of Windows, unless `UseWindowsThreadPool` is `false`. .NET takes the record for each of them from a list that several threads share, and two threads can get the same record. When many reads and writes run at once, one of them then finds its record gone, and the process ends with a `NullReferenceException` in `Win32ThreadPoolNativeOverlapped.CompleteWithCallback`, exit code `0xC0000409`. No code of ours is in the stack. It ended the background once, while the tests had every session and browser open that BrowserAI is made for. With the property on `false`, .NET's own thread pool is used, and the native compiler leaves the other one out.
 
-- **Holds for:** .NET 11.0.1. [dotnet/runtime#137737](https://github.com/dotnet/runtime/issues/137737) describes the race, with a program that shows it. The repair is in the main branch only, for .NET 12.
+- **Holds for:** .NET 11.0.1. [dotnet/runtime#137737](https://github.com/dotnet/runtime/issues/137737) describes the race, with a program that shows it. The repair for .NET 11 is [#137937](https://github.com/dotnet/runtime/pull/137937), in the branch that 11.0.2 is made from. 11.0.1 does not have it.
 - **Relied on by:** `BrowserAI.csproj`, `AppBinaryTests.ThePublishedExecutableRunsOnTheThreadPoolOfDotNet`
 - **Check again:** read `AllocateNew` in `Win32ThreadPoolNativeOverlapped.cs` at the tag of the newest .NET 11. The race is there as long as it takes the first record of the free list with one `CompareExchange` on a plain pointer.
 

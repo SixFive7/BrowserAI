@@ -75,7 +75,7 @@ Look at the items that wait for another project whenever [the daily check](AGENT
 
 **Why:** a setting that differs from what everybody uses needs a reason, and the reason is then gone.
 
-**Waits for:** a .NET release with the repair of [dotnet/runtime#137737](https://github.com/dotnet/runtime/issues/137737), which is in [#137800](https://github.com/dotnet/runtime/pull/137800) and [#139212](https://github.com/dotnet/runtime/pull/139212). It is planned for .NET 12, and .NET 11 can still get it.
+**Waits for:** .NET 11.0.2. The repair of [dotnet/runtime#137737](https://github.com/dotnet/runtime/issues/137737) is in its branch, with [#137937](https://github.com/dotnet/runtime/pull/137937).
 
 ## Run the tests on a second PC again
 
