@@ -409,7 +409,9 @@ puts each headline on the release page, with a link to its details.
   When the installer had to wait too long for the page, it wrote back the settings it had read before.
 
 - 🐛 **BrowserAI no longer undoes a change that another program makes to your PATH at the same moment.**
-  That could happen at an install and at an uninstall, which add its folder and take it out.
+  That could happen at an install and at an uninstall, which add its folder and take it out. A PATH that
+  is not stored as text stays as it is too, and a folder with a semicolon in its name is no longer added
+  again at each update.
 
 - 🐛 **Removing BrowserAI leaves `browserai:` links alone when they belong to another program by then.**
   It took parts of that program's registration away. The same goes for the clicks on notifications.

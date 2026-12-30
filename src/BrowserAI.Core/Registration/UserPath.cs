@@ -21,6 +21,7 @@ internal interface IUserPathStore
     string Where { get; }
 
     /// <summary>The value, or <see langword="null"/> when there is none.</summary>
+    /// <exception cref="IOException">There is one, and it is no text.</exception>
     UserPathValue? Read();
 
     /// <summary>
@@ -57,12 +58,14 @@ internal sealed class RegistryUserPathStore(RegistryKey hive, string subKey, boo
     {
         using var key = hive.OpenSubKey(subKey, writable: false);
 
-        if (key?.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string text)
+        return key?.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) switch
         {
-            return null;
-        }
+            null => null,
+            string text => new UserPathValue(text, key.GetValueKind(ValueName)),
 
-        return new UserPathValue(text, key.GetValueKind(ValueName));
+            // Taken for a value that is not there, it would be replaced and all that it holds lost.
+            _ => throw new IOException($"The value is no text but {key.GetValueKind(ValueName)}, so nothing was written."),
+        };
     }
 
     /// <summary>What happens right before a change counts, for the test that writes the value then.</summary>
@@ -188,7 +191,15 @@ internal static class UserPath
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry);
 
-        return Change(store, entry, $"Could not put '{entry}' on the PATH at {store.Where}", value =>
+        var refused = $"Could not put '{entry}' on the PATH at {store.Where}";
+
+        // It would be two entries: added again at each update, and never found at an uninstall.
+        if (entry.Contains(Separator, StringComparison.Ordinal))
+        {
+            return new UserPathReport(UserPathChange.Failed, entry, $"{refused}: a semicolon ends an entry there, and the path of this folder has one.");
+        }
+
+        return Change(store, entry, refused, value =>
         {
             if (value is not null && Segments(value.Text).Any(segment => Names(segment, entry)))
             {

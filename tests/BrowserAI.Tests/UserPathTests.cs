@@ -118,6 +118,31 @@ internal sealed class UserPathTests
     }
 
     /// <summary>
+    /// A folder with a semicolon in its name cannot be one entry: it would be added again at each update and never be
+    /// found at an uninstall. So nothing is written, and the report says why.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatTakesTwoEntriesIsNotPutOnThePath()
+    {
+        const string Entry = @"D:\Data;Local\BrowserAI.app\current";
+
+        var before = new UserPathValue(Theirs, RegistryValueKind.ExpandString);
+        var store = new ScratchUserPath { Value = before };
+
+        for (var hook = 0; hook < 2; hook++)
+        {
+            var report = UserPath.Add(store, Entry);
+
+            await Assert.That(report.Change).IsEqualTo(UserPathChange.Failed);
+            await Assert.That(report.Detail).StartsWith($"Could not put '{Entry}' on the PATH at ").And.Contains("semicolon");
+        }
+
+        await Assert.That(UserPath.Remove(store, Entry).Change).IsEqualTo(UserPathChange.NotThere);
+        await Assert.That(store.Value).IsEqualTo(before);
+        await Assert.That(store.Writes).IsEqualTo(0);
+    }
+
+    /// <summary>
     /// Another installer writes the same value and takes no lock. What it adds between BrowserAI's read and its
     /// write stays, also where BrowserAI's own entry was the only one and the value would go.
     /// </summary>
@@ -227,6 +252,34 @@ internal sealed class UserPathTests
 
             // What needs no change needs no transaction.
             await Assert.That(UserPath.Add(refused, Entry).Change).IsEqualTo(UserPathChange.AlreadyThere);
+        });
+    }
+
+    /// <summary>A PATH that is there and is no text is not taken for one that is missing, which would replace all that it holds.</summary>
+    [Test]
+    public async Task APathThatIsNoTextIsLeftAsItIs()
+    {
+        const string Entry = @"C:\Users\someone\AppData\Local\BrowserAI.app\current";
+
+        await InAScratchKeyAsync(async subKey =>
+        {
+            string[] held = [@"C:\Tools", @"C:\OtherTool"];
+
+            using var key = Registry.CurrentUser.CreateSubKey(subKey);
+
+            key.SetValue(RegistryUserPathStore.ValueName, held, RegistryValueKind.MultiString);
+
+            var store = new RegistryUserPathStore(Registry.CurrentUser, subKey, announce: false);
+
+            foreach (var change in (Func<IUserPathStore, string, UserPathReport>[])[UserPath.Add, UserPath.Remove])
+            {
+                var report = change(store, Entry);
+
+                await Assert.That(report.Change).IsEqualTo(UserPathChange.Failed);
+                await Assert.That(report.Detail).Contains(nameof(RegistryValueKind.MultiString));
+                await Assert.That(key.GetValueKind(RegistryUserPathStore.ValueName)).IsEqualTo(RegistryValueKind.MultiString);
+                await Assert.That(string.Join('|', (string[])key.GetValue(RegistryUserPathStore.ValueName)!)).IsEqualTo(string.Join('|', held));
+            }
         });
     }
 
