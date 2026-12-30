@@ -16,7 +16,8 @@
 
     It stands in front of the push in internals/releasing.md, because no run can count
     itself: the last of the six ends after its own tests. A pushed tag stays, so it also
-    says which of the files is missing.
+    says which of the files is missing. The package has to be there under the name that
+    the feed has for it, which is the name that it is uploaded and asked for by.
 
 .PARAMETER Commit
     The commit that is released, in full. Defaults to HEAD.
@@ -55,7 +56,10 @@ if (-not $Record) {
 
 if (-not $Releases) { $Releases = Join-Path $root 'Releases' }
 
-foreach ($name in 'BrowserAI.exe', 'releases.win.json') {
+$feed = Join-Path $Releases 'releases.win.json'
+$packages = @(if (Test-Path -LiteralPath $feed -PathType Leaf) { (Get-Content -LiteralPath $feed -Raw | ConvertFrom-Json).Assets.FileName })
+
+foreach ($name in @('BrowserAI.exe', 'releases.win.json') + $packages) {
     if (-not (Test-Path -LiteralPath (Join-Path $Releases $name) -PathType Leaf)) {
         Write-Error "$name is not in '$Releases', and the release publishes it. Step 4 of internals/releasing.md makes it, with a new package, which needs six test runs of its own."
         exit 1

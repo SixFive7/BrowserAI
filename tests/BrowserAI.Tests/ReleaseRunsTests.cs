@@ -17,8 +17,14 @@ internal sealed class ReleaseRunsTests
     private const string Another = "2222222222222222222222222222222222222222";
     private const string Tested = "the package that was tested";
 
-    /// <summary>What the installer and the feed of a release hold in these tests.</summary>
+    /// <summary>What the installer of a release holds in these tests.</summary>
     private const string OfTheRelease = "of the release";
+
+    /// <summary>The package of a release in these tests.</summary>
+    private const string Package = "BrowserAI.app-9.9.9-full.nupkg";
+
+    /// <summary>The feed of that release, which names its package.</summary>
+    private const string Feed = "{\"Assets\":[{\"Type\":\"Full\",\"FileName\":\"" + Package + "\"}]}";
 
     /// <summary>What a release publishes with its package.</summary>
     private static readonly string[] BesideThePackage = ["BrowserAI.exe", "releases.win.json"];
@@ -95,7 +101,7 @@ internal sealed class ReleaseRunsTests
         var none = await CountAsync(scratch, "none", six, package: null);
 
         await Assert.That(none.ExitCode).IsEqualTo(1).Because(none.Said);
-        await Assert.That(none.StandardError).Contains("no full package").Because(none.Said);
+        await Assert.That(none.StandardError).Contains($"{Package} is not in ").Because(none.Said);
     }
 
     /// <summary>
@@ -118,7 +124,7 @@ internal sealed class ReleaseRunsTests
 
     /// <summary>Runs count only for the very files that the release publishes: one of another pack beside the others is refused.</summary>
     [Test]
-    [Arguments("BrowserAI.app-9.9.9-full.nupkg")]
+    [Arguments(Package)]
     [Arguments("BrowserAI.exe")]
     [Arguments("releases.win.json")]
     public async Task RunsDoNotCountOnceAFileOfTheReleaseIsAnother(string replaced)
@@ -137,7 +143,7 @@ internal sealed class ReleaseRunsTests
 
         await Assert.That(tested.ExitCode).IsEqualTo(0).Because(tested.Said);
 
-        await File.WriteAllTextAsync(Path.Combine(releases, replaced), "of another pack");
+        await File.AppendAllTextAsync(Path.Combine(releases, replaced), " ");
 
         var other = await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", releases);
 
@@ -145,9 +151,30 @@ internal sealed class ReleaseRunsTests
         await Assert.That(other.StandardError).Contains("runs: 0 of 3 from PowerShell, 0 of 3 from GitBash, by ").Because(other.Said);
     }
 
+    /// <summary>
+    /// The feed names the package and the upload takes it by that name, so one that has another name is missing, also when
+    /// it still looks like a package's and has the bytes that the runs tested.
+    /// </summary>
+    [Test]
+    public async Task APackageThatWasRenamedIsMissing()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-runs-renamed");
+
+        var releases = await ReleasesAsync(scratch, Tested);
+        var record = Path.Combine(scratch.Path, "runs.txt");
+
+        await File.WriteAllLinesAsync(record, from shell in (string[])["PowerShell", "GitBash"] from number in (int[])[1, 2, 3] select Line(Released, shell, number));
+        File.Move(Path.Combine(releases, Package), Path.Combine(releases, "BrowserAI.app-9.9.9-copy-full.nupkg"));
+
+        var renamed = await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", releases);
+
+        await Assert.That(renamed.ExitCode).IsEqualTo(1).Because(renamed.Said);
+        await Assert.That(renamed.StandardError).Contains($"{Package} is not in ").Because(renamed.Said);
+    }
+
     /// <summary>What a release of <see cref="WriteAReleaseAsync"/> with this package is called in a line of the record.</summary>
     internal static string Digest(string package) =>
-        string.Join(',', new[] { package, OfTheRelease, OfTheRelease }.Select(content => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)))));
+        string.Join(',', new[] { package, OfTheRelease, Feed }.Select(content => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)))));
 
     /// <summary>Writes the three files that a release publishes, with this package or none, and without the file that is gone.</summary>
     internal static async Task WriteAReleaseAsync(string releases, string? package, string? gone = null)
@@ -156,12 +183,12 @@ internal sealed class ReleaseRunsTests
 
         foreach (var file in BesideThePackage.Where(file => file != gone))
         {
-            await File.WriteAllTextAsync(Path.Combine(releases, file), OfTheRelease);
+            await File.WriteAllTextAsync(Path.Combine(releases, file), file == "releases.win.json" ? Feed : OfTheRelease);
         }
 
         if (package is not null)
         {
-            await File.WriteAllTextAsync(Path.Combine(releases, "BrowserAI.app-9.9.9-full.nupkg"), package);
+            await File.WriteAllTextAsync(Path.Combine(releases, Package), package);
         }
     }
 
