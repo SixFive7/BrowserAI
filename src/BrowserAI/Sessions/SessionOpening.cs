@@ -252,7 +252,8 @@ internal sealed class SessionOpening(
             // The row that taking the lock wrote is settled here and not earlier. It is written
             // before the child is launched, so that a launch that hangs still leaves a record of
             // what the folder was for. How a resume that starts the browser itself ends is known only
-            // after that start.
+            // after that start. A close that comes before the answer is no failure of the opening: it has
+            // a row of its own after this one.
             if (!startTheBrowser)
             {
                 await held.SettleOpeningAsync(SessionStore.Successful, failure: null).ConfigureAwait(false);

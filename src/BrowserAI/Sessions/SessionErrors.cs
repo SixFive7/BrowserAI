@@ -1171,7 +1171,7 @@ internal static class SessionErrors
     {
         ArgumentNullException.ThrowIfNull(installRoot);
 
-        return $"this session lies in '{installRoot}', BrowserAI's own program folder. No update is installed while it is there. An uninstall deletes it, with its logins, downloads and log, and an installer that somebody runs can do that too. "
+        return $"this session lies in '{installRoot}', BrowserAI's own program folder. No update is installed while it is under 'current' in there, because an update empties that folder. An uninstall deletes the session, with its logins, downloads and log, and an installer that somebody runs can do that too. "
             + $"Call {SessionToolSurface.Close}, and have the person move the session's folder to another place once this conversation has ended, because BrowserAI holds it until then. {SessionToolSurface.Resume} opens it there.";
     }
 

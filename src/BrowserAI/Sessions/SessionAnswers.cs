@@ -242,11 +242,14 @@ internal static class SessionAnswers
     /// </summary>
     /// <param name="path">The session directory.</param>
     /// <param name="reason">Why it was closed, from <see cref="CloseReasons"/>.</param>
-    /// <param name="notes">The call's own notes, each without its <c>NOTE: </c> prefix.</param>
+    /// <param name="notes">
+    /// The call's own notes, each without its <c>NOTE: </c> prefix. The one about the first browser call is left out,
+    /// because every browser call is refused until the next resume.
+    /// </param>
     public static string ClosedBeforeTheAnswer(string path, string reason, IReadOnlyList<string> notes) =>
         $"The session at '{path}' was opened, and it was closed again before this call was answered, so no browser is open in it. {reason} "
         + $"Call {SessionToolSurface.Resume} with directory='{path}' again to open it."
-        + string.Concat(notes.Select(static note => $"\nNOTE: {note}"));
+        + string.Concat(notes.Where(static note => note is not WhatTheFirstBrowserCallReopens).Select(static note => $"\nNOTE: {note}"));
 
     /// <summary>
     /// What a resume says about a session this process did not hold: why its browser was last
