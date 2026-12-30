@@ -665,6 +665,8 @@ internal sealed partial class RelayEngine
         private readonly Channel<byte[]> _outbox =
             Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
 
+        private readonly Task _writing;
+
         public BackgroundLink(RelayEngine engine, int epoch, Stream pipe)
         {
             _engine = engine;
@@ -672,7 +674,7 @@ internal sealed partial class RelayEngine
             _pipe = pipe;
 
             _ = Task.Run(ReadAsync, CancellationToken.None);
-            _ = Task.Run(WriteAsync, CancellationToken.None);
+            _writing = Task.Run(WriteAsync, CancellationToken.None);
         }
 
         /// <summary>Queues one frame, without its newline, for the background.</summary>
@@ -684,6 +686,13 @@ internal sealed partial class RelayEngine
             {
                 _engine.Leave();
             }
+        }
+
+        /// <summary>Takes no more frames and waits until the queued ones are written, for <see cref="RelayConstants.LastWordsBound"/> at most.</summary>
+        public async Task WriteTheRestAsync()
+        {
+            _ = _outbox.Writer.TryComplete();
+            await _writing.WaitAsync(RelayConstants.LastWordsBound, _engine._clock).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
         /// <summary>Closes the pipe: the reader stops, and nothing still queued is written.</summary>

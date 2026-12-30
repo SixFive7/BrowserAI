@@ -51,7 +51,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     public const string TaskName = "BrowserAI sign-in relay-tests";
 
     private readonly Lock _gate = new();
-    private readonly Queue<PipeDuplex> _offered = new();
+    private readonly Queue<FakeBackground> _offered = new();
     private readonly List<FakeBackground> _backgrounds = [];
     private readonly List<int?> _explained = [];
 
@@ -193,7 +193,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
 
         lock (_gate)
         {
-            _offered.Enqueue(hop);
+            _offered.Enqueue(background);
             _backgrounds.Add(background);
         }
 
@@ -212,7 +212,7 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
                 throw new IOException("The suite's finder failed to open the pipe.");
             }
 
-            return Task.FromResult<Stream?>(_offered.TryDequeue(out var hop) ? DuplexStream.ClientEndOf(hop) : null);
+            return Task.FromResult<Stream?>(_offered.TryDequeue(out var background) ? background.RelaysEnd() : null);
         }
     }
 
@@ -277,8 +277,14 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
     /// <summary>The pid a background answers the greeting with by default.</summary>
     public const int Pid = 777;
 
+    /// <summary>The gate in what the relay writes to this background: closed, it is a background that has stopped reading.</summary>
+    public GatedStream Gate { get; } = new(hop.ClientWrites);
+
     /// <summary>What the relay wrote, and where the background writes.</summary>
     public FrameChannel Channel { get; } = new(hop.ServerReads, hop.ServerWrites);
+
+    /// <summary>The relay's end of the connection.</summary>
+    public DuplexStream RelaysEnd() => new(hop.ClientReads, Gate);
 
     /// <summary>Reads the next frame the relay wrote.</summary>
     public async Task<WireFrame> NextAsync()
@@ -342,6 +348,7 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
     {
         Channel.CloseOutput();
         Channel.Dispose();
+        Gate.Dispose();
     }
 }
 
@@ -517,9 +524,6 @@ internal sealed class DuplexStream : Stream
         get => throw new NotSupportedException();
         set => throw new NotSupportedException();
     }
-
-    /// <summary>The relay's end of a hop to a background.</summary>
-    public static DuplexStream ClientEndOf(PipeDuplex hop) => new(hop.ClientReads, hop.ClientWrites);
 
     /// <summary>The background's end of a hop to its client.</summary>
     public static DuplexStream ServerEndOf(PipeDuplex hop) => new(hop.ServerReads, hop.ServerWrites);
@@ -712,6 +716,17 @@ internal sealed class GatedStream(Stream inner) : Stream
 
     /// <inheritdoc />
     public override void SetLength(long value) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            inner.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
 }
 
 /// <summary>The frames a background answers the relay with.</summary>

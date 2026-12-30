@@ -433,6 +433,69 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// What a relay still had to tell the background when its client went goes out before the pipe closes, or the
+    /// background would keep a result that the client has. A background that reads nothing any more does not hold the
+    /// relay for longer than <see cref="RelayConstants.LastWordsBound"/>.
+    /// </summary>
+    /// <param name="reads">Whether the background reads on.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARelayWhoseClientWentTellsTheBackgroundWhatItStillHadToSay(bool reads)
+    {
+        const string Result = """{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"the page"}],"isError":false}}""";
+
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("7", Wait));
+        await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(RelayRig.CallFrame("7", Wait));
+        _ = await rig.BarrierAsync();
+        _ = await SaidButProbesAsync(background, "r1");
+
+        background.Gate.Hold();
+
+        try
+        {
+            await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/kept-result","params":{"requestId":7}}""");
+            await background.SendAsync(Result);
+            await Assert.That((await rig.NextAsync()).Text).IsEqualTo(Result);
+            await background.Gate.Waiting.WaitAsync(TestDefaults.InProcessHang);
+
+            rig.EndTheClientsInput();
+
+            await WaitUntilAsync(
+                () => rig.Running.IsCompleted || rig.Clock.UntilTheNewestTimerFires() == RelayConstants.LastWordsBound,
+                "the relay neither ended nor waited for what it still had to say");
+            await Assert.That(rig.Running.IsCompleted).IsFalse().Because("the relay ended with a word that it had not written");
+
+            if (reads)
+            {
+                background.Gate.Open();
+
+                var said = await NextAboutCallsAsync(background);
+
+                await Assert.That(said.Method).IsEqualTo(RelayProtocol.ResultReceived);
+                await Assert.That(said.Params!.ToJsonString()).IsEqualTo("""{"requestId":7,"received":true}""");
+            }
+            else
+            {
+                rig.Clock.Advance(RelayConstants.LastWordsBound);
+            }
+
+            await Assert.That((await rig.EndedAsync()).Reason).IsEqualTo(RelayEnding.ClientWentAway);
+        }
+        finally
+        {
+            // A write that waits here goes on into a pipe that has closed, and ends.
+            background.Gate.Open();
+        }
+
+        await Assert.That(await background.ClosedAsync()).IsTrue();
+    }
+
+    /// <summary>
     /// A call the relay held is passed on right behind a message that says how long it had waited,
     /// because the background's 45 s count from the call's arrival and only the relay knows when that
     /// was. A call that arrives while the relay is connected is passed on alone.

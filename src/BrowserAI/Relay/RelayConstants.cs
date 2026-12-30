@@ -91,6 +91,13 @@ internal static class RelayConstants
     /// </remarks>
     public static TimeSpan ActivityReportGap { get; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long a relay that ends waits until what it still had to tell the background is written.</summary>
+    /// <remarks>
+    /// The background reads all the time, so this runs out only when the background hangs. Claude Code ends a server by
+    /// force a second or more after it has closed the server's input, and the relay is gone well before that.
+    /// </remarks>
+    public static TimeSpan LastWordsBound { get; } = TimeSpan.FromMilliseconds(500);
+
     /// <summary>How long a client at MCP revision <c>2026-07-28</c> may keep the tool list without asking again: not at all.</summary>
     /// <remarks>
     /// That revision requires an answer. The list belongs to the build that answers it, and the next relay

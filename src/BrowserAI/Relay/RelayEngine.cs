@@ -417,6 +417,12 @@ internal sealed partial class RelayEngine
 
         _timers.Clear();
 
+        // The word that the client has a result is often the last one. Without it the background keeps that result.
+        if (_link is { } link)
+        {
+            await link.WriteTheRestAsync().ConfigureAwait(false);
+        }
+
         await DropTheLinkAsync().ConfigureAwait(false);
     }
 
