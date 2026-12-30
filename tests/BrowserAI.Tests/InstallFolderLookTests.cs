@@ -55,14 +55,16 @@ internal sealed class InstallFolderLookTests
 
     /// <summary>
     /// A program that this user may not open, as one of a service is, is in the way with what it has open and
-    /// is named by its file name. One that only runs a program of the folder's is not.
+    /// is named by its file name, whatever kind of file it has.
     /// </summary>
     [Test]
-    public async Task AProgramThatMayNotBeOpenedIsInTheWayToo()
+    [Arguments("index.js")]
+    [Arguments("node.exe")]
+    public async Task AProgramThatMayNotBeOpenedIsInTheWayToo(string held)
     {
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-refused");
         var install = await PlantAsync(scratch);
-        var file = Path.Combine(install.Current, "payload", "index.js");
+        var file = Path.Combine(install.Current, "payload", held);
         var ready = Path.Combine(scratch.Path, "ready.json");
 
         using var scope = new JobObjectScope();
@@ -74,6 +76,33 @@ internal sealed class InstallFolderLookTests
         await Assert.That(BrowserProcesses.ImageOf(probe.Id, long.MaxValue)).IsNull().Because("the control: the program cannot be opened");
         await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(Probe, file));
         await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+
+        // A virus scanner has a file for a moment, so whoever is gone at a second question does not count.
+        var asked = 0;
+
+        await Assert.That(InstallFolderLook.OtherProgramWith(file, [], _ => asked++ is 0 ? [probe.Id] : [])).IsNull();
+        await Assert.That(asked).IsEqualTo(2);
+        await Assert.That(InstallFolderLook.OtherProgramWith(file, [], _ => [probe.Id])).IsEqualTo(new ProgramInTheWay(Probe, file));
+    }
+
+    /// <summary>
+    /// A program that this user may not open and that only runs a file is not in the way with that file. Another account
+    /// can run BrowserAI, and the update goes through beside it.
+    /// </summary>
+    [Test]
+    public async Task AProgramThatMayNotBeOpenedAndOnlyRunsTheFileIsNotInTheWay()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-runs");
+        var ready = Path.Combine(scratch.Path, "ready.json");
+
+        using var scope = new JobObjectScope();
+        var probe = await scope.LaunchAsync(ProbePath, scratch.Path, "hold-file", Path.Combine(scratch.Path, "outside.bin"), ready);
+
+        _ = await ProbeReport.ReadAsync(ready, TestDefaults.ProcessHang);
+        ProcessIdentity.DenyEveryOpen(probe.Id);
+
+        await Assert.That(FileUsers.Of(ProbePath)).Contains(probe.Id).Because("the control: Windows names whoever runs a file as well");
+        await Assert.That(InstallFolderLook.OtherProgramWith(ProbePath, [AppContext.BaseDirectory])).IsNull();
     }
 
     /// <summary>
@@ -119,13 +148,13 @@ internal sealed class InstallFolderLookTests
     public async Task TheHookPutsBackTheSessionsThatWereMovedAwayWithTheOldProgram(RegistrationIntent intent)
     {
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back");
-        var install = new Install(Path.Combine(scratch.Path, "app"), Path.Combine(scratch.Path, "data"));
+        var install = new Install(Path.Combine(scratch.Path, ReleaseLayout.PackId), Path.Combine(scratch.Path, "data"));
         var image = await InstalledLayout.CreateAsync(install.Root);
         var old = await MovedAwayAsync(install, intent);
         var program = await File.ReadAllBytesAsync(image);
 
         // A folder of a person's own, which only has a name like the one that an installer makes.
-        var theirs = await MovedSession.LayDownAsync(Path.Combine(install.Root + ".mysessionsfolder", "shop"));
+        var theirs = await MovedSession.LayDownAsync(Path.Combine(install.Beside("mysessionsfolder"), "shop"));
 
         await saveAsync(Path.Combine(old, "BrowserAI.exe"), "the old program");
         await saveAsync(Path.Combine(old, "payload", "index.js"), "// a file of the old version");
@@ -222,7 +251,7 @@ internal sealed class InstallFolderLookTests
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-damaged");
         using var logs = new CapturingLoggerProvider();
         var install = await PlantAsync(scratch);
-        var aside = install.Root + ".0123456789abcdef";
+        var aside = install.Beside("0123456789abcdef");
 
         _ = await MovedSession.LayDownAsync(Path.Combine(aside, RegistrationTarget.CurrentDirectoryName, "work", "one"));
         await File.WriteAllTextAsync(Path.Combine(aside, left), "of the old install");
@@ -242,12 +271,12 @@ internal sealed class InstallFolderLookTests
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-theirs");
         using var logs = new CapturingLoggerProvider();
         var install = await PlantAsync(scratch);
-        var copy = install.Root + ".backup-2026-1230";
+        var copy = install.Beside("backup-2026-1230");
 
         MovedSession[] theirs =
         [
-            await MovedSession.LayDownAsync(Path.Combine(install.Root + ".mysessionsfolder", "shop")),
-            await MovedSession.LayDownAsync(Path.Combine(install.Root + ".mysessionsfolder", RegistrationTarget.CurrentDirectoryName, "bank")),
+            await MovedSession.LayDownAsync(Path.Combine(install.Beside("mysessionsfolder"), "shop")),
+            await MovedSession.LayDownAsync(Path.Combine(install.Beside("mysessionsfolder"), RegistrationTarget.CurrentDirectoryName, "bank")),
             await MovedSession.LayDownAsync(Path.Combine(copy, RegistrationTarget.CurrentDirectoryName, "work", "one")),
         ];
 
@@ -270,7 +299,7 @@ internal sealed class InstallFolderLookTests
         using var logs = new CapturingLoggerProvider();
         var install = await PlantAsync(scratch);
         var closed = Path.GetDirectoryName(await MovedAwayAsync(install, RegistrationIntent.Install))!;
-        var open = install.Root + ".fedcba9876543210";
+        var open = install.Beside("fedcba9876543210");
 
         _ = await MovedSession.LayDownAsync(Path.Combine(closed, "one"));
         _ = await MovedSession.LayDownAsync(Path.Combine(open, "two"));
@@ -532,7 +561,7 @@ internal sealed class InstallFolderLookTests
     {
         var aside = intent is RegistrationIntent.Update
             ? Path.Combine(install.Root, "packages", "VelopackTemp", "tmp_0123456789abcdef")
-            : install.Root + ".0123456789abcdef";
+            : install.Beside("0123456789abcdef");
         var old = intent is RegistrationIntent.Update ? aside : Path.Combine(aside, RegistrationTarget.CurrentDirectoryName);
 
         _ = Directory.CreateDirectory(old);
@@ -560,7 +589,7 @@ internal sealed class InstallFolderLookTests
 
     private static async Task<Install> PlantAsync(ScratchDirectory scratch)
     {
-        var install = new Install(Path.Combine(scratch.Path, "app"), Path.Combine(scratch.Path, "data"));
+        var install = new Install(Path.Combine(scratch.Path, ReleaseLayout.PackId), Path.Combine(scratch.Path, "data"));
 
         _ = Directory.CreateDirectory(Path.Combine(install.Current, "payload"));
         _ = Directory.CreateDirectory(install.Data);
@@ -568,9 +597,12 @@ internal sealed class InstallFolderLookTests
         return install;
     }
 
-    /// <summary>A scratch folder with the shape of an install.</summary>
+    /// <summary>A scratch folder with the shape and the name of an install.</summary>
     private sealed record Install(string Root, string Data)
     {
+        /// <summary>A folder beside the install, named as an installer names the old one: its extension is replaced, and not added to.</summary>
+        public string Beside(string extension) => Path.Combine(Path.GetDirectoryName(Root)!, "BrowserAI." + extension);
+
         public string Current { get; } = Path.Combine(Root, RegistrationTarget.CurrentDirectoryName);
 
         /// <summary>The look for a program.</summary>

@@ -52,8 +52,8 @@ internal interface IInstallFolderLook
 /// </para>
 /// <para>
 /// Windows does not let BrowserAI open a process of a service, such as a virus scanner, so where that
-/// one runs from stays unknown. It counts for what is refused as in use, and it is named by its file
-/// name.
+/// one runs from stays unknown. It counts when it still has the path open at a second question, because a
+/// scanner looks at most files for a moment only, and it is named by its file name.
 /// </para>
 /// <para>
 /// Asking Windows who has a path open takes about 0.25 s, so each entry is first opened with no
@@ -152,7 +152,7 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
 
         // The folder itself is renamed and not deleted, so whoever shares its deletion, as an Explorer
         // window does, is not in the way. Whoever has something inside it open is.
-        if (FileUsers.IsHeldInPlace(top) && OtherProgramWith(top, own, inUse: true) is { } atTheTop)
+        if (FileUsers.IsHeldInPlace(top) && OtherProgramWith(top, own) is { } atTheTop)
         {
             return new InstallFolderReading(atTheTop, Session: null, Finished: false);
         }
@@ -189,9 +189,8 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
                 }
 
                 var isProgram = entry is FileInfo && string.Equals(entry.Extension, ".exe", StringComparison.OrdinalIgnoreCase);
-                var inUse = !isProgram && FileUsers.IsOpenElsewhere(entry.FullName);
 
-                if ((isProgram || inUse) && OtherProgramWith(entry.FullName, own, inUse) is { } found)
+                if ((isProgram || FileUsers.IsOpenElsewhere(entry.FullName)) && OtherProgramWith(entry.FullName, own) is { } found)
                 {
                     return new InstallFolderReading(found, Session: null, Finished: false);
                 }
@@ -208,14 +207,18 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
 
     /// <summary>
     /// The program that has a path open and is not BrowserAI's own. One that Windows does not let this
-    /// process open counts only where <paramref name="inUse"/> says that the path was refused as in use,
-    /// and after every other one.
+    /// process open comes after every other one, and counts when a second question names it too.
     /// </summary>
-    private static ProgramInTheWay? OtherProgramWith(string path, string[] own, bool inUse)
+    /// <param name="path">The file or the folder.</param>
+    /// <param name="own">The folders of BrowserAI's own programs, each with a separator at the end.</param>
+    /// <param name="usersOf">Who has a path open, for the test of the second question; by default <see cref="FileUsers.Of"/>.</param>
+    internal static ProgramInTheWay? OtherProgramWith(string path, string[] own, Func<string, IReadOnlyList<int>>? usersOf = null)
     {
-        var users = FileUsers.Of(path);
+        usersOf ??= FileUsers.Of;
+
+        var users = usersOf(path);
         var asked = DateTime.UtcNow.ToFileTimeUtc();
-        string? unopened = null;
+        var unopened = new List<int>();
 
         foreach (var user in users)
         {
@@ -226,14 +229,24 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
                     return new ProgramInTheWay(Path.GetFileName(image), path);
                 }
             }
-            else if (inUse && user is not SystemProcess)
+            else if (user is not SystemProcess && !RunsTheFile(user, path))
             {
-                unopened ??= NameOf(user);
+                unopened.Add(user);
             }
         }
 
-        return unopened is null ? null : new ProgramInTheWay(unopened, path);
+        return unopened.Count > 0 && unopened.Intersect(usersOf(path)).Select(NameOf).FirstOrDefault(static name => name is not null) is { } still
+            ? new ProgramInTheWay(still, path)
+            : null;
     }
+
+    /// <summary>
+    /// Whether a process runs this very file, which does not keep the folder from being renamed. Another account can
+    /// run it, and Windows does not let this process open that one.
+    /// </summary>
+    private static bool RunsTheFile(int processId, string path) =>
+        BrowserProcesses.KernelPathOf(processId) is { } program
+        && program.EndsWith(path[2..], StringComparison.OrdinalIgnoreCase); // The kernel names a device for the drive letter.
 
     /// <summary>
     /// The file name of a program, which Windows also gives of a process it does not let this one open,
