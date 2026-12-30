@@ -493,7 +493,8 @@ puts each headline on the release page, with a link to its details.
   copy of a session's files without the browser's own folder. One that is moved in while the destroy
   is at work is left as it is, and the answer says so. So is a folder that somebody puts in the place of
   the session's own. A file that a page lets the browser download counts for nothing, whatever its name
-  and what is in it.
+  and what is in it. And an answer that the session is not destroyed yet no longer says that all the rest
+  is gone.
 
 - 🐛 **No session is made any more in BrowserAI's own program folder, where an update deleted it.**
   The answer says why and asks for another folder. A session that is there already still opens, and

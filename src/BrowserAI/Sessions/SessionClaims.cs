@@ -47,7 +47,11 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
     /// </param>
     /// <param name="origin">What an earlier look of the same call found, or <c>null</c>.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
-    public async Task<ClaimedSession> ClaimAsync(string tool, string why, SessionPath location, CallerConnection connection, bool cutTheCloseShort, string? origin, CancellationToken cancellationToken)
+    /// <param name="file">
+    /// The <see cref="SessionRecord.FileId"/> the call means, for a destroy that waited before it asks here, or
+    /// <c>null</c>. It can be known when nothing was open that has an origin.
+    /// </param>
+    public async Task<ClaimedSession> ClaimAsync(string tool, string why, SessionPath location, CallerConnection connection, bool cutTheCloseShort, string? origin, CancellationToken cancellationToken, string? file = null)
     {
         while (_live.TryGetValue(location.Key, out var found))
         {
@@ -56,7 +60,8 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
 
             origin ??= found.Lock.Record.Origin;
 
-            if (!string.Equals(found.Lock.Record.Origin, origin, StringComparison.Ordinal))
+            if (!string.Equals(found.Lock.Record.Origin, origin, StringComparison.Ordinal)
+                || (file is not null && !string.Equals(found.Lock.Record.FileId, file, StringComparison.Ordinal)))
             {
                 return new ClaimedSession { Origin = origin, Refusal = SessionErrors.SessionWasDeletedWhileTheCallWaited(location.FullPath, another: true) };
             }

@@ -124,16 +124,7 @@ internal sealed class SessionClaimTests
         var path = await PlantAsync(Path.Combine(sessions.Root, "one-folder"), "the first session here");
         var ready = await PlantAsync(Path.Combine(sessions.Root, "ready"), "the second session here");
         var second = (await SessionLock.ReadRecordAsync(ready))!;
-        var asked = Path.Combine(Directory.CreateDirectory(Path.Combine(path.FullPath, "work")).FullName, SessionLayout.DataFileName);
-
-        // The look opens this file, after which it asks the index. A read leaves the other file beside it.
-        using (var another = SqliteDatabase.OpenForWriting(asked))
-        {
-            _ = another.Query("PRAGMA journal_mode=WAL;");
-            another.Execute("CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT);");
-        }
-
-        await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordAsync(await PlantAsync(Path.Combine(sessions.Root, "listed"), "a session in the index"));
+        var asked = await GiveTheLookSomethingToAskAsync(sessions, path);
 
         Task<JsonObject> asking;
 
@@ -154,6 +145,60 @@ internal sealed class SessionClaimTests
         await Assert.That((there!.Origin, there.HolderHistory.Count, there.LogLength)).IsEqualTo((second.Origin, second.HolderHistory.Count, second.LogLength));
         await Assert.That((bool?)refused["isError"]).IsTrue().Because(TextOf(refused));
         await Assert.That(TextOf(refused)).Contains(SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: true));
+    }
+
+    /// <summary>
+    /// The same when the other session is open by then, in this BrowserAI and for this client. It goes on, with its
+    /// browser server.
+    /// </summary>
+    [Test]
+    public async Task ADestroyThatLookedThroughTheFolderLeavesAnotherSessionOpenThere()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools["browser_navigate"] = new FakeToolBehaviour(), opensDefaultSession: false);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        // The second session was made here too, so that its resume meets no folder that was moved.
+        var directory = Path.Combine(sessions.Root, "one-folder");
+        var ready = Path.Combine(sessions.Root, "ready");
+
+        _ = await PlantAsync(directory, "the second session here");
+        Directory.Move(directory, ready);
+
+        var path = await PlantAsync(directory, "the first session here");
+        var asked = await GiveTheLookSomethingToAskAsync(sessions, path);
+        var client = await rig.ConnectAsync("the client that destroys the one and opens the other");
+
+        int destroying;
+        int resuming;
+        LiveSession opened;
+
+        // The index waits for an entry that it may not read just now.
+        using (DirectoryDenial.Apply(sessions.Environment.Paths.IndexDirectory, FileSystemRights.ReadData, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
+        {
+            destroying = await BeginAsync(client, SessionToolSurface.Destroy, directory);
+
+            await WaitUntilAsync(() => File.Exists($"{asked}-shm"), "the destroy never looked through the folder");
+            await WaitUntilAsync(() => IsMoved(directory, Path.Combine(sessions.Root, "moved-away")), "the folder could never be moved away");
+            Directory.Move(ready, directory);
+
+            resuming = await BeginAsync(client, SessionToolSurface.Resume, directory);
+
+            await WaitUntilAsync(() => rig.Host.Sessions.Find(directory) is not null, "the other session was never opened");
+            opened = rig.Host.Sessions.Find(directory)!;
+        }
+
+        var answers = (await client.Client.AwaitManyAsync([destroying, resuming])).ToDictionary(static answer => answer.Id, static answer => answer.Envelope["result"]!.AsObject());
+
+        await Assert.That(TextOf(answers[destroying])).IsEqualTo(SessionErrors.SessionWasDeletedWhileTheCallWaited(path.FullPath, another: true));
+        await Assert.That((bool?)answers[destroying]["isError"]).IsTrue();
+        await Assert.That((bool?)answers[resuming]["isError"]).IsNotEqualTo(true).Because(TextOf(answers[resuming]));
+        await Assert.That(rig.Host.Sessions.Find(directory)).IsSameReferenceAs(opened);
+
+        var navigated = await client.CallAsync("browser_navigate", ArgumentsOf("browser_navigate", directory));
+
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
+        await Assert.That(sessions.SessionChildren.Count).IsEqualTo(1);
+        await Assert.That((await SessionLock.ReadRecordAsync(path))?.Purpose).IsEqualTo("the second session here");
     }
 
     /// <summary>
@@ -367,6 +412,29 @@ internal sealed class SessionClaimTests
 
         return path;
     }
+
+    /// <summary>
+    /// Makes a destroy of a session ask the index, and shows when it is about to: the look through the folder opens the
+    /// file that is named here, which another program made, and a read leaves a second file beside it.
+    /// </summary>
+    private static async Task<string> GiveTheLookSomethingToAskAsync(RigSessionEnvironment sessions, SessionPath path)
+    {
+        var asked = Path.Combine(Directory.CreateDirectory(Path.Combine(path.FullPath, "work")).FullName, SessionLayout.DataFileName);
+
+        using (var another = SqliteDatabase.OpenForWriting(asked))
+        {
+            _ = another.Query("PRAGMA journal_mode=WAL;");
+            another.Execute("CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT);");
+        }
+
+        await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordAsync(await PlantAsync(Path.Combine(sessions.Root, "listed"), "a session in the index"));
+
+        return asked;
+    }
+
+    /// <summary>Sends a call and does not wait for its answer.</summary>
+    private static Task<int> BeginAsync(HostConnection client, string tool, string directory) =>
+        client.Client.BeginAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = ArgumentsOf(tool, directory) });
 
     /// <summary>Moves a folder, which Windows refuses while a program has a file in it open.</summary>
     private static bool IsMoved(string from, string to)

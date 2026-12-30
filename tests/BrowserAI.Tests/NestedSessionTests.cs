@@ -289,7 +289,8 @@ internal sealed class NestedSessionTests
 
     /// <summary>
     /// The names in a folder decide whether the delete leaves it, so a file that is only named like a record goes
-    /// first. While another program keeps that file, nothing says that the folder may go, and the answer names it.
+    /// first. While another program keeps that file, nothing says that the folder may go, and the answer names it. What
+    /// else is in there stays too, and the answer does not say that it went.
     /// </summary>
     [Test]
     public async Task AFileNamedLikeARecordThatWillNotGoKeepsItsFolderAndIsNamed()
@@ -302,9 +303,16 @@ internal sealed class NestedSessionTests
 
         await File.WriteAllTextAsync(file, "another program's");
 
+        var receipt = Path.Combine(Path.GetDirectoryName(file)!, "receipt.pdf");
+
+        await File.WriteAllTextAsync(receipt, "somebody's");
+
         await using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1, FileOptions.Asynchronous))
         {
             var kept = await CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
+
+            await Assert.That(File.Exists(receipt)).IsTrue();
+            await Assert.That(TextOf(kept)).Contains("Everything else was deleted as far as that was possible, so more than the list above can still be there.").Because(TextOf(kept));
 
             await Assert.That((bool?)kept["isError"]).IsTrue().Because(TextOf(kept));
             await Assert.That(TextOf(kept)).Contains($"  {file}: ").Because(TextOf(kept));

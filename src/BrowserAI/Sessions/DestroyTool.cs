@@ -87,8 +87,9 @@ internal sealed class DestroyTool(
 
             // A session that another open client drives is refused. One whose client went is taken
             // over and destroyed, and one that is being let go is waited for, after which the path
-            // below finds the folder free.
-            var claimed = await claims.ClaimAsync(SessionToolSurface.Destroy, why, location, connection, cutTheCloseShort: others is null, origin, CancellationToken.None).ConfigureAwait(false);
+            // below finds the folder free. Another session than the one this call came for is refused with
+            // its browser as it is: one can have been moved here and opened during the look above.
+            var claimed = await claims.ClaimAsync(SessionToolSurface.Destroy, why, location, connection, cutTheCloseShort: others is null, origin, CancellationToken.None, file).ConfigureAwait(false);
 
             if (claimed.Refusal is { } refused)
             {
@@ -255,7 +256,7 @@ internal sealed class DestroyTool(
                 $"Destroying the session at '{location.FullPath}' ({size}) removed what it could. {WhatItWasFor(record)}\nYou said it was being destroyed because: {why}"
                 + $"\n\nBUT {failures.Count.ToString(CultureInfo.InvariantCulture)} {SurvivorsHeading}\n"
                 + Listing(failures)
-                + $"\n\nThe session is NOT destroyed yet: its record, '{SessionLayout.DataFileName}', is still there, because something kept it, or a file of that name in the list above, open for the {_environment.HeldRecordPatience.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited. A program that reads the record does that.{(record.IsEmpty ? $" '{SessionLayout.LockFileName}' was left with it, because the next call needs that." : string.Empty)} Its browser is closed, and everything else that is not listed above is gone."
+                + $"\n\nThe session is NOT destroyed yet: its record, '{SessionLayout.DataFileName}', is still there, because something kept it, or a file of that name in the list above, open for the {_environment.HeldRecordPatience.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s this call waited. A program that reads the record does that.{(record.IsEmpty ? $" '{SessionLayout.LockFileName}' was left with it, because the next call needs that." : string.Empty)} Its browser is closed. Everything else was deleted as far as that was possible, so more than the list above can still be there."
                 + $"\nCall {SessionToolSurface.Destroy} on '{location.FullPath}' again once no other program has the record open: that call removes the rest. Until then {SessionToolSurface.List} still shows the session.",
                 IsError: true);
         }
