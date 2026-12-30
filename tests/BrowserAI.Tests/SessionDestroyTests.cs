@@ -560,8 +560,8 @@ internal sealed class SessionDestroyTests
 
         var text = LinesOf(answer);
 
-        await Assert.That(text).Contains($"Before you delete it, look for a '{SessionLayout.DataFileName}' in the folders below it, however deep: that belongs to another session, whose logins would go too.");
-        await Assert.That(text).Contains($"I cannot clean this up -- remove the entire directory yourself, once no folder below it holds a '{SessionLayout.DataFileName}'.");
+        await Assert.That(text).Contains($"Before you delete it, look for a '{SessionLayout.DataFileName}' or a '{SessionLayout.LegacyRecordFileName}' in the folders below it, however deep: that belongs to another session, whose logins would go too.");
+        await Assert.That(text).Contains($"I cannot clean this up -- remove the entire directory yourself, once no folder below it holds a '{SessionLayout.DataFileName}' or a '{SessionLayout.LegacyRecordFileName}'.");
 
         // The format is the reason, not damage, and no converter is offered.
         await Assert.That(text).Contains(SessionLayout.LegacyRecordFileName);

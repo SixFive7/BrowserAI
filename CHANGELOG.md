@@ -399,8 +399,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 
 - 🐛 **When another Windows account has something under BrowserAI's name, the answer names that account.**
   That can be its background, its sign-in task or the lock of a session's folder. The agent was told
-  that BrowserAI was not running, or got an error of Windows. It now hears which account it is and what
-  you can do.
+  that BrowserAI was not running, or got an error of Windows. It now hears which account it is, where
+  Windows tells that, and what you can do.
 
 - 🐛 **An update leaves BrowserAI's task in the Task Scheduler as you set it.**
   It switched a task on again that you had switched off, and made one again that you had deleted. Without

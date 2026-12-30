@@ -25,7 +25,7 @@ Do not put anything of your own in `BrowserAI.app`: a repair deletes it.
 
 Everything here stays over an update and a new install. An uninstall asks whether to delete it.
 
-**Look for sessions before you delete a folder from this table.** An agent can have made one in any of them, and it goes with the folder. A folder that holds a file `browserai.data` is a session: move it out first.
+**Look for sessions before you delete a folder from this table.** An agent can have made one in any of them, and it goes with the folder. A folder that holds a file `browserai.data`, or `browserai.json` from before 1.0.0, is a session: move it out first.
 
 | Path in `%LocalAppData%\BrowserAI` | What it is | Can you delete it? |
 |---|---|---|
