@@ -890,7 +890,7 @@ internal sealed partial class ProcessLogTests
 
         for (var process = 0; process < 2; process++)
         {
-            using var writer = new RollingFileWriter(scratch.Path, FileBytes);
+            using var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock());
 
             for (var i = 0; i < RollingFileWriter.FilesForWarnings * RecordsAFile * 2; i++)
             {
@@ -919,7 +919,7 @@ internal sealed partial class ProcessLogTests
         await Assert.That(texts[^1]).Contains("  WARN   pid=");
 
         // A flood of warnings has an end as well.
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
             for (var i = 0; i < RollingFileWriter.FilesForWarnings * RecordsAFile * 2; i++)
             {
@@ -941,7 +941,7 @@ internal sealed partial class ProcessLogTests
 
         using var scratch = await ScratchDirectory.CreateAsync("processlog-long");
 
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
             writer.Write(LogLevel.Information, "a short line");
 
@@ -994,7 +994,7 @@ internal sealed partial class ProcessLogTests
         // The time before a record is as long for every record.
         var before = FileLoggerProvider.WriteStamp(DateTime.UtcNow).Length + 1;
 
-        using (var writer = new RollingFileWriter(directory, fileBytes))
+        using (var writer = new RollingFileWriter(directory, fileBytes, clock: new ManualClock()))
         {
             writer.Write(LogLevel.Information, new string('x', fileBytes - before + tooMany));
         }
@@ -1021,13 +1021,13 @@ internal sealed partial class ProcessLogTests
 
         for (var index = 0; index < RollingFileWriter.FilesForEverything - 1; index++)
         {
-            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', FileBytes));
+            await File.WriteAllTextAsync(FileOfTheDay(scratch.Path, index), new string('x', FileBytes));
         }
 
-        var last = TodaysFile(scratch.Path, RollingFileWriter.FilesForEverything - 1);
-        var behind = TodaysFile(scratch.Path, RollingFileWriter.FilesForEverything);
+        var last = FileOfTheDay(scratch.Path, RollingFileWriter.FilesForEverything - 1);
+        var behind = FileOfTheDay(scratch.Path, RollingFileWriter.FilesForEverything);
 
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
             using (new FileStream(last, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
@@ -1071,12 +1071,12 @@ internal sealed partial class ProcessLogTests
         for (var index = 0; index <= last; index++)
         {
             // The last one has room for a single byte, so it opens and takes no line.
-            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', index == last ? FileBytes - 1 : FileBytes));
+            await File.WriteAllTextAsync(FileOfTheDay(scratch.Path, index), new string('x', index == last ? FileBytes - 1 : FileBytes));
         }
 
-        var held = TodaysFile(scratch.Path, last - 1);
+        var held = FileOfTheDay(scratch.Path, last - 1);
 
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
             using (new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
@@ -1088,7 +1088,7 @@ internal sealed partial class ProcessLogTests
         }
 
         await Assert.That(await File.ReadAllTextAsync(held)).Contains("a line once it is free").And.DoesNotContain("held");
-        await Assert.That(File.Exists(TodaysFile(scratch.Path, last + 1))).IsFalse().Because("the log says that the day is full although one of its files has room");
+        await Assert.That(File.Exists(FileOfTheDay(scratch.Path, last + 1))).IsFalse().Because("the log says that the day is full although one of its files has room");
     }
 
     /// <summary>The same when the last file is held as well: the next line does not wait for that one, and goes back to the file that is free.</summary>
@@ -1105,16 +1105,16 @@ internal sealed partial class ProcessLogTests
 
         for (var index = 0; index < first; index++)
         {
-            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', FileBytes));
+            await File.WriteAllTextAsync(FileOfTheDay(scratch.Path, index), new string('x', FileBytes));
         }
 
         // The one between them has room for a single byte, so it opens and takes no line.
-        await File.WriteAllTextAsync(TodaysFile(scratch.Path, first + 1), new string('x', FileBytes - 1));
+        await File.WriteAllTextAsync(FileOfTheDay(scratch.Path, first + 1), new string('x', FileBytes - 1));
 
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
-        using (new FileStream(TodaysFile(scratch.Path, files - 1), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
+        using (new FileStream(FileOfTheDay(scratch.Path, files - 1), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
         {
-            using (new FileStream(TodaysFile(scratch.Path, first), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            using (new FileStream(FileOfTheDay(scratch.Path, first), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
                 writer.Write(level, "a line while both are held");
                 writer.Write(level, "a line while both are still held");
@@ -1123,7 +1123,7 @@ internal sealed partial class ProcessLogTests
             writer.Write(level, "a line once one of them is free");
         }
 
-        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, first))).Contains("a line once one of them is free").And.DoesNotContain("held");
+        await Assert.That(await File.ReadAllTextAsync(FileOfTheDay(scratch.Path, first))).Contains("a line once one of them is free").And.DoesNotContain("held");
     }
 
     /// <summary>
@@ -1143,22 +1143,22 @@ internal sealed partial class ProcessLogTests
 
         for (var index = 0; index < held; index++)
         {
-            await File.WriteAllTextAsync(TodaysFile(scratch.Path, index), new string('x', FileBytes));
+            await File.WriteAllTextAsync(FileOfTheDay(scratch.Path, index), new string('x', FileBytes));
         }
 
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
-            using (new FileStream(TodaysFile(scratch.Path, held), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            using (new FileStream(FileOfTheDay(scratch.Path, held), FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
-                await Task.Run(() => WriteWhileTheLockIsHeld(writer, TodaysFile(scratch.Path, locked))).WaitAsync(TestDefaults.InProcessHang);
+                await Task.Run(() => WriteWhileTheLockIsHeld(writer, FileOfTheDay(scratch.Path, locked))).WaitAsync(TestDefaults.InProcessHang);
                 writer.Write(LogLevel.Information, "a line after the lock was let go");
             }
 
             writer.Write(LogLevel.Information, "a line once the held file is free");
         }
 
-        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, locked))).IsEmpty();
-        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, held))).Contains("a line once the held file is free").And.DoesNotContain("the lock");
+        await Assert.That(await File.ReadAllTextAsync(FileOfTheDay(scratch.Path, locked))).IsEmpty();
+        await Assert.That(await File.ReadAllTextAsync(FileOfTheDay(scratch.Path, held))).Contains("a line once the held file is free").And.DoesNotContain("the lock");
     }
 
     /// <summary>
@@ -1172,9 +1172,9 @@ internal sealed partial class ProcessLogTests
 
         using var scratch = await ScratchDirectory.CreateAsync("processlog-behind-held");
 
-        var files = Enumerable.Range(0, RollingFileWriter.FilesTried + 2).Select(index => TodaysFile(scratch.Path, index)).ToList();
+        var files = Enumerable.Range(0, RollingFileWriter.FilesTried + 2).Select(index => FileOfTheDay(scratch.Path, index)).ToList();
 
-        using (var writer = new RollingFileWriter(scratch.Path, FileBytes))
+        using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
             using (new FileStream(files[0], FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
@@ -1204,10 +1204,10 @@ internal sealed partial class ProcessLogTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("processlog-refused");
 
-        var files = Enumerable.Range(0, RollingFileWriter.FilesTried + 1).Select(index => TodaysFile(scratch.Path, index)).ToList();
+        var files = Enumerable.Range(0, RollingFileWriter.FilesTried + 1).Select(index => FileOfTheDay(scratch.Path, index)).ToList();
 
         using (new FileStream(files[0], FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
-        using (var writer = new RollingFileWriter(scratch.Path))
+        using (var writer = new RollingFileWriter(scratch.Path, clock: new ManualClock()))
         {
             writer.Write(LogLevel.Information, "the first file is held");
         }
@@ -1216,7 +1216,7 @@ internal sealed partial class ProcessLogTests
 
         // With every file that one record tries held, that record is lost. The writer looks for the first file
         // again after that, and does not move up by three with every record.
-        using (var writer = new RollingFileWriter(scratch.Path))
+        using (var writer = new RollingFileWriter(scratch.Path, clock: new ManualClock()))
         {
             var held = files[..RollingFileWriter.FilesTried]
                 .Select(static file => new FileStream(file, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
@@ -1239,19 +1239,19 @@ internal sealed partial class ProcessLogTests
     public async Task ARecordGoesIntoTheNextFileWhileTheLockOfTodaysIsNotLetGo()
     {
         using var scratch = await ScratchDirectory.CreateAsync("processlog-lock");
-        using var writer = new RollingFileWriter(scratch.Path);
+        using var writer = new RollingFileWriter(scratch.Path, clock: new ManualClock());
 
         writer.Write(LogLevel.Information, "before");
 
         // On a thread of the pool, because a write that never returns would hold the test itself.
-        await Task.Run(() => WriteWhileTheLockIsHeld(writer, TodaysFile(scratch.Path, 0))).WaitAsync(TestDefaults.InProcessHang);
+        await Task.Run(() => WriteWhileTheLockIsHeld(writer, FileOfTheDay(scratch.Path, 0))).WaitAsync(TestDefaults.InProcessHang);
 
         // The lock is free again, and what was written last shows that this process stays with the next file.
         writer.Write(LogLevel.Information, "after");
         writer.Dispose();
 
-        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, 0))).Contains("before").And.DoesNotContain("while the lock is held");
-        await Assert.That(await File.ReadAllTextAsync(TodaysFile(scratch.Path, 1))).Contains("while the lock is held").And.Contains("after");
+        await Assert.That(await File.ReadAllTextAsync(FileOfTheDay(scratch.Path, 0))).Contains("before").And.DoesNotContain("while the lock is held");
+        await Assert.That(await File.ReadAllTextAsync(FileOfTheDay(scratch.Path, 1))).Contains("while the lock is held").And.Contains("after");
     }
 
     /// <summary>
@@ -1335,10 +1335,14 @@ internal sealed partial class ProcessLogTests
         writer.Write(LogLevel.Information, claim.Taken ? "while the lock is held" : "while the test does not have the lock");
     }
 
-    /// <summary>The path of today's log file with one number.</summary>
-    private static string TodaysFile(string directory, int index) => Path.Combine(
+    /// <summary>The path of one log file of the day at which a <see cref="ManualClock"/> starts.</summary>
+    /// <remarks>
+    /// A test that names its files gives its writer that clock. By the PC's clock a new day can begin between the
+    /// two, and the writer would then rightly use other files than the test looks in.
+    /// </remarks>
+    private static string FileOfTheDay(string directory, int index) => Path.Combine(
         directory,
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"browserai-{DateTime.UtcNow:yyyyMMdd}-{index:D3}.log"));
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"browserai-19700101-{index:D3}.log"));
 
     /// <summary>One old file that somebody has open does not keep the other old files.</summary>
     /// <remarks>Windows lists the names in order, so the file that is held here is met first.</remarks>
@@ -1396,31 +1400,26 @@ internal sealed partial class ProcessLogTests
         await File.WriteAllTextAsync(Path.Combine(scratch.Path, "browserai-20261227-000.log"), "a record");
         await Assert.That(RollingFileWriter.LogOf(scratch.Path, lastSecond.AddDays(-1))).IsEqualTo(Path.Combine(scratch.Path, "browserai-20261227-*.log"));
 
-        // The names are the writer's own. Read on both sides of the write, for one that meets midnight.
+        // The names are the writer's own.
         const int FileBytes = 4096;
 
         var directory = Path.Combine(scratch.Path, "written");
-        using var crashing = new RollingFileWriter(directory, FileBytes);
+        var clock = new ManualClock();
+        using var crashing = new RollingFileWriter(directory, FileBytes, clock: clock);
 
-        var before = DateTimeOffset.UtcNow;
         crashing.Write(LogLevel.Critical, "the last line of a process that crashed");
-        var after = DateTimeOffset.UtcNow;
 
-        string[] named = [RollingFileWriter.LogOf(directory, before), RollingFileWriter.LogOf(directory, after)];
-
-        await Assert.That(named).Contains(crashing.CurrentFile!);
+        await Assert.That(RollingFileWriter.LogOf(directory, clock.GetUtcNow())).IsEqualTo(crashing.CurrentFile);
 
         // Another process starts and its first line needs a file of its own.
-        using var next = new RollingFileWriter(directory, FileBytes);
+        using var next = new RollingFileWriter(directory, FileBytes, clock: clock);
 
         next.Write(LogLevel.Information, new string('x', FileBytes / 2));
         next.Write(LogLevel.Information, new string('x', FileBytes / 2));
 
         await Assert.That(next.CurrentFile).IsNotEqualTo(crashing.CurrentFile);
 
-        var found = new[] { before, after }
-            .Select(moment => Path.GetFileName(RollingFileWriter.LogOf(directory, moment)))
-            .SelectMany(pattern => Directory.EnumerateFiles(directory, pattern));
+        var found = Directory.EnumerateFiles(directory, Path.GetFileName(RollingFileWriter.LogOf(directory, clock.GetUtcNow())));
 
         await Assert.That(found).Contains(crashing.CurrentFile!).And.Contains(next.CurrentFile!);
     }
