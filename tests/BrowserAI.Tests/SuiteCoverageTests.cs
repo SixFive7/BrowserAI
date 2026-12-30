@@ -1458,6 +1458,28 @@ internal sealed partial class SuiteCoverageTests
                 .IsEqualTo(asWritten.Replace("C:/x", "C:/y", StringComparison.Ordinal));
         }
 
+        // Nor does a line about another server in the same table, whose values can be private: every value here ends on
+        // its own line.
+        foreach (var written in (string[])
+        [
+            "[mcp_servers]\nbrowserai.command = 'C:/x/BrowserAI.exe'\nother.second = 3\nbrowserai.args = [ '--data-root', \"C:/x\" ] # not [ open\n",
+            "[mcp_servers]\nbrowserai = { command = \"C:/x/BrowserAI.exe\", args = [ \"a \\\" ] }\" ], env = { K = '{' } }\n",
+            "mcp_servers.browserai.command = '''C:/x/BrowserAI.exe'''\n",
+        ])
+        {
+            const string Next = "other.env.TOKEN = 3\n";
+
+            await File.WriteAllTextAsync(codex, written + Next);
+
+            var asWritten = string.Join("\n", await RegistrationReadingsAsync(profile.Path));
+
+            await File.WriteAllTextAsync(codex, (written + Next).Replace("C:/x", "C:/y", StringComparison.Ordinal).Replace("= 3", "= 4", StringComparison.Ordinal));
+
+            await Assert.That(asWritten).Contains("C:/x").And.DoesNotContain("other.");
+            await Assert.That(string.Join("\n", await RegistrationReadingsAsync(profile.Path)))
+                .IsEqualTo(asWritten.Replace("C:/x", "C:/y", StringComparison.Ordinal));
+        }
+
         // An entry that is not there says so, for each client.
         await File.WriteAllTextAsync(claude, """{ "mcpServers": { "other": { "command": "c:/other.exe" } } }""");
         await File.WriteAllTextAsync(codex, "[mcp_servers.other]\ncommand = 'c:/other.exe'\n");
@@ -1465,6 +1487,31 @@ internal sealed partial class SuiteCoverageTests
         var absent = await RegistrationReadingsAsync(profile.Path);
 
         await Assert.That(absent.Count(line => line.Contains("ABSENT", StringComparison.Ordinal))).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// A Codex entry whose keys stand under <c>[mcp_servers]</c> is gone when that line is, because Codex then reads the
+    /// same keys as something else. So the clearance shows a difference.
+    /// </summary>
+    [Test]
+    [Property("Ring", "Scripts")]
+    public async Task TheClearanceSeesACodexEntryThatHasLostTheNameOfItsTable()
+    {
+        using var profile = await ScratchDirectory.CreateAsync("clearance-table");
+
+        const string Entry = "browserai.command = 'C:/x/BrowserAI.exe'\nbrowserai.args = ['--data-root', 'C:/x']\n";
+
+        var codex = Path.Combine(Directory.CreateDirectory(Path.Combine(profile.Path, ".codex")).FullName, "config.toml");
+
+        await File.WriteAllTextAsync(codex, "[mcp_servers]\n" + Entry);
+
+        var before = string.Join("\n", await RegistrationReadingsAsync(profile.Path));
+
+        await Assert.That(before).Contains("C:/x/BrowserAI.exe");
+
+        await File.WriteAllTextAsync(codex, Entry);
+
+        await Assert.That(string.Join("\n", await RegistrationReadingsAsync(profile.Path))).IsNotEqualTo(before);
     }
 
     /// <summary>The clearance reads the user's own PATH, kind and text, byte for byte.</summary>

@@ -19,8 +19,8 @@
       4. %TEMP%\velopack_BrowserAI.app, which an interrupted update leaves behind.
       5. The Start Menu entry `BrowserAI`, by length and SHA-256, and the test pack's
          `BrowserAI (suite)`: absent.
-      6. The `browserai` entry of ~/.codex/config.toml with the lines up to the next table,
-         and nothing else of the file, which Codex rewrites by itself.
+      6. The `browserai` entry of ~/.codex/config.toml, line by line, and nothing else of
+         the file, which Codex rewrites by itself.
       7. The user's PATH in HKCU\Environment, unexpanded: kind, length, SHA-256, and the
          entries that name BrowserAI. An entry under the suite's scratch folder: absent.
       8. The sign-in tasks in the Task Scheduler's root folder: the shipping install's by
@@ -210,13 +210,23 @@ $out += Read-WhatMustBeAbsent {
     }
 }
 
-# 6. Codex's registration, line for line as it stands in the file, from where it begins to
-# the next table:
+# 6. Codex's registration, line for line as it stands in the file:
 #   - a `[mcp_servers.browserai]` table with its sub-tables, which `codex mcp add` writes;
-#   - or, as a person may write it, from the first line that names browserai at the top of
-#     the file or in the table `[mcp_servers]`.
-# TOML has many ways to write one value, so no value is read here, and a few of these lines
-# can be about something else. A line that begins with `[` is taken for the next table.
+#   - or, as a person may write it, each line that names browserai at the top of the file or
+#     in the table `[mcp_servers]`. The line after it can be about another server, with a
+#     value that is nobody's business here. The line `[mcp_servers]` stands before them,
+#     because without it the same keys are no registration.
+# TOML has many ways to write one value, so no value is read here, only whether it ends on
+# its own line: every string is closed, and every bracket outside them. One that does not
+# counts up to the next table, and a few of those lines can be about something else. A line
+# that begins with `[` is taken for the next table.
+$endsOnItsLine = [regex] @'
+(?x)^(?:
+    """(?:\\.|(?!""")[^\\])*""" | "(?:\\.|[^"\\])*"(?!") |
+    '''(?:(?!''').)*''' | '[^']*'(?!') |
+    [^"'\[\]{}\#] | (?<open>[\[{]) | (?<-open>[\]}])
+)*(?(open)(?!))(?:\#.*)?$
+'@
 $codex = Join-Path $env:USERPROFILE '.codex\config.toml'
 $out += '--- ~/.codex/config.toml [mcp_servers.browserai], read as text ---'
 if (Test-Path -LiteralPath $codex) {
@@ -233,6 +243,8 @@ if (Test-Path -LiteralPath $codex) {
         $entry = @()
         $ours = $false
         $canBegin = $true
+        $goesOn = $false
+        $above = $null
 
         foreach ($line in ($toml -split "`r?`n")) {
             if ($line -match '^\s*\[') {
@@ -240,13 +252,20 @@ if (Test-Path -LiteralPath $codex) {
                 $table = $line -replace '["''\s]'
                 $ours = $table -match '^\[mcp_servers\.browserai[.\]]'
                 $canBegin = $table -match '^\[mcp_servers\]'
+                $goesOn = $false
+                $above = if ($canBegin) { $line }
             }
-            elseif ($canBegin -and $line -match '^[^#]*browserai') {
-                $ours = $true
+            elseif ($canBegin -and -not $goesOn) {
+                $ours = $line -match '^[^#]*browserai'
+                $goesOn = $ours -and -not $endsOnItsLine.IsMatch($line)
             }
 
             # Without the empty lines: Codex puts one before a table that it adds.
-            if ($ours -and $line.Trim()) { $entry += '  ' + $line }
+            if ($ours -and $line.Trim()) {
+                if ($above) { $entry += '  ' + $above }
+                $above = $null
+                $entry += '  ' + $line
+            }
         }
 
         if ($entry.Count -gt 0) {
