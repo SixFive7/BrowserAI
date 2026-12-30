@@ -649,7 +649,7 @@ internal sealed partial class RealInstallerTests
 
         // What the hook recorded about the AI apps. The record is in the data root, so it outlives an install
         // that deletes the install root.
-        var notKnown = await WhatTheInstallRecordedAsync(place);
+        var left = await WhatTheInstallRecordedAsync(place);
 
         await Unchanged(place.DataRoot, planted);
 
@@ -677,10 +677,14 @@ internal sealed partial class RealInstallerTests
             await Assert.That(kept?.Arguments).IsEqualTo(place.TaskAction);
             await Assert.That(kept?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
 
-            // Without an answer from RegisterAI the entries may be there or not, and the start below makes them.
-            if (notKnown is null)
+            // Without an answer about an app its entry may be there or not, and the start below makes it.
+            if (left?.Apps.Contains(TestApps.ClaudeCode.Key) is not true)
             {
                 await Assert.That(await ClaudeEntryInAsync(place.Homes.ClaudeConfig)).IsEqualTo(place.RelayCommand);
+            }
+
+            if (left?.Apps.Contains(TestApps.Codex.Key) is not true)
+            {
                 await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsEqualTo(place.RelayCommand);
             }
 
@@ -695,11 +699,10 @@ internal sealed partial class RealInstallerTests
         // has to say was asked for after its install.
         await Assert.That(await WhatTheHooksSaidOfTheTaskAsync(place)).Count().IsEqualTo(2);
 
-        // The hook could not say what the AI apps have registered, and its record promises that the next start
-        // registers. So that is what counts.
-        if (notKnown is not null)
+        // The hook ran out of time, and then the next start registers. So that is what counts.
+        if (left is not null)
         {
-            await (TestContext.Current?.OutputWriter.WriteLineAsync($"The install hook got no answer from RegisterAI, so the next start has to register: {notKnown}") ?? Task.CompletedTask);
+            await (TestContext.Current?.OutputWriter.WriteLineAsync($"The install hook ran out of time for {string.Join(" and ", left.Apps)}, so the next start has to register: {left.Why}") ?? Task.CompletedTask);
             await TheNextStartRegistersAsync(place);
         }
 
@@ -710,7 +713,7 @@ internal sealed partial class RealInstallerTests
 
         // A silent uninstall keeps the data root, byte for byte. A background that ran meanwhile wrote files of
         // its own there, so after one only the planted files are compared.
-        if (notKnown is null)
+        if (left is null)
         {
             await Unchanged(place.DataRoot, planted);
         }
@@ -742,17 +745,28 @@ internal sealed partial class RealInstallerTests
     private const string NothingIsKnown = "whether an AI app points at it is not known, and BrowserAI's next start tries again";
 
     /// <summary>
-    /// Holds what the install hook recorded about the AI apps, and gives the problem when the record says that
-    /// nothing is known about any of them.
+    /// What RegisterAI 1.0.1 says of an app whose own program it stopped at the end of that time. RegisterAI starts it
+    /// to read or to write what the app has registered.
+    /// </summary>
+    private const string AnAppRanOutOfTime = "did not finish in time and was stopped";
+
+    /// <summary>What the install hook had no time for, and leaves to BrowserAI's next start.</summary>
+    /// <param name="Why">What the record says about it.</param>
+    /// <param name="Apps">The apps, by their keys.</param>
+    private sealed record LeftToTheNextStart(string Why, IReadOnlyList<string> Apps);
+
+    /// <summary>
+    /// Holds what the install hook recorded about the AI apps, and gives those that it ran out of time for.
     /// </summary>
     /// <remarks>
-    /// Every other record has one entry per app RegisterAI knows, in its order, each as it was asked for and
-    /// naming this install's executable. A record with a problem that promises no later start, or with a
-    /// problem and an app, is neither, and fails.
+    /// The record has one entry per app RegisterAI knows, in its order. Each is as it was asked for and names this
+    /// install's executable, but for an app whose own program ran out of time: an app that was refused for any other
+    /// reason fails here. A record that says that nothing is known about any app has none. One with a problem
+    /// that promises no later start, or with a problem and an app, is neither, and fails.
     /// </remarks>
     /// <param name="place">The install.</param>
-    /// <returns>The problem, or <see langword="null"/> when every app is registered.</returns>
-    private static async Task<string?> WhatTheInstallRecordedAsync(InstalledPlace place)
+    /// <returns>What is left to the next start, or <see langword="null"/> when every app is registered.</returns>
+    private static async Task<LeftToTheNextStart?> WhatTheInstallRecordedAsync(InstalledPlace place)
     {
         var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(place.DataRoot));
 
@@ -767,26 +781,32 @@ internal sealed partial class RealInstallerTests
 
         var clients = root.GetProperty("clients").EnumerateArray().ToList();
         var problem = root.GetProperty("problem").GetString();
+        var apps = (await AppVariables.AppsAsync()).Select(app => app.Key).ToList();
 
         if (clients.Count is 0 && problem?.Contains(NothingIsKnown, StringComparison.Ordinal) is true)
         {
-            return problem;
+            return new(problem, apps);
         }
 
         await Assert.That(problem).IsNull().Because(written);
-        await Assert.That(string.Join(",", clients.Select(client => client.GetProperty("key").GetString())))
-            .IsEqualTo(string.Join(",", (await AppVariables.AppsAsync()).Select(app => app.Key)))
-            .Because(written);
+        await Assert.That(string.Join(",", clients.Select(client => client.GetProperty("key").GetString()))).IsEqualTo(string.Join(",", apps)).Because(written);
 
         foreach (var client in clients)
         {
-            await Assert.That(client.GetProperty("isWhatWasAskedFor").GetBoolean())
+            await Assert.That(client.GetProperty("isWhatWasAskedFor").GetBoolean() || ranOutOfTime(client))
                 .IsTrue()
                 .Because(client.GetProperty("detail").GetString() ?? "<no detail>");
             await Assert.That(Normalised(client.GetProperty("command").GetString() ?? "<none>")).IsEqualTo(Normalised(place.App));
         }
 
-        return null;
+        var late = clients.Where(ranOutOfTime).ToList();
+
+        return late.Count is 0
+            ? null
+            : new(string.Join(" ", late.Select(client => client.GetProperty("error").GetString())), [.. late.Select(client => client.GetProperty("key").GetString()!)]);
+
+        static bool ranOutOfTime(System.Text.Json.JsonElement client) =>
+            client.GetProperty("error").GetString()?.Contains(AnAppRanOutOfTime, StringComparison.Ordinal) is true;
     }
 
     /// <summary>The scheme the suite pack's hooks register for the folder links, never the shipping one.</summary>

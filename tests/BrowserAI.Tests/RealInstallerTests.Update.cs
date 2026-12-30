@@ -9,6 +9,7 @@ using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using BrowserAI.Updates;
 
 namespace BrowserAI.Tests;
 
@@ -77,8 +78,11 @@ internal sealed partial class RealInstallerTests
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
 
-        // Only the new version writes this record: the update ends the background that installs it.
-        await Assert.That(await WaitForAsync(async () => await BackgroundRecord.ReadAsync(install.Record) is { Ended: null } record && record.Build == version)).IsTrue()
+        // Only the new version writes this record: the update ends the background that installs it. A virus scanner can
+        // have a file open at this start too, and BrowserAI then looks again only after a wait of its own.
+        await Assert.That(await Waits.WaitForAsync(
+                async () => await BackgroundRecord.ReadAsync(install.Record) is { Ended: null } record && record.Build == version,
+                UpdateBudgets.InstallFolderLookAgain + TestDefaults.ProcessHang)).IsTrue()
             .Because($"{run.Detail} {await UpdateEvidenceAsync(install)}");
 
         // The start that Velopack makes after an update asked the task for it.

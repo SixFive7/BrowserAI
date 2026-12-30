@@ -197,14 +197,15 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// Starts an install's background as its sign-in trigger does, holds that it registers BrowserAI with both
-    /// clients, and stops it through its pipe.
+    /// Starts an install's background as its sign-in trigger does, holds that it registers BrowserAI with every
+    /// app, and stops it through its pipe.
     /// </summary>
     private static async Task TheNextStartRegistersAsync(InstalledPlace place)
     {
         var background = await StartThroughTheTaskAsync(place);
 
         await BothClientsGetTheirEntryAsync(place, background);
+        await EveryAppIsAsAskedAfterThePassAsync(place, background);
 
         var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(place.Pipe, place.Record, TestDefaults.ProcessHang);
 
@@ -240,6 +241,30 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
+    /// Holds that the pass the background makes at its start left every app as it was asked for: RegisterAI found
+    /// nothing to change in any, or the pass wrote a record that says so of each.
+    /// </summary>
+    private static async Task EveryAppIsAsAskedAfterThePassAsync(InstalledPlace place, BackgroundRecordState background)
+    {
+        await Assert.That(await WaitForAsync(() => ThePassEndedAsync(place, background))).IsTrue()
+            .Because($"the background makes one pass over the apps at its start. {await RegistrationSaidAsync(place)}");
+
+        if ((await BackgroundSaidAsync(place, background)).Contains(NothingToChange, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(place.DataRoot));
+        using var record = JsonDocument.Parse(written);
+
+        await Assert.That(record.RootElement.GetProperty("intent").GetString()).IsEqualTo(nameof(RegistrationIntent.Start)).Because(await RegistrationSaidAsync(place));
+        await Assert.That(record.RootElement.GetProperty("isWhatWasAskedFor").GetBoolean()).IsTrue().Because(written);
+    }
+
+    /// <summary>What the background logs when every app has the entry that BrowserAI asks for.</summary>
+    private const string NothingToChange = "RegisterAI had nothing to change in any AI app (Start)";
+
+    /// <summary>
     /// Whether both scratch client configurations start the install's own BrowserAI over its own data root. No
     /// while RegisterAI has either file open or half written.
     /// </summary>
@@ -257,11 +282,10 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// The records that end a background's pass over the clients' entries: nothing had to change or
-    /// could, the settings were not followed, or the pass threw. After a pass that ran, it is how the
-    /// last client, Codex, stands.
+    /// The lines that end a background's pass over the clients' entries: nothing had to change or could,
+    /// the settings were not followed, the pass threw, or its record was written or could not be.
     /// </summary>
-    private static readonly Regex APassEnded = new(@"BrowserAI\.Registration\[(?:8|10|17|18|19|23|24)\]|BrowserAI\.Registration\[9\] .*: codex=");
+    private static readonly Regex APassEnded = new(@"BrowserAI\.Registration\[(?:8|9|10|17|18|19|37)\]");
 
     /// <summary>Whether the pass the background makes at its start has ended, whatever came of it.</summary>
     private static async Task<bool> ThePassEndedAsync(InstalledPlace place, BackgroundRecordState background) =>
