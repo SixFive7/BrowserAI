@@ -221,25 +221,31 @@ internal sealed class OwnCodeSwitchTests
 
     /// <summary>
     /// The button above the cards reads the switch again as well as the apps, because the time beside it is said of both.
+    /// What a click on the switch came to goes then: it could say the opposite of the switch below it.
     /// </summary>
     [Test]
     public async Task ReadAgainShowsTheSwitchAsItIsNow()
     {
+        const string Allowed = "Agents may run their own code on this PC now";
+
         await using var page = await PageRig.CreateAsync();
 
         var setting = OwnCodeSwitch.In(page.Facts.DataRoot);
 
-        await setting.SwitchAsync(on: true);
-
         using var stream = await page.StreamAsync(await page.HandOutAsync(PageKind.Setup), 1, "setup");
 
-        await Assert.That(await PageBoardTests.StateContainingAsync(stream, SwitchAt(on: true))).IsNotNull();
+        await Assert.That((await page.ActAsync(SwitchOn)).Status).IsEqualTo(204);
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, Allowed)).Contains(SwitchAt(on: true));
 
         // A person resets the switch by deleting its file.
         File.Delete(setting.Where);
 
         await Assert.That((await page.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
-        await Assert.That(await PageBoardTests.StateContainingAsync(stream, SwitchAt(on: false))).IsNotNull();
+
+        var read = await PageBoardTests.StateContainingAsync(stream, SwitchAt(on: false));
+
+        await Assert.That(read).IsNotNull();
+        await Assert.That(read!).DoesNotContain(Allowed);
     }
 
     /// <summary>
