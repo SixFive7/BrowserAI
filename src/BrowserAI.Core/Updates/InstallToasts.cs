@@ -127,6 +127,12 @@ internal sealed partial class BrokenInstallNotice : IInstallHealth, IDisposable
             {
                 InstallToastsLog.ShowThrew(_logger, failure);
             }
+
+            // A healthy session can end the condition before Windows has the toast, and its removal then found none.
+            if (Difference is null)
+            {
+                await RemoveAsync(surface).ConfigureAwait(false);
+            }
         }
 
         Tell();

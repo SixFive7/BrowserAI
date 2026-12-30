@@ -71,6 +71,28 @@ internal sealed class BrokenInstallTests
     }
 
     /// <summary>
+    /// Windows can show the reminder after a healthy session has ended the condition and asked it away. It goes then too:
+    /// nothing else would take it away, and the page says nothing is wrong.
+    /// </summary>
+    [Test]
+    public async Task AReminderThatIsShownAfterTheConditionEndedGoesAtOnce()
+    {
+        var windows = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var surface = new RecordingSurface { BeforeShow = windows.Task };
+
+        using var notice = new BrokenInstallNotice(surface, NullLogger.Instance);
+
+        var broken = notice.BrokenAsync(Difference);
+
+        await notice.IntactAsync();
+        windows.SetResult();
+        await broken;
+
+        await Assert.That(surface.Lines()).EndsWith($"show {InstallToastContent.Tag} {InstallToastContent.Group}\nremove {InstallToastContent.Tag} {InstallToastContent.Group}");
+        await Assert.That(notice.Difference).IsNull();
+    }
+
+    /// <summary>
     /// The reminder that an earlier background left goes with the first session that finds the install whole, and is
     /// asked away once.
     /// </summary>
@@ -363,14 +385,19 @@ internal sealed class BrokenInstallTests
 
         public bool ShowThrows { get; init; }
 
+        /// <summary>What Windows waits for before it takes a toast.</summary>
+        public Task BeforeShow { get; init; } = Task.CompletedTask;
+
         public bool RemoveThrows { get; set; }
 
         public List<ToastRequest> Shown { get; } = [];
 
         public string Lines() => string.Join('\n', _lines);
 
-        public Task ShowAsync(string tag, string group, ToastRequest toast, uint sequence)
+        public async Task ShowAsync(string tag, string group, ToastRequest toast, uint sequence)
         {
+            await BeforeShow;
+
             if (ShowThrows)
             {
                 throw new InvalidOperationException(Said);
@@ -378,7 +405,6 @@ internal sealed class BrokenInstallTests
 
             Shown.Add(toast);
             _lines.Add($"show {tag} {group}");
-            return Task.CompletedTask;
         }
 
         public Task<ToastUpdateResult> UpdateAsync(string tag, string group, IReadOnlyDictionary<string, string> values, uint sequence)
