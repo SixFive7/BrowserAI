@@ -89,7 +89,7 @@ internal sealed class LinkStartTests
         var token = PageGate.NewToken();
         var checkout = new string('a', 16);
 
-        var exit = await LinkStart.RunAsync($"{Scheme}:open-session?session={checkout}&t={token}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"));
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-session?session={checkout}&t={token}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"), TestDefaults.InProcessHang);
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();
@@ -117,7 +117,7 @@ internal sealed class LinkStartTests
         using var logs = new CapturingLoggerProvider();
 
         var desktop = new RecordingDesktop();
-        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"));
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"), TestDefaults.InProcessHang);
 
         await Assert.That(exit).IsEqualTo(0);
         await Assert.That(desktop.Opened.ToList()).IsEquivalentTo([folder]);
@@ -138,7 +138,7 @@ internal sealed class LinkStartTests
         using var logs = new CapturingLoggerProvider();
 
         var desktop = new RecordingDesktop { Opens = false };
-        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"));
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"), TestDefaults.InProcessHang);
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened.ToList()).IsEquivalentTo([folder]);
@@ -160,7 +160,7 @@ internal sealed class LinkStartTests
         using var logs = new CapturingLoggerProvider();
 
         var desktop = new RecordingDesktop { Failure = new InvalidOperationException("no shell") };
-        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"));
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"), TestDefaults.InProcessHang);
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(logs.Records.Count).IsEqualTo(1);
@@ -209,7 +209,7 @@ internal sealed class LinkStartTests
         using var logs = new CapturingLoggerProvider();
 
         var desktop = new RecordingDesktop();
-        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=data&t={PageGate.NewToken()}", Scheme, pipe, desktop.AsDesktop(), logs.CreateLogger("link"));
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=data&t={PageGate.NewToken()}", Scheme, pipe, desktop.AsDesktop(), logs.CreateLogger("link"), TestDefaults.InProcessHang);
 
         await answering.WaitAsync(TestDefaults.InProcessHang);
 

@@ -333,12 +333,17 @@ internal sealed partial class RealInstallerTests
 
         // With no updater, the next call is held for the hold bound and then answered with the missing task,
         // which the relay read and did not repair.
-        var missing = await CallAsync(relay, SessionToolSurface.List, list);
+        var (missing, late) = await HeldCallAsync(relay, list);
 
         await Assert.That(TextOf(missing))
             .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Missing, install.TaskName, detail: null, await NamedHoldAsync(TextOf(missing))))
             .Because(await install.EvidenceAsync());
-        await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo($"{RelayRecords.HeldNothing}\n{RelayRecords.HeldToTheBound}")
+
+        var reasons = (await RelayRecords.ReasonsAsync(install.DataRoot, relay)).Split('\n');
+
+        await Assert.That(reasons.Length).IsEqualTo(2 + late).Because(string.Join(Environment.NewLine, reasons));
+        await Assert.That(reasons[0]).IsEqualTo(RelayRecords.HeldNothing);
+        await Assert.That(reasons[^1]).IsEqualTo(RelayRecords.HeldToTheBound)
             .Because("a missing task is said when the hold runs out, since a background appears by itself at sign-in and after an update");
         await Assert.That(await StoredTasks.DefinitionOfAsync(install.TaskName)).IsNull();
         await Assert.That(await install.BackgroundRunsAsync()).IsFalse();
@@ -406,13 +411,17 @@ internal sealed partial class RealInstallerTests
 
         _ = await relay.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        var answer = await CallAsync(relay, SessionToolSurface.List, new JsonObject { ["directory"] = listedDirectory.Path });
+        var (answer, late) = await HeldCallAsync(relay, new JsonObject { ["directory"] = listedDirectory.Path });
 
         await Assert.That(TextOf(answer))
             .IsEqualTo(RelayErrors.NotRunning(SessionToolSurface.List, TaskState.Disabled, install.TaskName, detail: null, await NamedHoldAsync(TextOf(answer))))
             .Because(await install.EvidenceAsync());
         await Assert.That(TextOf(answer)).Contains($"schtasks /Change /TN \"{install.TaskName}\" /ENABLE");
-        await Assert.That(await RelayRecords.ReasonsAsync(install.DataRoot, relay)).IsEqualTo(RelayRecords.HeldToTheBound)
+
+        var reasons = (await RelayRecords.ReasonsAsync(install.DataRoot, relay)).Split('\n');
+
+        await Assert.That(reasons.Length).IsEqualTo(1 + late).Because(string.Join(Environment.NewLine, reasons));
+        await Assert.That(reasons[^1]).IsEqualTo(RelayRecords.HeldToTheBound)
             .Because("a disabled task is said when the hold runs out, as every reason a background may still appear for is");
 
         // The task is as the person left it, and nothing was started.
@@ -535,10 +544,29 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
+    /// A person's start, made again as long as its own records say that the scheduler was late. Such a start says
+    /// nothing about the task. Any other one is judged at once.
+    /// </summary>
+    private static async Task<PersonStartRun> PersonStartAsync(SuiteInstall install, string label)
+    {
+        var began = Stopwatch.GetTimestamp();
+
+        for (var asked = 1; ; asked++)
+        {
+            var run = await OnePersonStartAsync(install, $"{label}-{asked.ToString(CultureInfo.InvariantCulture)}");
+
+            if (run.Address is not null || !InstalledTask.SaysTooLate(run.Records) || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
+            {
+                return run;
+            }
+        }
+    }
+
+    /// <summary>
     /// A person's start of the installed BrowserAI, on a desktop of the suite's own and with
     /// <c>--write-address</c>, so that nothing reaches the screen.
     /// </summary>
-    private static async Task<PersonStartRun> PersonStartAsync(SuiteInstall install, string label)
+    private static async Task<PersonStartRun> OnePersonStartAsync(SuiteInstall install, string label)
     {
         var addressFile = Path.Combine(install.Logs, $"{label}-address.txt");
 
@@ -588,6 +616,29 @@ internal sealed partial class RealInstallerTests
     /// <remarks>The arguments are copied, because a node has one parent and a test calls more than once with the same ones.</remarks>
     private static Task<JsonObject> CallAsync(RawStdioClient relay, string tool, JsonObject arguments) =>
         ToolCalls.CallAsync(relay, tool, arguments.DeepClone().AsObject());
+
+    /// <summary>
+    /// A call that the relay holds, made again as long as the relay did not find out in time why there is no background.
+    /// The relay asks the scheduler for that, and a late scheduler says nothing about the task. Any other answer is
+    /// judged at once.
+    /// </summary>
+    /// <returns>The answer, and how many late ones came before it.</returns>
+    private static async Task<(JsonObject Answer, int Late)> HeldCallAsync(RawStdioClient relay, JsonObject arguments)
+    {
+        var began = Stopwatch.GetTimestamp();
+
+        for (var late = 0; ; late++)
+        {
+            var answer = await CallAsync(relay, SessionToolSurface.List, arguments);
+            var text = TextOf(answer);
+            var notFoundOut = InstalledTask.SaysTooLate(text) || text == RelayErrors.NoReasonYet(SessionToolSurface.List, await NamedHoldAsync(text));
+
+            if (!notFoundOut || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
+            {
+                return (answer, late);
+            }
+        }
+    }
 
     /// <summary>Calls a tool and requires an answer that is not an error.</summary>
     private static Task<JsonObject> CallOkAsync(RawStdioClient relay, string tool, JsonObject arguments) =>

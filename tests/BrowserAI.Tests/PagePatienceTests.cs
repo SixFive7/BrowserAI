@@ -649,11 +649,14 @@ internal sealed class PagePatienceTests
         await Assert.That((await pastThePatienceAsync()).Body).Contains("This tab opens the trace as soon as BrowserAI gets to it.");
         await Assert.That(openings.Count).IsEqualTo(1);
 
-        // It ends while the tab waits its second.
-        openings.Last().SetResult("http://127.0.0.1:1/first");
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        // It ends while the tab waits its second. The page then arms how long it keeps the opening.
+        var ended = rig.Clock.TimersCreated;
 
-        var opened = await pastThePatienceAsync();
+        openings.Last().SetResult("http://127.0.0.1:1/first");
+        await Assert.That(await WaitForAsync(() => rig.Clock.TimersCreated > ended)).IsTrue();
+
+        // The clock stands still for this request: a moving one could drop the opening before a slow request gets there.
+        var opened = await followAsync();
 
         await Assert.That(opened.Status).IsEqualTo(303).Because("a slow opening would otherwise start again at every request and never be shown");
         await Assert.That(opened.Header("Location")).IsEqualTo("http://127.0.0.1:1/first");

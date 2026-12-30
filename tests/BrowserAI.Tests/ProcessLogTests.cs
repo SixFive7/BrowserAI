@@ -758,10 +758,11 @@ internal sealed partial class ProcessLogTests
         await Assert.That(Directory.EnumerateFileSystemEntries(loud)).IsEmpty();
     }
 
-    /// <summary>Every record stands in the shared log in the order it was written.</summary>
+    /// <summary>Every record stands in its file of the shared log in the order it was written.</summary>
     /// <remarks>
     /// The time on a record has to be read inside the write gate. Read before it, a process can lose
-    /// the race and write an earlier time behind a later one.
+    /// the race and write an earlier time behind a later one. Each file is judged by itself, because the gate is of
+    /// one file: a process that waits too long for it goes on in the next file, beside those that stay.
     /// </remarks>
     [Test]
     public async Task EveryRecordInTheSharedLogSitsInTheOrderItWasWritten()
@@ -779,20 +780,26 @@ internal sealed partial class ProcessLogTests
             await Assert.That(run.ExitCode).IsEqualTo(0);
         }
 
-        var stamps = WriteStampsIn(await ProbeProcess.ReadProcessLogAsync(scratch.Path));
-
-        // The control: the records were read.
-        await Assert.That(stamps.Count).IsGreaterThanOrEqualTo(Processes * LinesEach);
-
+        var read = 0;
         var backwards = new List<string>();
 
-        for (var i = 1; i < stamps.Count; i++)
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(scratch.Path, "logs"), "browserai-*.log"))
         {
-            if (stamps[i] < stamps[i - 1])
+            var stamps = WriteStampsIn(await TestFiles.ReadSharedAsync(file));
+
+            read += stamps.Count;
+
+            for (var i = 1; i < stamps.Count; i++)
             {
-                backwards.Add($"record {i.ToString(System.Globalization.CultureInfo.InvariantCulture)} is stamped {stamps[i]:O}, behind the record before it at {stamps[i - 1]:O}");
+                if (stamps[i] < stamps[i - 1])
+                {
+                    backwards.Add($"record {i.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {Path.GetFileName(file)} is stamped {stamps[i]:O}, behind the record before it at {stamps[i - 1]:O}");
+                }
             }
         }
+
+        // The control: the records were read.
+        await Assert.That(read).IsGreaterThanOrEqualTo(Processes * LinesEach);
 
         await Assert.That(string.Join(Environment.NewLine, backwards.Take(10))).IsEmpty();
     }

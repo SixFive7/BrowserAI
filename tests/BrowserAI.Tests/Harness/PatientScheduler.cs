@@ -53,6 +53,10 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
     public async Task<TaskReport> RunThatStartsNothingAsync(string name, string argument) =>
         (await AskAsync(() => inner.RunAsync(name, argument))).Report;
 
+    /// <summary>What the real scheduler answers to a read. A read changes nothing, so a second ask is the same question.</summary>
+    public static async Task<TaskReport> ReadAsync(Func<Task<TaskReport>> read) =>
+        (await Real.AskAsync(read)).Report;
+
     /// <summary>Where a task of the real scheduler stands, read without changing it.</summary>
     /// <param name="name">The task's name.</param>
     /// <param name="user">The SID to take for this user's, or <see langword="null"/> for the real one.</param>

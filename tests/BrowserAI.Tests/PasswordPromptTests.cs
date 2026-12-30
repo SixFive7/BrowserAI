@@ -73,7 +73,9 @@ internal sealed class PasswordPromptTests
         await Assert.That(await SubmitAsync(product)).IsTrue();
         await Assert.That(await SubmitAsync(control)).IsTrue();
 
-        // Without a POST from each child there is no prompt to see.
+        // Without a POST from each child there is no prompt to see. A child can answer the submit before its POST
+        // has come in.
+        await WaitUntilAsync(() => site.Posts >= 2, "the two children never sent their two POSTs", LaunchPatience);
         await Assert.That(site.Posts).IsEqualTo(2);
 
         // The control is the clock: the product's child is read once the control has its window, so it

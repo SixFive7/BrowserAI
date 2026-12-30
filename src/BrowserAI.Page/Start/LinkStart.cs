@@ -84,7 +84,11 @@ internal static partial class LinkStart
     /// scheme of its own (<see langword="null"/>), and reads a link of any scheme BrowserAI could have
     /// registered.
     /// </summary>
-    public static async Task<int> RunAsync(string link, string? scheme, string pipeName, LinkDesktop desktop, ILogger logger)
+    /// <remarks>
+    /// <paramref name="bound"/> is how long the background may take, and <see cref="PageStart.HandOutBound"/> when none is
+    /// given. A test whose background shares its busy process gives a longer one.
+    /// </remarks>
+    public static async Task<int> RunAsync(string link, string? scheme, string pipeName, LinkDesktop desktop, ILogger logger, TimeSpan? bound = null)
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
@@ -98,7 +102,7 @@ internal static partial class LinkStart
         }
 
         var described = PageLinks.Described(ask);
-        var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Link, ParametersOf(ask), PageStart.HandOutBound).ConfigureAwait(false);
+        var answer = await BackgroundClient.AskAsync(pipeName, BackgroundPipe.Link, ParametersOf(ask), bound ?? PageStart.HandOutBound).ConfigureAwait(false);
 
         switch (answer.Outcome)
         {

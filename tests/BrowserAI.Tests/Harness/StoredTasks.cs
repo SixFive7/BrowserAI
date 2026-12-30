@@ -13,44 +13,45 @@ namespace BrowserAI.Tests.Harness;
 internal static class StoredTasks
 {
     /// <summary>The definition the scheduler stored for a task, or <see langword="null"/> when there is none.</summary>
-    public static async Task<string?> DefinitionOfAsync(string name)
-    {
-        string? xml = null;
-
-        await ReadAsync(name, task => xml = task.GetXml());
-        return xml;
-    }
+    public static Task<string?> DefinitionOfAsync(string name) =>
+        ReadAsync(name, static task => task.GetXml());
 
     /// <summary>The result of a task's last run and its time in UTC, or <see langword="null"/> when there is no such task.</summary>
-    public static async Task<(int Result, DateTime RanAt)?> LastRunOfAsync(string name)
-    {
-        (int, DateTime)? last = null;
+    public static Task<(int Result, DateTime RanAt)?> LastRunOfAsync(string name) =>
+        ReadAsync<(int, DateTime)?>(name, static task => (task.GetLastTaskResult(), DateTime.FromOADate(task.GetLastRunTime()).ToUniversalTime()));
 
-        await ReadAsync(name, task => last = (task.GetLastTaskResult(), DateTime.FromOADate(task.GetLastRunTime()).ToUniversalTime()));
-        return last;
-    }
-
-    /// <summary>Reads one task, and nothing when there is none. Any other failure of the scheduler is the test's.</summary>
-    private static async Task ReadAsync(string name, Action<IRegisteredTask> read)
+    /// <summary>
+    /// Reads one task, and nothing when there is none. A scheduler that was late is asked again, and any other failure
+    /// of it is the test's.
+    /// </summary>
+    private static async Task<T?> ReadAsync<T>(string name, Func<IRegisteredTask, T> read)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        var report = await ScheduledTasks.CallAsync($"read '{name}'", folder =>
+        T? value = default;
+
+        var report = await PatientScheduler.ReadAsync(async () =>
         {
-            try
+            // One for each ask, because a call that was late can still come and fill in what it read.
+            T? found = default;
+
+            var answer = await ScheduledTasks.CallAsync($"read '{name}'", folder =>
             {
-                read(folder.GetTask(name));
-                return new TaskReport(TaskChange.Registered, name);
-            }
-            catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
-            {
-                return new TaskReport(TaskChange.Absent, name);
-            }
+                try
+                {
+                    found = read(folder.GetTask(name));
+                    return new TaskReport(TaskChange.Registered, name);
+                }
+                catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.NotFound)
+                {
+                    return new TaskReport(TaskChange.Absent, name);
+                }
+            });
+
+            value = found;
+            return answer;
         });
 
-        if (report.Change is TaskChange.Failed)
-        {
-            throw new InvalidOperationException(report.Detail);
-        }
+        return report.Change is TaskChange.Failed ? throw new InvalidOperationException(report.Detail) : value;
     }
 }
