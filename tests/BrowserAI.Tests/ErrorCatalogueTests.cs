@@ -1550,6 +1550,26 @@ internal sealed partial class ErrorCatalogueTests
         }
     }
 
+    /// <summary>Windows does not list the folder of the index, so nobody can say which sessions there are.</summary>
+    [Test]
+    public async Task TheIndexThatCannotBeListedRowIsEmittedByAList()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var index = new SessionIndex(sessions.Environment.Paths, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).Root;
+
+        _ = await InitAsync(rig, Path.Combine(sessions.Root, "not-to-be-found"));
+
+        using var denial = DirectoryDenial.Apply(index, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None);
+
+        var said = Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFiles(index)).Message;
+        var answer = await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root });
+
+        await Assert.That((bool?)answer["isError"]).IsTrue();
+        Match(TextOf(answer), nameof(SessionErrors.IndexCannotBeListed), SessionErrors.IndexCannotBeListed(index, said));
+    }
+
     /// <summary>The record takes no row, so the browser is closed all the same and the answer says what the log misses.</summary>
     [Test]
     public async Task TheCloseThatIsNotInTheLogRowIsEmittedByACloseWhoseRowCannotBeWritten()
@@ -2865,6 +2885,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(TheFirstRowsNameARecoveryToolAndEveryToolTheyNameIsAdvertised))]
     [DependsOn(nameof(TheRowsAboutSessionsInOneAnotherAreEmittedByAnInitAndADestroy))]
     [DependsOn(nameof(TheRowsAboutWhereASessionLiesAreEmittedByItsFolder))]
+    [DependsOn(nameof(TheIndexThatCannotBeListedRowIsEmittedByAList))]
     [DependsOn(nameof(TheCloseThatIsNotInTheLogRowIsEmittedByACloseWhoseRowCannotBeWritten))]
     [DependsOn(nameof(TheSessionThatWentRowIsEmittedByATakeThatMeansAnotherOne))]
     [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
@@ -2896,7 +2917,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(73);
+        await Assert.That(rows.Count).IsEqualTo(74);
     }
 
     /// <summary>

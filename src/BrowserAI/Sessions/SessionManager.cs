@@ -312,6 +312,11 @@ internal sealed class SessionManager : IAsyncDisposable
                 SessionErrors.SessionLogCouldNotBeWritten(tool, Resolve(named, "session").DataFile, failure.Message),
                 IsError: true);
         }
+        catch (Exception failure) when (tool is SessionToolSurface.List && failure is IOException or UnauthorizedAccessException)
+        {
+            // Only the index is listed for it: what cannot be read of a session stands in its own lines.
+            return new ToolOutcome(SessionErrors.IndexCannotBeListed(_index.Root, failure.Message), IsError: true);
+        }
     }
 
     /// <inheritdoc />

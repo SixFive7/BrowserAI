@@ -1201,6 +1201,14 @@ internal static class SessionErrors
             + "Nothing was created and nothing was changed. Name another folder, or ask the person to give this Windows account access to this one.";
     }
 
+    /// <summary>A list of the sessions, when the folder that says where they are cannot be listed.</summary>
+    /// <param name="index">The folder of the session index.</param>
+    /// <param name="said">What Windows said.</param>
+    public static string IndexCannotBeListed(string index, string said) =>
+        $"BrowserAI cannot say which sessions there are, because it could not read its own list of them, the folder '{index}'. Windows said: {Sentence(said)} "
+        + $"The sessions themselves are not touched by that, and one whose folder you know opens as always. Call {SessionToolSurface.List} again in a moment. "
+        + "When that gives this answer too, ask the person to give this Windows account access to that folder.";
+
     /// <summary>An init in a folder that BrowserAI empties by itself. Refused every time.</summary>
     /// <param name="directory">The folder that was named.</param>
     /// <param name="emptied">The folder of BrowserAI's own that it is or lies in.</param>
