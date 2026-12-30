@@ -172,6 +172,23 @@ internal sealed class ReleaseRunsTests
         await Assert.That(renamed.StandardError).Contains($"{Package} is not in ").Because(renamed.Said);
     }
 
+    /// <summary>The feed names one package. Another that somebody keeps beside it to compare with is no file of the release.</summary>
+    [Test]
+    public async Task APackageThatIsKeptToCompareWithTakesNoRunAway()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("release-runs-kept");
+
+        var releases = await ReleasesAsync(scratch, Tested);
+        var record = Path.Combine(scratch.Path, "runs.txt");
+
+        await File.WriteAllLinesAsync(record, from shell in (string[])["PowerShell", "GitBash"] from number in (int[])[1, 2, 3] select Line(Released, shell, number));
+        await File.WriteAllTextAsync(Path.Combine(releases, "BrowserAI.app-1.0.0 (local)-full.nupkg"), "an older one");
+
+        var counted = await ScriptShell.RunAsync(Script, "-Commit", Released, "-Record", record, "-Releases", releases);
+
+        await Assert.That(counted.ExitCode).IsEqualTo(0).Because(counted.Said);
+    }
+
     /// <summary>What a release of <see cref="WriteAReleaseAsync"/> with this package is called in a line of the record.</summary>
     internal static string Digest(string package) =>
         string.Join(',', new[] { package, OfTheRelease, Feed }.Select(content => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)))));

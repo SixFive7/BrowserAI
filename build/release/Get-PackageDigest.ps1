@@ -12,15 +12,15 @@
     counts only the runs of the files that lie there now.
 
     The installer and the feed count too: with those of another pack beside the tested
-    package, people would get something that no run has seen.
+    package, people would get something that no run has seen. The package is the one that
+    the feed names: another beside it, kept to compare with, is not published.
 
 .PARAMETER Releases
     The folder with the files. Defaults to Releases at the root.
 
 .OUTPUTS
     The digests in lower case with a comma between them: of the full package, the
-    installer and the feed. When more than one full package lies there, the digest of
-    each, by name. When a file is missing it writes nothing and exits with 1.
+    installer and the feed. When a file is missing it writes nothing and exits with 1.
 #>
 [CmdletBinding()]
 param([string] $Releases)
@@ -34,13 +34,14 @@ if (-not $Releases) {
     $Releases = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'Releases'))
 }
 
-if (-not (Test-Path -LiteralPath $Releases -PathType Container)) { exit 1 }
+$feed = Join-Path $Releases 'releases.win.json'
+if (-not (Test-Path -LiteralPath $feed -PathType Leaf)) { exit 1 }
 
 # What $uploadSet of New-Release.ps1 names.
-$digests = foreach ($name in 'BrowserAI.app-*-full.nupkg', 'BrowserAI.exe', 'releases.win.json') {
-    $files = @(Get-ChildItem -LiteralPath $Releases -File -Filter $name | Sort-Object Name)
-    if ($files.Count -eq 0) { exit 1 }
-    $files | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+$digests = foreach ($name in @((Get-Content -LiteralPath $feed -Raw | ConvertFrom-Json).Assets.FileName) + @('BrowserAI.exe', 'releases.win.json')) {
+    $file = Join-Path $Releases $name
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { exit 1 }
+    (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
 $digests -join ','
