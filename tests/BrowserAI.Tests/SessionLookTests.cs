@@ -667,7 +667,7 @@ internal sealed class SessionLookTests
 
     /// <summary>
     /// The looks that were answered without a row in the session's record. The log of the BrowserAI that answered names
-    /// each of them, and each has waited for another writer first.
+    /// each of them and says that another writer had the record, and each has waited for that one first.
     /// </summary>
     /// <remarks>
     /// Closing the last connection to a record writes it to the disk, and nobody else gets in meanwhile. On a busy
@@ -684,6 +684,9 @@ internal sealed class SessionLookTests
         var without = took.Keys.Where(why => said.Any(message => message.Contains($"Their why: {why} ", StringComparison.Ordinal))).ToArray();
 
         await Assert.That(without.Length).IsEqualTo(said.Length).Because(string.Join(Environment.NewLine, said));
+
+        // SQLite's own words for a lock that did not come free in time. A row that is missing for any other reason is a fault.
+        await Assert.That(string.Join(Environment.NewLine, said.Where(static message => !message.Contains(": database is locked (result ", StringComparison.Ordinal)))).IsEmpty();
 
         foreach (var why in without)
         {

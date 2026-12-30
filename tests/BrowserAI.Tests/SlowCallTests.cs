@@ -381,6 +381,11 @@ internal sealed partial class SlowCallTests
 
         await relay.SendAsync(Call("odd", directory, Navigate, "twice").Replace("\"twice\"", """{"a":1,"a":2,"b":"\ud83d"}""", StringComparison.Ordinal));
         rig.Release(Navigate);
+
+        // An error of its own, because half a character cannot be written to the browser server. A repeat would have the
+        // first one's result, and could share it with the fetch below.
+        await Assert.That((int?)(await relay.AnswerToAsync("odd")).Answer.Error?["code"]).IsEqualTo(-32603);
+
         await rig.IsReadyAsync(value);
 
         await Assert.That((await FetchAsync(relay, "fetch", value)).Answer.Text).IsEqualTo(FrameOf("fetch", RawAnswer));

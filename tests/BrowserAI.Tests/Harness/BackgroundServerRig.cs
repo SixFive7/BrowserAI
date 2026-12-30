@@ -298,7 +298,6 @@ internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null
 
     private readonly ConcurrentQueue<string?> _pages = new();
     private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _state = (int)BackgroundState.Serving;
     private int _stops;
     private int _holding;
@@ -326,9 +325,6 @@ internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null
         set => Volatile.Write(ref _holding, value ? 1 : 0);
     }
 
-    /// <summary>Ends once <see cref="ShowAsync"/> was asked the first time and has read whether it waits.</summary>
-    public Task Asked => _asked.Task;
-
     /// <summary>Every page asked for, in order; <see langword="null"/> for the status page.</summary>
     public IReadOnlyList<string?> Pages => [.. _pages];
 
@@ -340,11 +336,7 @@ internal sealed class FakeBackgroundVerbs(ConcurrentQueue<string>? events = null
         _pages.Enqueue(page);
         Events.Enqueue($"show {page ?? "status"}");
 
-        var holds = HoldsShow;
-
-        _ = _asked.TrySetResult();
-
-        if (holds)
+        if (HoldsShow)
         {
             try
             {

@@ -58,9 +58,12 @@ internal sealed partial class StraySweepTests
         var before = await File.ReadAllBytesAsync(lockFile);
 
         var (pid, created) = await PublishAsync(scope, scratch, profile);
-        var result = await SweepAsync();
 
-        await Assert.That(result.Terminated.Select(entry => entry.ProcessId)).Contains(pid);
+        // Waits out a program that passes through the lock file, such as a virus scanner.
+        var swept = await TheSecondHalfAsync(pid, created, session);
+        var result = swept.LastPass;
+
+        await Assert.That(result.Terminated.Select(entry => entry.ProcessId)).Contains(pid).Because(swept.Account);
         await Assert.That(result.Terminated.Single(entry => entry.ProcessId == pid).Directory).IsEqualTo(session);
         await WaitUntilGoneAsync(pid, created);
 
@@ -756,7 +759,7 @@ internal sealed partial class StraySweepTests
         await index.RecordAsync(session);
 
         // What an enumeration would read right before an `init` makes the directory again.
-        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(directory))).IsEmpty();
+        await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(directory, TestDefaults.InProcessHang))).IsEmpty();
         var stale = (await index.FollowAsync()).Single(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase));
 
         await Assert.That(stale.State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
@@ -771,8 +774,10 @@ internal sealed partial class StraySweepTests
         await Assert.That((await index.FollowAsync()).Any(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase))).IsTrue();
 
         // A lost entry comes back with the next `init` or `resume`.
-        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(directory))).IsEmpty();
-        await Assert.That((await index.SweepAsync()).Removed.Count).IsEqualTo(1);
+        await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(directory, TestDefaults.InProcessHang))).IsEmpty();
+
+        // An entry that a virus scanner has open for a moment is the next sweep's.
+        await WaitUntilAsync(async () => (await index.SweepAsync()).Removed.Count is 1, "no sweep removed the entry of a folder that is gone");
 
         _ = await NewSessionDirectoryAsync(scratch, "flickering");
         await index.RecordAsync(session);

@@ -72,7 +72,7 @@ internal sealed class SessionIndexTests
         await Assert.That(followed[0].Record!.Purpose).IsEqualTo("the second");
 
         // Deleted by hand. The next use puts it back.
-        File.Delete(entries[0]);
+        await DeleteAsync(entries[0]);
         await Assert.That((await index.FollowAsync()).Count).IsEqualTo(0);
 
         var third = await SessionLock.TryAcquireAsync(path, Request("the third"), NullLogger.Instance);
@@ -96,7 +96,7 @@ internal sealed class SessionIndexTests
         await Assert.That((await index.FollowAsync())[0].State).IsEqualTo(SessionIndexEntryState.Session);
 
         // The sweep below means something only if the directory really is gone.
-        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(path.FullPath))).IsEmpty();
+        await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(path.FullPath, TestDefaults.InProcessHang))).IsEmpty();
 
         var sweep = await index.SweepAsync();
 
@@ -141,7 +141,7 @@ internal sealed class SessionIndexTests
         await Assert.That((await index.FollowAsync()).Single().Record?.Purpose).IsEqualTo("still there");
 
         // A file in the place of the folder is no session, and Windows shows it.
-        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(path.FullPath))).IsEmpty();
+        await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(path.FullPath, TestDefaults.InProcessHang))).IsEmpty();
         await File.WriteAllTextAsync(path.FullPath, "somebody's");
 
         await Assert.That((await index.SweepAsync()).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
@@ -158,7 +158,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, "session");
 
         await index.RecordAsync(path);
-        await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(path.FullPath))).IsEmpty();
+        await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(path.FullPath, TestDefaults.InProcessHang))).IsEmpty();
 
         var entry = (await index.FollowAsync()).Single();
         var written = File.GetLastWriteTimeUtc(entry.EntryFile);
@@ -273,8 +273,8 @@ internal sealed class SessionIndexTests
         await lease.Acquired!.DisposeAsync();
 
         // The folder stays and its two files go.
-        File.Delete(path.LockFile);
-        File.Delete(path.DataFile);
+        await DeleteAsync(path.LockFile);
+        await DeleteAsync(path.DataFile);
 
         var followed = await index.FollowAsync();
         await Assert.That(followed[0].State).IsEqualTo(SessionIndexEntryState.NotASession);
@@ -308,7 +308,7 @@ internal sealed class SessionIndexTests
         // What that instant leaves on disk, composed here and not raced for: neither file, and the temp
         // file of the guard.
         var temp = Path.Combine(path.FullPath, $"{SessionLayout.LockFileName}.new-{Guid.NewGuid():N}");
-        File.Delete(path.DataFile);
+        await DeleteAsync(path.DataFile);
         File.Move(path.LockFile, temp);
 
         var followed = await index.FollowAsync();
@@ -324,7 +324,7 @@ internal sealed class SessionIndexTests
         await Assert.That(Directory.GetFiles(index.Root).Length).IsEqualTo(1);
 
         // Without the temp file the directory has no record, and the sweep takes the entry.
-        File.Delete(temp);
+        await DeleteAsync(temp);
 
         var swept = await index.SweepAsync();
 
@@ -748,9 +748,15 @@ internal sealed class SessionIndexTests
 
         var listed = (await index.FollowAsync()).Single();
 
-        await index.ForgetAsync(session);
+        // Forgetting tries the deletion once, and a virus scanner can have the entry open for a moment.
+        await WaitUntilAsync(
+            async () =>
+            {
+                await index.ForgetAsync(session);
+                return !File.Exists(listed.EntryFile);
+            },
+            "the entry was forgotten and is still there");
 
-        await Assert.That(File.Exists(listed.EntryFile)).IsFalse();
         await Assert.That((await SessionIndex.ReFollowAsync(listed))?.State).IsNull();
     }
 
@@ -1006,6 +1012,22 @@ internal sealed class SessionIndexTests
         // Not a skip: a machine with no free letter cannot answer the question.
         throw new InvalidOperationException("Every drive letter from E: to Z: is in use, so an unmounted volume cannot be named.");
     }
+
+    /// <summary>Deletes a file that a test wants gone, once a virus scanner that has it open for a moment lets it go.</summary>
+    private static Task DeleteAsync(string file) => WaitUntilAsync(
+        () =>
+        {
+            try
+            {
+                File.Delete(file);
+                return true;
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        },
+        $"'{file}' could not be deleted");
 
     private static async Task WaitForAllAsync(IEnumerable<string> paths)
     {

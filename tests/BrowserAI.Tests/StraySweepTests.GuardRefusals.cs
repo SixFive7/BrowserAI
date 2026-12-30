@@ -141,9 +141,9 @@ internal sealed partial class StraySweepTests
 
         var second = await TheSecondHalfAsync(pid, created, session);
 
+        // The reader is still open here, so it did not refuse the pass that ended the probe. How many passes came before
+        // that one is not asked: any program that passes through the file can refuse one.
         await Assert.That(second.LastPass.Terminated.Select(entry => entry.ProcessId)).Contains(pid).Because(second.Account);
-        await Assert.That(second.Passes).IsEqualTo(1).Because(second.Account);
-        await Assert.That(second.Refusals).IsEmpty();
         await WaitUntilGoneAsync(pid, created);
     }
 

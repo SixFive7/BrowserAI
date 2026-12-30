@@ -323,8 +323,8 @@ internal sealed class CloseOrderingTests
         // The control: a close that comes when the opening is over says the same, and has met nothing.
         await Assert.That(await CloseWhileItOpensAsync(sessions, rig, SessionPath.For(Path.Combine(sessions.Root, "closed-when-it-was-open")), onceItIsOpen: true)).IsFalse();
 
-        // The opening is held up for half a second only, and on a busy PC that can pass between two closes. Then
-        // the same is done with another session.
+        // The opening is held up for half a second only, and on a busy PC that can pass between two closes, or between a
+        // close and what it does. Then the same is done with another session.
         var tries = 1;
 
         while (!await CloseWhileItOpensAsync(sessions, rig, SessionPath.For(Path.Combine(sessions.Root, $"closed-while-it-opens-{tries}"))))
@@ -382,6 +382,13 @@ internal sealed class CloseOrderingTests
         await rig.Client.ReadUntilAsync(() => AnswerTo(rig.Client, resumeId) is not null);
 
         var resumed = AnswerTo(rig.Client, resumeId)!["result"]?.AsObject();
+
+        // The opening looks once more at the session before it answers. A close after that look can be answered first all
+        // the same, and it met a session that was open. An opening that does not look says this every time.
+        if ((bool?)resumed?["isError"] is not true && TextOf(resumed).Contains("Session ready. ", StringComparison.Ordinal))
+        {
+            return false;
+        }
 
         await Assert.That((bool?)resumed?["isError"]).IsTrue();
         await Assert.That(TextOf(resumed)).StartsWith($"The session at '{path.FullPath}' was opened, and it was closed again before this call was answered, so no browser is open in it. ");

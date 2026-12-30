@@ -642,10 +642,15 @@ internal sealed class PersonStartTests
         // The hung one, and the one after it. Both are this process here, and only the time tells them apart.
         var created = ProcessLiveness.CreationTimeOfThisProcess();
 
+        var newRecord = scratch.RecordPath + ".new";
+
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, created - 1);
+        await HandWrittenRecord.WriteAsync(newRecord, Environment.ProcessId, created);
 
         var ended = new ConcurrentQueue<long>();
-        var tasks = new ScriptedLogonTasks();
+
+        // The start runs the task after it has given up on the hung one. From here on the new one answers.
+        var tasks = new ScriptedLogonTasks { Asked = (_, _) => background.Verbs.HoldsShow = false };
 
         tasks.Registered[TaskName] = "the suite's task";
 
@@ -656,16 +661,18 @@ internal sealed class PersonStartTests
             var shown = await OpenAsync(
                 scratch.Settings(tasks) with
                 {
-                    HandOutBound = PersonStart.LookInterval,
-                    HungBound = PersonStart.LookInterval * 30,
-                    TellThePerson = async (_, _) =>
+                    // With no time before the box, the start shows it between its first look at the record and its
+                    // question, and goes on once this has returned. So the new record is there before the start looks
+                    // again, however busy the PC is.
+                    HandOutBound = TimeSpan.Zero,
+                    TellThePerson = (_, _) =>
                     {
-                        // On a busy PC the start can say this before its question has arrived. The new background
-                        // would then answer that question, and the hung one was never asked.
-                        await background.Verbs.Asked;
-                        await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, created);
-                        background.Verbs.HoldsShow = false;
+                        File.Move(newRecord, scratch.RecordPath, overwrite: true);
+                        return Task.CompletedTask;
                     },
+
+                    // For both questions: the one that the hung one never answers, and the one to the new one.
+                    HungBound = Background.PageStart.HandOutBound,
                     EndProcess = (_, at, _) =>
                     {
                         ended.Enqueue(at);
@@ -713,7 +720,9 @@ internal sealed class PersonStartTests
         var settings = scratch.Settings(tasks) with
         {
             InstallRoot = installed ? scratch.InstallRoot : null,
-            HandOutBound = PersonStart.LookInterval,
+
+            // The box comes before the question. After any longer time a busy PC could judge the background hung first.
+            HandOutBound = TimeSpan.Zero,
             HungBound = PersonStart.LookInterval * 10,
             EndProcess = static (_, _, _) => null,
 
