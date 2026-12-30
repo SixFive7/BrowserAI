@@ -412,6 +412,57 @@ internal sealed class SessionPlaceTests
     }
 
     /// <summary>
+    /// BrowserAI holds the folder of a session until the conversation that used it has ended, also after a close, and
+    /// Windows moves no folder that is held. So the note about a session in the program folder says when it can go.
+    /// </summary>
+    [Test]
+    public async Task ASessionsFolderCanBeMovedOnceTheConversationThatUsedItHasEnded()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, programFolder: "program");
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var inside = await PlantKnownAsync(sessions, Path.Combine("program", "a-session"));
+        var away = Path.Combine(sessions.Root, "another-place");
+        var first = await rig.ConnectAsync("the conversation that used it");
+        var resumed = await first.CallAsync(SessionToolSurface.Resume, Resume(inside.FullPath));
+
+        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+        await Assert.That(TextOf(resumed)).Contains(
+            "Call browserai_close, and have the person move the session's folder to another place once this conversation has ended, because BrowserAI holds it until then. browserai_resume opens it there.");
+
+        var closed = await first.CallAsync(SessionToolSurface.Close, new JsonObject { ["session"] = inside.FullPath, ["why"] = "the suite doing what the note says" });
+
+        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
+        await Assert.That(() => Directory.Move(inside.FullPath, away)).Throws<IOException>();
+
+        await first.EndAsync();
+        await WaitUntilAsync(() => rig.Host.Sessions.Find(inside.FullPath) is null, "the session was not let go");
+
+        Directory.Move(inside.FullPath, away);
+
+        var next = await rig.ConnectAsync("the next conversation");
+        var there = await next.CallAsync(SessionToolSurface.Resume, Resume(away));
+
+        await Assert.That((bool?)there["isError"]).IsNotEqualTo(true).Because(TextOf(there));
+        await Assert.That(TextOf(there)).DoesNotContain("BrowserAI's own program folder");
+    }
+
+    /// <summary>The same condition stands wherever an agent reads that a session's folder can be moved.</summary>
+    [Test]
+    public async Task WhereAnAgentReadsOfAMoveItReadsWhenWindowsAllowsIt()
+    {
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync();
+
+        var listed = await rig.Client.RoundTripAsync("tools/list");
+        var resume = (string)listed["tools"]!.AsArray().Single(tool => (string?)tool!["name"] is SessionToolSurface.Resume)!["description"]!;
+
+        await Assert.That(resume).Contains(
+            "There is no move tool and no copy tool. A directory is moved with ordinary file tools, once its browser is closed and the conversation that used it has ended: BrowserAI holds it until then. Resume it at its new path;");
+        await Assert.That(SessionErrors.SessionsInTheWayOfADestroy(@"C:\outer", [@"C:\outer\inner"])).EndsWith(
+            "or have the person move its folder out of this one, once its browser is closed and the conversation that used it has ended. Then send this call again.");
+    }
+
+    /// <summary>
     /// A change of purpose writes the folder it finds into the record and opens nothing, so the next resume still has
     /// to say that this is a copy, and of what.
     /// </summary>

@@ -1119,7 +1119,7 @@ internal static class SessionErrors
 
         return $"'{directory}' was not destroyed: {NestedSessions.Counted(others.Count)} in it, and deleting the folder would delete {(others.Count is 1 ? "it" : "them")} too, with the logins, the downloads and the log.\n"
             + NestedSessions.Listed(others)
-            + $"Call {SessionToolSurface.Destroy} on each of those first when it may go as well, or have the person move its folder out of this one. Then send this call again.";
+            + $"Call {SessionToolSurface.Destroy} on each of those first when it may go as well, or have the person move its folder out of this one, once its browser is closed and the conversation that used it has ended. Then send this call again.";
     }
 
     /// <summary>
@@ -1166,7 +1166,7 @@ internal static class SessionErrors
         ArgumentNullException.ThrowIfNull(installRoot);
 
         return $"this session lies in '{installRoot}', BrowserAI's own program folder. No update is installed while it is there. An uninstall deletes it, with its logins, downloads and log, and an installer that somebody runs can do that too. "
-            + $"Call {SessionToolSurface.Close}, have the person move the session's folder to another place, and call {SessionToolSurface.Resume} on it there.";
+            + $"Call {SessionToolSurface.Close}, and have the person move the session's folder to another place once this conversation has ended, because BrowserAI holds it until then. {SessionToolSurface.Resume} opens it there.";
     }
 
     /// <summary>

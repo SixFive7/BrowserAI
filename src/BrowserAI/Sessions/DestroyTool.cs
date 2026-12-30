@@ -308,7 +308,7 @@ internal sealed class DestroyTool(
             theRecordStands
                 ? $"Destroying {what} removed what it could and stopped. {asked}The session is NOT destroyed yet: {found}"
                     + $"The record of the session itself, '{SessionLayout.DataFileName}', is still there too. Its browser is closed, and the rest of what the folder held is gone as far as it could be deleted."
-                    + $"\nCall {SessionToolSurface.Destroy} on each session in the list first when it may go as well, or have the person move its folder out of this one. Then call {SessionToolSurface.Destroy} on '{location.FullPath}' again: that call removes the rest. Until then {SessionToolSurface.List} still shows the session."
+                    + $"\nCall {SessionToolSurface.Destroy} on each session in the list first when it may go as well, or have the person move its folder out of this one, once its browser is closed and the conversation that used it has ended. Then call {SessionToolSurface.Destroy} on '{location.FullPath}' again: that call removes the rest. Until then {SessionToolSurface.List} still shows the session."
                 : $"Destroyed {what}. {asked}BUT its folder is still there: {found}"
                     + $"The session itself IS destroyed: its record is gone and BrowserAI's index has forgotten it. Do NOT call {SessionToolSurface.Destroy} on '{location.FullPath}' again, and do not delete that folder: what is in the list would go with it.",
             IsError: true);

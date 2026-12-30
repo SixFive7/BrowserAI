@@ -74,7 +74,7 @@ The browser gets up to a minute to write its logins and tabs to disk. After that
 Closes the browser and deletes the whole folder: profile, logins, screenshots, downloads and log. Arguments: **`directory`**, **`why`**.
 
 - It deletes everything in the folder, also files that were there before the session was made. Move out first what has to stay.
-- A folder that is not a session is refused, and so is one in which other sessions lie. The answer names them. Destroy those first, or have their folders moved out.
+- A folder that is not a session is refused, and so is one in which other sessions lie. The answer names them. Destroy those first, or have their folders [moved out](../guide/sessions.md#move-it-but-do-not-copy-it).
 - When another program has the session's record open, it waits up to 30 seconds. It deletes all it can and names what is left.
 - The answer says whether the session still exists. If it does, call again. If it does not, what is left are plain files: delete them when the program that holds them has closed.
 - When another conversation is using the session, it says who and deletes nothing.

@@ -876,8 +876,8 @@ internal sealed class ModelSurfaceTests
     private static readonly (string Surface, string Phrase)[] RequiredMoveByHandPhrases =
     [
         (SessionToolSurface.Resume, "no move tool and no copy tool"),
-        (SessionToolSurface.Resume, "while no browser is open on it"),
-        (SessionToolSurface.Resume, "resume it at its new path"),
+        (SessionToolSurface.Resume, "once its browser is closed and the conversation that used it has ended"),
+        (SessionToolSurface.Resume, "Resume it at its new path"),
         (SessionToolSurface.Resume, "duplicates every login the session holds"),
     ];
 

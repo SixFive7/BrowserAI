@@ -52,7 +52,7 @@ An update replaces BrowserAI's program folder, `%LocalAppData%\BrowserAI.app\cur
 
 So BrowserAI looks before it closes anything. When it finds such a program, it closes nothing, and the **Update** page names the program and what it has open. BrowserAI looks again every ten minutes. Close the program, or press *Install now* after you closed it. *Install now* looks first too. When BrowserAI could not look at the whole folder it waits as well, and after the third time it installs the update without knowing of such a program.
 
-An update deletes everything in that program folder. So when an agent has made a session inside it, the update waits too, and the **Update** page names the session's folder. Move that folder to another place, or ask the agent to destroy the session. Here BrowserAI never goes on without knowing: it installs no update before it has looked for a session in the whole folder.
+An update deletes everything in that program folder. So when an agent has made a session inside it, the update waits too, and the **Update** page names the session's folder. Move that folder to another place once its browser is closed and the conversation that used it has ended, or ask the agent to destroy the session. Here BrowserAI never goes on without knowing: it installs no update before it has looked for a session in the whole folder.
 
 ## When an update fails
 

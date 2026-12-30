@@ -142,7 +142,7 @@ Some pages offer tools of their own. `browser_snapshot` lists them under `- webm
 - Do not start `BrowserAI.exe` yourself, and do not install Playwright or a browser beside it.
 - Do not make a session inside another session's folder. The outer one cannot be destroyed while the inner one is there; the inner one can. Put them side by side.
 - Do not name the folder of a real browser profile, `Documents` or a repository as a session: `browserai_destroy` deletes everything in it.
-- Do not copy a session folder. You may move it while its browser is closed, and then resume it at the new place.
+- Do not copy a session folder. It can be moved once its browser is closed and the conversation that used it has ended, because BrowserAI holds it until then. Resume it at the new place.
 - Do not leave a window open that nobody needs: it holds back BrowserAI's updates.
 
 ---

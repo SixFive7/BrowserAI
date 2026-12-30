@@ -65,7 +65,7 @@ Ask for a list: *List the BrowserAI sessions under `C:\Work`.* The answer gives 
 
 **BrowserAI never deletes a session.** Not after a time and not at a size. The agent that made it destroys it when the work is done, and you can ask for that: *Destroy the session.* That deletes the folder with everything in it, so have the files you want to keep moved out first.
 
-You can also delete the folder yourself in Explorer, once no browser is open in it. Look first whether another session lies inside it: Explorer deletes that one too, and does not warn you.
+You can also delete the folder yourself in Explorer, once its browser is closed and the conversation that used it has ended. Until then BrowserAI holds the folder, and Windows does not let it go. All chats of DeepSeek Harness share one connection, so close that app first. Look also whether another session lies inside the folder: Explorer deletes that one too, and does not warn you.
 
 **Give a session a new or an empty folder.** A folder that already holds files becomes part of the session, and is deleted with it. An agent that names such a folder is stopped once and told how many files are there.
 
@@ -73,7 +73,7 @@ You can also delete the folder yourself in Explorer, once no browser is open in 
 
 ## Move it, but do not copy it
 
-You can move a session's folder while no browser is open in it. Then tell the agent the new place: it resumes the session there, and BrowserAI corrects its record.
+You can move a session's folder once its browser is closed and the conversation that used it has ended. Until then BrowserAI holds the folder, and Windows does not move it. In DeepSeek Harness, close the app first. Then tell the agent the new place: it resumes the session there, and BrowserAI corrects its record.
 
 A copy holds the same logins a second time, in a folder nobody keeps an eye on. BrowserAI has no copy tool for that reason. When an agent opens a copy, the answer says that it is one.
 

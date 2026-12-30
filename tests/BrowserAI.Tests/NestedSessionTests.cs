@@ -48,7 +48,7 @@ internal sealed class NestedSessionTests
         await Assert.That(TextOf(refused)).IsEqualTo(
             $"'{outer}' was not destroyed: 1 other session lies in it, and deleting the folder would delete it too, with the logins, the downloads and the log.\n"
             + $"- {inner}\n"
-            + "Call browserai_destroy on each of those first when it may go as well, or have the person move its folder out of this one. Then send this call again.");
+            + "Call browserai_destroy on each of those first when it may go as well, or have the person move its folder out of this one, once its browser is closed and the conversation that used it has ended. Then send this call again.");
         await Assert.That(File.Exists(Path.Combine(inner, SessionLayout.ProfileFolderName, "login"))).IsTrue();
 
         // The refusal changed nothing: the outer session is as open as it was.

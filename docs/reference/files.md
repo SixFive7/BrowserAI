@@ -76,7 +76,7 @@ A file in `output` keeps the name the agent gave it, and a name used twice overw
 | a file ending in `.har` | The network recording of one run, with `captureNetwork` on |
 | `traces\` | Recordings for Playwright's trace viewer |
 
-You can delete a session's folder in Explorer when no browser is open in it. Move out any other session that lies inside it first: Explorer deletes that one too. [Privacy and safety](../guide/privacy.md#what-can-hold-a-password-or-a-login) says which files can hold a password.
+You can delete a session's folder in Explorer once its browser is closed and the conversation that used it has ended. BrowserAI holds it until then. Move out any other session that lies inside it first: Explorer deletes that one too. [Privacy and safety](../guide/privacy.md#what-can-hold-a-password-or-a-login) says which files can hold a password.
 
 ---
 
