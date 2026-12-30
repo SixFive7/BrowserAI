@@ -619,7 +619,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             "refresh-sessions" => Run(_sessions.RefreshAsync()),
             "measure-sessions" => Run(() => _folders.Measure(asked: true)),
             "dismiss-notice" => Run(_notice.MarkSeenAsync()),
-            "read-registration" => _setup.StartRead(),
+            "read-registration" => Run(_ownCode.ReadAgainAsync()) && _setup.StartRead(),
             "register" => _setup.StartRegistration(WireJson.TextMember(request, "client")),
             "set-up-in" => _setup.StartSettingChange(WireJson.TextMember(request, "client"), WireJson.TextMember(request, "on")),
             "tools-without-asking" => _setup.StartSettingChange(null, WireJson.TextMember(request, "on")),

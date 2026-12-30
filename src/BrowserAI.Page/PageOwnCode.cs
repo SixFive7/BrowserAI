@@ -51,6 +51,17 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
         }
     }
 
+    /// <summary>Reads the switch again for the button that reads the whole page again, and sends every tab what changed.</summary>
+    public async Task ReadAgainAsync()
+    {
+        var shown = Last;
+
+        if (await ReadAsync().ConfigureAwait(false) != shown)
+        {
+            push();
+        }
+    }
+
     /// <summary>Turns the switch, after a click before this one. A state that is neither <c>true</c> nor <c>false</c> is refused like an unknown action.</summary>
     public bool Press(string? on)
     {

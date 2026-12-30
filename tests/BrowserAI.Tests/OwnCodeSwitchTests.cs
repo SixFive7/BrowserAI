@@ -220,6 +220,29 @@ internal sealed class OwnCodeSwitchTests
     }
 
     /// <summary>
+    /// The button above the cards reads the switch again as well as the apps, because the time beside it is said of both.
+    /// </summary>
+    [Test]
+    public async Task ReadAgainShowsTheSwitchAsItIsNow()
+    {
+        await using var page = await PageRig.CreateAsync();
+
+        var setting = OwnCodeSwitch.In(page.Facts.DataRoot);
+
+        await setting.SwitchAsync(on: true);
+
+        using var stream = await page.StreamAsync(await page.HandOutAsync(PageKind.Setup), 1, "setup");
+
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, SwitchAt(on: true))).IsNotNull();
+
+        // A person resets the switch by deleting its file.
+        File.Delete(setting.Where);
+
+        await Assert.That((await page.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, SwitchAt(on: false))).IsNotNull();
+    }
+
+    /// <summary>
     /// A data root that an older version used has its settings and no such switch, so an update leaves the tool off.
     /// The approval for every tool in the apps does not switch it on.
     /// </summary>
