@@ -187,6 +187,52 @@ internal sealed class RegistrationBudgetTests
     }
 
     /// <summary>
+    /// The install hook asks what is left of its time once it has read the settings, because that read waits for a program
+    /// that has the file open.
+    /// </summary>
+    [Test]
+    public async Task TheInstallHookReadsTheSettingsBeforeItAsksWhatIsLeftOfItsTime()
+    {
+        using var install = await ScratchDirectory.CreateAsync("budget-after-read");
+        using var data = await ScratchDirectory.CreateAsync("budget-after-read-data");
+
+        var tool = new FakeRegisterAi();
+        var tasks = new ScratchLogonTasks();
+        FileStream? program = null;
+        var asked = 0;
+
+        _ = await HookRegistration.RunAsync(
+            RegistrationIntent.Install,
+            "9.9.9",
+            await InstalledLayout.CreateAsync(install.Path),
+            tool,
+            new LocalAppDataPaths(data.Path),
+            new ScratchUserPath(),
+            tasks,
+            ScratchLogonTasks.AppId,
+            elapsed: () =>
+            {
+                // The first question after the sign-in task is the one for RegisterAI. From there to the next one a program
+                // has the settings, so a read that comes after it finds them closed.
+                if (!tasks.Registered.IsEmpty && ++asked is 1)
+                {
+                    program = new FileStream(RegistrationSettingsFile.In(data.Path).Where, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
+                }
+                else
+                {
+                    program?.Dispose();
+                }
+
+                return TimeSpan.Zero;
+            });
+
+        program?.Dispose();
+
+        await Assert.That(asked).IsGreaterThan(0);
+        await Assert.That(tool.Verbs).Contains("register");
+    }
+
+    /// <summary>
     /// The page's buttons and the status read give RegisterAI its own default budget, because
     /// nothing outside BrowserAI limits that wait. The values are written out on purpose: 30 s is
     /// the default of RegisterAI itself.

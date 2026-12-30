@@ -328,9 +328,7 @@ internal static class HookRegistration
                 {
                     // The settings are read after the wait for the other pass, so that what a person switched meanwhile
                     // counts.
-                    var budget = RegistrationBudget.ForInstallAfter(elapsed());
-
-                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, budget, logger).ConfigureAwait(false);
+                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, elapsed, logger).ConfigureAwait(false);
 
                     // Only under the lock: the pass that has it writes the settings as well, and writing them here
                     // could undo a switch that a person flips at this moment. What stays noted costs the next pass
@@ -563,7 +561,7 @@ internal static class HookRegistration
         IRegisterAi tool,
         string dataRoot,
         InstallerSettings installed,
-        RegistrationBudget budget,
+        Func<TimeSpan> elapsed,
         ILogger logger)
     {
         var reading = await RegistrationSettingsFile.In(dataRoot).ReadAsync().ConfigureAwait(false);
@@ -575,6 +573,9 @@ internal static class HookRegistration
             RegistrationLog.SettingsUnreadable(logger, RegistrationIntent.Install, why);
             return RegistrationPass.NotDone(why);
         }
+
+        // Asked after the read, which waits for a program that has the file open.
+        var budget = RegistrationBudget.ForInstallAfter(elapsed());
 
         return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget).ConfigureAwait(false);
     }

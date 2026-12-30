@@ -141,7 +141,7 @@ PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2
 ProcessLivenessTests 5
-ProcessLogTests 38
+ProcessLogTests 39
 ProfileFolderTests 4
 ProgramInTheWayTests 9
 ProtocolSplitTests 4
@@ -154,7 +154,7 @@ RecordAtItsLimitTests 5
 RecordWithoutASessionTests 32
 RegisterAiPayloadTests 6
 RegisterAiTests 22
-RegistrationBudgetTests 16
+RegistrationBudgetTests 17
 RegistrationPassLockTests 30
 RegistrationTests 36
 ReinstallBrowserTests 60
