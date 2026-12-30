@@ -531,14 +531,14 @@ else {
 # over several lines when it writes the file. A line that has browserai as an id or as the
 # name of a server stands for its whole row, because the other settings of that row are on
 # lines without the name. As with Codex, another row can have it in a longer name or in a
-# path. The row goes on to the next line that is no deeper than its dash. An empty line and
-# a comment end nothing, wherever they stand. The indentation is kept, because it says what
-# belongs to what.
+# path, or in a comment. The row goes on to the next line that is no deeper than its dash.
+# An empty line and a comment end nothing, wherever they stand. The indentation is kept,
+# because it says what belongs to what.
 $ourRow = '(?:^|[\s{,])(?<k>["'']?)(?:id|serverName)\k<k>\s*:\s*(?<n>["'']?)browserai\k<n>\s*(?:[,}#]|$)'
 function Get-RowNaming([string[]] $Lines) {
     $taken = [System.Collections.Generic.SortedSet[int]]::new()
     for ($at = 0; $at -lt $Lines.Count; $at++) {
-        if ($Lines[$at] -notmatch $ourRow) { continue }
+        if ($Lines[$at] -match '^\s*#' -or $Lines[$at] -notmatch $ourRow) { continue }
         $null = $taken.Add($at)
         $first = $at
         while ($first -ge 0 -and -not ($Lines[$first] -match '^ *-(\s|$)' -and ($first -eq $at -or (Get-Indent $Lines[$first]) -lt (Get-Indent $Lines[$at])))) { $first-- }

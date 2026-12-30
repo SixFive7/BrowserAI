@@ -30,6 +30,12 @@ internal sealed partial class SuiteCoverageTests
         const string Theirs = """
             - { id: theirs, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: theirs, env: { A_NAME_OF_THEIRS: secret } } }
             - { id: browserai-dev, config: { serverName: "browserai.dev", args: ['C:/Source/BrowserAI'], env: { A_NAME_OF_THEIRS: secret } } }
+            - id: theirs-too
+              # id: browserai
+              config:
+                # serverName: browserai
+                serverName: theirs-too
+                env: { A_NAME_OF_THEIRS: secret }
 
             """;
         const string Row = """- { id: browserai, config: { serverName: browserai, command: "C:\\somewhere\\BrowserAI.exe", args: ["--mcp"] } }""";
