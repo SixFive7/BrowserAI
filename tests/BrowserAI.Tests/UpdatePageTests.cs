@@ -326,7 +326,11 @@ internal sealed class UpdatePageTests
 
         var nothing = Render(empty);
 
-        await Assert.That(nothing).Contains(PageContent.Text("Nothing uses BrowserAI now: it installs in a moment."));
+        // A conversation that does not answer puts the install off, and the page cannot tell that this is the case.
+        var asks = PageContent.Text("Nothing uses BrowserAI now: it installs once every conversation has confirmed that. When one does not answer, BrowserAI asks again within about 10 minutes.");
+
+        await Assert.That(nothing).Contains("<b>Ready to install</b>").And.Contains(asks).And.DoesNotContain("in a moment");
+        await Assert.That(Home(empty)).Contains(asks).And.DoesNotContain("in a moment");
         await Assert.That(Section(nothing, "hidden")).Contains("No hidden browser is open.");
         await Assert.That(Section(nothing, "windows")).Contains("No window is open.");
         await Assert.That(Section(nothing, "conversations")).Contains("No conversation is connected.");

@@ -482,7 +482,7 @@ internal static class UpdateToastContent
                 break;
 
             default:
-                (status, when, value) = ("Installs in a moment", "now", 1);
+                (status, when, value) = ("Installs once every app confirms it", "soon", 1);
                 break;
         }
 

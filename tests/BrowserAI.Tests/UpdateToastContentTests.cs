@@ -257,7 +257,7 @@ internal sealed partial class UpdateToastContentTests
         await AssertWait(closing, UpdateWait.Closing, "Installs once the last browser has closed", "soon", "1.0000");
 
         var idle = empty with { Relays = [new HoldingRelay("Claude Code 2.1.290", null, T0.AddMinutes(-1), CallInFlight: false, RelayReconnect.None)] };
-        await AssertWait(idle, UpdateWait.NothingHolds, "Installs in a moment", "now", "1.0000");
+        await AssertWait(idle, UpdateWait.NothingHolds, "Installs once every app confirms it", "soon", "1.0000");
         await Assert.That(UpdateToastContent.ReadyData(idle, T0, TimeZoneInfo.Utc, default).Values["progressTitle"]).IsEqualTo("Nothing uses BrowserAI now");
         await Assert.That(UpdateToastContent.Reconnects(idle)).IsNull();
     }

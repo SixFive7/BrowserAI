@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text;
 using BrowserAI.Updates;
 
@@ -194,6 +195,14 @@ internal static class UpdatePageContent
         }
     }
 
+    /// <summary>
+    /// What the page says when nothing holds the update. It gives no moment, because a conversation that does not answer
+    /// puts the install off until the next check, and nothing tells the page of that.
+    /// </summary>
+    private static string NothingHolds { get; } = string.Create(
+        CultureInfo.InvariantCulture,
+        $"Nothing uses BrowserAI now: it installs once every conversation has confirmed that. When one does not answer, BrowserAI asks again within about {UpdateBudgets.CheckInterval.TotalMinutes:0} minutes.");
+
     /// <summary>How the wait for a held update stands, in one sentence, for the home's card.</summary>
     public static string WaitSentence(UpdateWaitReading wait, DateTimeOffset now) => wait switch
     {
@@ -206,7 +215,7 @@ internal static class UpdatePageContent
             "BrowserAI looks again in " + PageContent.Countdown(again, now) + ", at about " + PageContent.Text(PageWords.Clock(again)) + ", and installs it then if nothing is in the way and nothing uses BrowserAI.",
         { Wait: UpdateWait.CallRunning } => PageContent.Text("Every countdown has run out, and a call is still running: it installs once that call has finished."),
         { Wait: UpdateWait.Closing } => PageContent.Text("Every countdown has run out: it installs once the last browser has closed."),
-        _ => PageContent.Text("Nothing uses BrowserAI now: it installs in a moment."),
+        _ => PageContent.Text(NothingHolds),
     };
 
     /// <summary>When BrowserAI last checked for an update, or why it does not check. Empty where the update core reported nothing.</summary>
@@ -261,7 +270,7 @@ internal static class UpdatePageContent
                 "and installs it then if nothing is in the way and nothing below is used."),
             { Wait: UpdateWait.CallRunning } => (PageIcons.Of("clock"), "Waiting for a call", "Every countdown has run out, and a call is still running: it installs once that call has finished."),
             { Wait: UpdateWait.Closing } => (PageIcons.Of("clock"), "Closing the last browser", "Every countdown has run out: it installs once the last browser has closed."),
-            _ => (PageIcons.Of("clock"), "Installing in a moment", "Nothing uses BrowserAI now: it installs in a moment."),
+            _ => (PageIcons.Of("clock"), "Ready to install", NothingHolds),
         };
 
         _ = html.Append("<div class=\"card hero\" id=\"hero\"><div class=\"clock\">").Append(clock).Append("</div>")

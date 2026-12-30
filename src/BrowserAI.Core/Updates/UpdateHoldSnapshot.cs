@@ -239,7 +239,7 @@ internal enum UpdateWait
     /// <summary>Every countdown has run out, and a session is still closing.</summary>
     Closing,
 
-    /// <summary>Nothing holds it: the background is asking its relays, or the install is starting.</summary>
+    /// <summary>Nothing holds it: the background is asking its relays, or the install is starting, or a relay did not answer and all are asked again at the next check.</summary>
     NothingHolds,
 }
 

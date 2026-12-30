@@ -879,7 +879,7 @@ internal sealed class BackgroundUpdatesTests
         rig.Relays.Answer = relay => relay is "a" ? Yes(rig) : null;
         rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
 
-        _ = await rig.StartAsync();
+        var updates = await rig.StartAsync();
 
         await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(2);
         await Assert.That(rig.EventsStartingWith("call off")).IsEmpty();
@@ -902,6 +902,15 @@ internal sealed class BackgroundUpdatesTests
         rig.Settle();
 
         await AssertNothingEnded(rig);
+
+        // Nothing holds the update now, and both are asked again at the next check. The page says so.
+        await Assert.That(updates.ReadCountdown().WaitAt(rig.Clock.GetUtcNow()).Wait).IsEqualTo(UpdateWait.NothingHolds);
+        await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(2);
+
+        rig.Clock.Advance(BackgroundUpdates.CheckInterval - BackgroundUpdates.ReadyToEndBound);
+        rig.Settle();
+
+        await Assert.That(rig.EventsStartingWith("ask").Count).IsEqualTo(4);
     }
 
     /// <summary>

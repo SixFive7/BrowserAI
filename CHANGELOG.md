@@ -318,6 +318,10 @@ puts each headline on the release page, with a link to its details.
 - 🐛 **The update page names your conversations, also when BrowserAI needs long to read the names.**
   Two conversations in one folder looked the same there, and you could not tell which one held the update.
 
+- 🐛 **BrowserAI no longer says that an update installs in a moment when that can take ten minutes.**
+  Before it installs, it asks every conversation whether it may. When one does not answer, it asks again some
+  ten minutes later, and all that time the home, the **Update** page and the notification said *in a moment*.
+
 - 🐛 **The page about your AI apps no longer says that a change worked everywhere when it did not.**
   It named the app where the change had failed right after that sentence. And a switch that you click in a
   second tab while BrowserAI is still busy with another change now gets the answer that BrowserAI did not
