@@ -102,6 +102,7 @@ JsonLinesTransportTests 5
 KeptOnRedTests 4
 LauncherEvidenceTests 2
 LineCutterTests 2
+LinkGuardTests 5
 LinkSchemeTests 4
 LinkStartTests 32
 LockFileTests 13

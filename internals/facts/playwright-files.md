@@ -22,7 +22,7 @@ A file without a given name goes to `outputDir` as `<prefix>-<moment>.<extension
 It writes to the name afterwards, and not to what it looked at. So a folder that becomes a link in between leads the file elsewhere: of 109 calls beside a loop that swapped the folder, three wrote outside `output`.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `FileArguments`, `FileArgumentTests`
+- **Relied on by:** `FileArguments`, `FileArgumentTests`, `LinkGuard`
 - **Check again:** `checkFile` and `resolveSymlinks` in the bundle. When the comparison comes first, the refusal of BrowserAI's own can go. For the write: `resolveClientOutputFile` and `_writeFile`. Swap a folder in `output` for a junction again and again while `browser_evaluate` writes the text `on` to a file in it with `format: "string"`.
 
 ### Several of its files hold logins in plain text
@@ -270,6 +270,14 @@ It is JavaScript and one `.wasm` file. A native file in a new version has to be 
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `PayloadTests.TheVendoredTreeCarriesNoPlatformNativeBinary`
 - **Check again:** the tests read the whole tree.
+
+### Node can call a function of Windows by itself
+
+With `node:ffi` a script calls a function in a DLL, without a native module beside it. No switch is needed for it. Node calls it experimental, so a new version can change it, and says so on stderr at each start that uses it, unless `--disable-warning=ExperimentalWarning` is given.
+
+- **Holds for:** Node 26.15.1
+- **Relied on by:** `LinkGuard`, `link-guard.cjs`
+- **Check again:** `LinkGuardTests.NoProgramOfASessionWritesThroughALinkThatAnAgentMade`.
 
 ### Node's licence is only in its ZIP file
 

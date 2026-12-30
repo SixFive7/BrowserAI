@@ -171,7 +171,7 @@ internal sealed class FirefoxTests
                 configFile,
                 config);
 
-            await Assert.That(options.Command).IsEqualTo(RepositoryPayload.Layout.NodeExecutable);
+            await Assert.That(options.Command).IsEqualTo(LinkGuard.RealNameOf(RepositoryPayload.Layout.NodeExecutable));
             await Assert.That(File.Exists(configFile)).IsTrue();
         }
 

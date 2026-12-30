@@ -176,6 +176,11 @@
     <EmbeddedResource Include="Runtime\installer-guard.cjs" LogicalName="BrowserAI.installer-guard.cjs" />
   </ItemGroup>
 
+  <!-- What Node loads before a session's browser server. LinkGuard writes it to the disk. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Runtime\link-guard.cjs" LogicalName="BrowserAI.link-guard.cjs" />
+  </ItemGroup>
+
   <!--
       An older payload folder may still hold a copy of the verdicts, which nothing
       reads. It is removed, so that it does not ship.

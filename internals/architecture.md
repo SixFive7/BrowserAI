@@ -257,7 +257,7 @@ Playwright's `browsers.json` in the payload says which build of each browser bel
 - `MaintenanceLock` is the claim on the whole folder: shared by each session with a live server, exclusive for `browserai_reinstall_browser`.
 - `RevisionPrune` removes older builds after a start of the background. It keeps what a running browser uses and what the installed BrowserAI needs.
 
-`ChildLaunch` starts the browser server: `node.exe` by full path, the configuration file, the browser's sandbox on, and an environment that is built up from a list (`ChildEnvironment`) and not inherited.
+`ChildLaunch` starts the browser server: `node.exe` by full path, the configuration file, the browser's sandbox on, and an environment that is built up from a list (`ChildEnvironment`) and not inherited. Node first loads a small module with which Windows refuses it, and the browser it starts, every link that was made without administrator rights (`LinkGuard`).
 
 ## The page
 

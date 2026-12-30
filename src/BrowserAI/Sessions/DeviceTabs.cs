@@ -152,7 +152,7 @@ internal static class DeviceTabs
         }
         finally
         {
-            await FileSystemThread.DeleteFileAsync(configFile).ConfigureAwait(false);
+            await ChildLaunch.DeleteFilesAsync(configFile).ConfigureAwait(false);
         }
 
         if (!await AreKeptAsync(config.ProfileDirectory).ConfigureAwait(false))

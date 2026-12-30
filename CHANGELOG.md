@@ -40,8 +40,8 @@ it no longer opens: open the page from the Start Menu. And an agent can no longe
 on your PC, outside the web page, until you allow it with the switch *Let agents run their own code on
 this PC*, under *Your AI apps*. Everything else that an agent does in the browser works as before.
 
-**BrowserAI no longer stops on a fault in .NET** that could end it, and every browser with it, while it
-was busy.
+**BrowserAI goes around a fault in .NET 11**, the software of Microsoft that it is built with. When very
+much was going on at once, that fault could end BrowserAI, and every browser with it.
 
 **It takes better care of your sessions.** Other people's accounts on your PC cannot read the logins of
 a new session, wherever its folder is. Deleting a session leaves the other sessions in its folder alone.
@@ -89,8 +89,15 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   and the network. Until now an agent could use it without asking you, also in an app that keeps its agent
   in a closed space. It is now refused until you switch on *Let agents run their own code on this PC*, on
   BrowserAI's page under *Your AI apps*. A click works at once, in every open session. Everything else an
-  agent does in the browser works as before. An agent that may also run commands on your PC can still get
+  agent does in the browser works as before. An agent that may change any file on your PC can still get
   past the switch.
+
+- 🔒 **A session's browser no longer follows a folder link that was made without administrator rights.**
+  Some AI apps let an agent change files in one folder only. With such a link, put in place at the right
+  moment, that agent could have BrowserAI write a file anywhere in your user folder. Windows now refuses
+  these links to the browser and to all that runs with it. You can meet this yourself, when you save or
+  open a file in the window of a session's browser and go through a link that you made: choose the folder
+  that it leads to. A session, and BrowserAI's own folders, may still lie behind a link.
 
 - 🔧 **An agent is stopped once before it makes a session inside another session's folder, or around one.**
   The answer names the other sessions and their folders. In a folder with more than 10,000 files and
@@ -111,10 +118,11 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 
 ### Fixed
 
-- 🐛 **BrowserAI no longer crashes on a fault in .NET when many files and connections are busy at once.**
+- 🐛 **A fault in .NET 11 can no longer end BrowserAI when many files and connections are busy at once.**
   A crash ends every browser session on the PC. It is rare: we saw it once, with as many sessions and
-  browsers open as BrowserAI is made for. BrowserAI now uses the part of .NET that does not have
-  [the fault](https://github.com/dotnet/runtime/issues/137737).
+  browsers open as BrowserAI is made for. .NET is the software of Microsoft that BrowserAI is built with.
+  Microsoft knows [the fault](https://github.com/dotnet/runtime/issues/137737) and has repaired it for a
+  next version. Until then BrowserAI uses a part of .NET that does the same work without it.
 
 - 🐛 **A link in the notes of an older release opens the file as it was in that release.**
   This is on BrowserAI's own page. A file that was renamed since opened in its newest form, which may

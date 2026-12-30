@@ -291,7 +291,7 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
     {
         try
         {
-            await FileSystemThread.DeleteFileAsync(ConfigFile).ConfigureAwait(false);
+            await ChildLaunch.DeleteFilesAsync(ConfigFile).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // // A leftover config is litter in a per-run folder that the next run sweeps.
         catch (Exception)

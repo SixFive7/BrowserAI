@@ -110,6 +110,12 @@ Windows gives a process's image path with a capital drive letter and with juncti
 - **Relied on by:** `ImageSpellings.OfDirectory`, `BrowserProcesses.ScanFor`, `DriveLetterCase`
 - **Check again:** `StraySweepTests.DetectionSeesABinaryThroughAJunctionedRootAndStillSeesNothingElseInIt`.
 
+### A program can have Windows refuse it every link that was made without administrator rights
+`SetProcessMitigationPolicy` with `ProcessRedirectionTrustPolicy` (16) and the first bit of its flags does that for the calling process and for what it starts from then on. Opening a name behind such a junction or symbolic link then fails with 448, `ERROR_UNTRUSTED_MOUNT_POINT`, which Node reports as `UNKNOWN: unknown error`. A link that was made with those rights is followed, and a `subst` letter is no link. A process cannot switch it off again. The console host of a program is started with it, so it does not have what that program switches on.
+- **Holds for:** build 26300
+- **Relied on by:** `LinkGuard`, `link-guard.cjs`
+- **Check again:** `LinkGuardTests`. For a link made with administrator rights, make one in an elevated shell and write through it under the guard.
+
 ### A running program keeps the `Path` it was started with
 A new program gets the machine's entries followed by the user's. After BrowserAI has changed the user's `Path` it sends `WM_SETTINGCHANGE`. Explorer acts on that message, so what it starts next has the new `Path`. A program that does not act on it, and all that it starts, keep the old one until it is started again.
 - **Holds for:** build 26200
@@ -258,6 +264,7 @@ That holds for a tab that a browser opened from its command line. Once a link in
 
 ## Not known
 
+- **From which build on Windows has the guard against links.** Microsoft's page on the policy names Windows 8.1 for the whole structure, and it was tried on one build only.
 - **Whether a folder that the background opens comes to the front.** [One did not](#a-link-of-browserais-page-is-started-by-explorer-and-a-folder-it-opens-comes-to-the-front), and why was not found.
 - **What the size of the main screen reads as on a screen with a scale.** It was read in Microsoft's documentation only.
 - **What another user of the same PC can do with the page's port.** By its design that user is refused without the token, and can take the port once BrowserAI has let it go. It takes a second account to try.

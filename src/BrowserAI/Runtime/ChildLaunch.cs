@@ -102,7 +102,18 @@ internal static class ChildLaunch
 
         await BrowserConfiguration.WriteToAsync(configFile, config).ConfigureAwait(false);
 
-        List<KeyValuePair<string, string>> variables = [new(BrowsersPathVariable, browsersDirectory)];
+        var guard = await LinkGuard.WriteAsync(configFile).ConfigureAwait(false);
+
+        // The names that a program under the guard can use. Not for the folders of the session: CanonicalPath gave them
+        // such a name, and a link that somebody put into one of them has to stay a link.
+        var (node, cli, configName, guardName, browsers) = await FileSystemThread.RunAsync(() => (
+            LinkGuard.RealNameOf(payload.NodeExecutable),
+            LinkGuard.RealNameOf(payload.PlaywrightMcpCli),
+            LinkGuard.RealNameOf(configFile),
+            LinkGuard.RealNameOf(guard),
+            LinkGuard.RealNameOf(browsersDirectory))).ConfigureAwait(false);
+
+        List<KeyValuePair<string, string>> variables = [new(BrowsersPathVariable, browsers)];
 
         if (temporaryDirectory is not null)
         {
@@ -115,12 +126,14 @@ internal static class ChildLaunch
 
         return new ChildProcessOptions
         {
-            Command = payload.NodeExecutable,
+            Command = node,
             Arguments =
             [
-                payload.PlaywrightMcpCli,
+                .. LinkGuard.Arguments(guardName),
+
+                cli,
                 "--config",
-                configFile,
+                configName,
 
                 // On the command line, never in the file above.
                 SandboxFlag,
@@ -135,5 +148,13 @@ internal static class ChildLaunch
             StandardErrorLines = standardErrorLines,
             Name = name,
         };
+    }
+
+    /// <summary>Deletes what <see cref="CreateAsync"/> wrote for one child, once that child has ended.</summary>
+    /// <param name="configFile">The config file that the child was started with.</param>
+    public static async Task DeleteFilesAsync(string configFile)
+    {
+        await FileSystemThread.DeleteFileAsync(configFile).ConfigureAwait(false);
+        await FileSystemThread.DeleteFileAsync(LinkGuard.BesideOf(configFile)).ConfigureAwait(false);
     }
 }

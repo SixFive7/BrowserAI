@@ -280,16 +280,16 @@ The five that can cost a user the most:
 ### A link in a session's folder can make Windows sign in to another computer
 
 - **You notice:** nothing. Windows signs in to that computer with your account.
-- **When:** a folder link inside the session's folder leads to a network share, and a tool is given a name behind that link. Making one takes administrator rights or Windows' developer mode, and a web page cannot do it. With developer mode on, any program that may write in that folder can, also one that its AI app keeps away from the network.
+- **When:** a folder link inside the session's folder leads to a network share, a tool is given a name behind that link, and the link was made with administrator rights. A web page cannot make one. Windows refuses other links to a session's programs (`LinkGuard`).
 - **Why it stays:** Playwright follows the links in a name before it says whether the file may be used. BrowserAI refuses a name that begins with two slashes by its characters alone (`FileArguments`), and would have to look at every folder in every other name to find a link.
 - **What softens it:** a session's folder that came from somebody else is held back once, before it opens.
 
-### An agent in a closed space can write outside it through BrowserAI
+### On a Windows without the guard against links, an agent can write outside its closed space
 
-- **You notice:** nothing. A file of the agent's own making stands in a folder that its app keeps it out of. That can be the file of the switch for `browser_run_code_unsafe`, or a script that Windows runs at the next sign-in.
-- **When:** an AI app lets its agent run commands that may write in the session's folder and in little else. The agent asks a tool for a file in a folder under `output`, and puts a folder link in the place of that folder after Playwright has checked the name and before it writes. It may try as often as it likes. Making such a link takes no special right, and no second account is needed: Codex 0.166 can run them under an account of its own, and an app that takes rights away from the person's own account gives the same.
-- **Why it stays:** Playwright checks where a name leads and then opens the file by that name again. A look by BrowserAI before the call would only make the moment shorter.
-- **What softens it:** an agent that has only BrowserAI's tools cannot make a link, and neither can a web page. `output` itself cannot be replaced while the session is open, because its Node stands in it.
+- **You notice:** a warning in the session's log at every start, that Windows does not refuse links. A file of the agent's own making can then stand in a folder that its app keeps it out of, such as the file of the switch for `browser_run_code_unsafe`.
+- **When:** this Windows does not have the guard that `link-guard.cjs` switches on, or something on the PC stops Node from calling Windows for it. And an AI app lets its agent run commands that may write in the session's folder and in little else. The agent asks a tool for a file in a folder under `output`, and puts a folder link in the place of that folder after Playwright has checked the name and before it writes.
+- **Why it stays:** a session that does not open would be worse for everybody else on such a PC. A look by BrowserAI before the call would only make the moment shorter.
+- **What softens it:** Windows 11 build 26300 has the guard. An agent that has only BrowserAI's tools cannot make a link, and neither can a web page.
 
 ### A link in a folder that BrowserAI may not open is not seen
 

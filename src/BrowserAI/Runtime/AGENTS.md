@@ -35,7 +35,8 @@ For whoever changes what BrowserAI unpacks, downloads, deletes or hands to a ses
 - **`allowUnrestrictedFileAccess` stays false.** It is the only thing that keeps a file name from an AI inside the session's output folder. `ConfigRoundTripTests.EveryGeneratedConfigKeepsUpstreamsFileAccessRootsAndSaysSoExplicitly`.
 - **Keep the two browsers apart.** `channel`, `permissions` and the ignored default arguments are for Chromium; a permission Firefox does not know stops every Firefox session from starting. Firefox preferences reach the browser after it has started, so one about how it starts works from the second launch on.
 - **`serviceWorkers: block` stands beside `recordHar`**, because what a service worker answers never reaches the archive.
-- **The configuration file never lies in a session's folder**, which belongs to the user.
+- **The configuration file never lies in a session's folder**, which belongs to the user. The module that Node loads first, `link-guard.cjs`, lies beside it.
+- **A path of BrowserAI's own reaches a browser server through `LinkGuard.RealNameOf`**, because the server follows no link that a person made without administrator rights. A folder inside a session never goes through it: a link that an agent put there would then count as its target. `LinkGuardTests`.
 
 What a browser server inherits from BrowserAI's own environment is a list of allowed names in `ChildEnvironment`, in `src/BrowserAI/Protocol`. Add a name there, never in the call. `ChildEnvironmentTests`.
 
