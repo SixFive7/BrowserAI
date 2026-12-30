@@ -731,6 +731,29 @@ internal sealed class SessionIndexTests
         await Assert.That((await index.FollowAsync()).Count).IsEqualTo(0);
     }
 
+    /// <summary>
+    /// An entry that goes between the listing of the index and the look at it belongs to a session that was destroyed
+    /// in that moment. It is gone, and not an entry that could not be read, which a list would warn an agent about.
+    /// </summary>
+    [Test]
+    public async Task AnEntryThatIsRemovedWhileTheIndexIsReadIsGoneAndNotUnreadable()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("index-entry-removed");
+
+        var paths = new LocalAppDataPaths(scratch.Path);
+        var index = new SessionIndex(paths, NullLogger.Instance);
+        var session = SessionPath.For(Directory.CreateDirectory(Path.Combine(scratch.Path, "short-lived")).FullName);
+
+        await index.RecordAsync(session);
+
+        var listed = (await index.FollowAsync()).Single();
+
+        await index.ForgetAsync(session);
+
+        await Assert.That(File.Exists(listed.EntryFile)).IsFalse();
+        await Assert.That((await SessionIndex.ReFollowAsync(listed))?.State).IsNull();
+    }
+
     [Test]
     public async Task TheIndexTakesNoLockAndDeletesNoDirectory()
     {

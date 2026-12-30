@@ -185,7 +185,13 @@ internal sealed class SessionIndex
             // Looked at again just before the delete, because an init may have created the directory meanwhile.
             var written = File.GetLastWriteTimeUtc(entry.EntryFile);
 
-            if (!(await ReFollowAsync(entry).ConfigureAwait(false)).IsRemovable)
+            if (await ReFollowAsync(entry).ConfigureAwait(false) is not { } again)
+            {
+                // Another BrowserAI removed it first.
+                continue;
+            }
+
+            if (!again.IsRemovable)
             {
                 kept.Add(entry);
                 continue;
@@ -213,12 +219,13 @@ internal sealed class SessionIndex
     }
 
     /// <summary>Follows one entry again, right before <see cref="SweepAsync"/> deletes it. Separate, so that a test can reach it.</summary>
-    internal static async Task<SessionIndexEntry> ReFollowAsync(SessionIndexEntry entry)
+    /// <returns>What it leads to now, or <see langword="null"/> when it is gone.</returns>
+    internal static async Task<SessionIndexEntry?> ReFollowAsync(SessionIndexEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
         // With the record this time. A removable entry has no browserai.data, so this opens no store either.
-        return (await FollowOneAsync(entry.EntryFile, entry.Key, under: null, SessionIndexDepth.Record, new SharedPatience()).ConfigureAwait(false))!;
+        return await FollowOneAsync(entry.EntryFile, entry.Key, under: null, SessionIndexDepth.Record, new SharedPatience()).ConfigureAwait(false);
     }
 
     /// <summary>Deletes an entry that <see cref="SweepAsync"/> judged, unless it was written again since. Separate, so that a test can reach it.</summary>
@@ -275,6 +282,7 @@ internal sealed class SessionIndex
     private static bool IsUnder(SessionPath candidate, string prefix) =>
         (candidate.Key + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);
 
+    /// <summary>Follows one entry to its session. <see langword="null"/> for one outside the subtree, and for one that was removed since the index was listed.</summary>
     private static async Task<SessionIndexEntry?> FollowOneAsync(string file, string key, string? under, SessionIndexDepth depth, SharedPatience patience)
     {
         string pointer;
@@ -301,6 +309,11 @@ internal sealed class SessionIndex
 
             // A person may have repaired this file in an editor, so a byte order mark is stripped.
             pointer = Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length).Trim(Bom, ' ', '\t', '\r', '\n');
+        }
+        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Its session was destroyed in this moment. No entry is no session, so no list may call it unreadable.
+            return null;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {

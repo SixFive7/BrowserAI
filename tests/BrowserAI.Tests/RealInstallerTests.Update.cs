@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Page.Start;
@@ -55,7 +56,10 @@ internal sealed partial class RealInstallerTests
             var said = await BackgroundSaidAsync(install.Place, first);
 
             await Assert.That(said).Contains($"Update {version} is downloaded and staged.");
-            await Assert.That(said).Contains("payload.json open. Nothing was closed for it.");
+
+            // The line names the file that the look met first. That is the one this test holds, or one that a virus
+            // scanner has open just then: it reads a program that was started a moment ago.
+            await Assert.That(said).Matches(new Regex($@" has {Regex.Escape(install.Place.Current)}\\\S+ open\. Nothing was closed for it\."));
 
             // Nothing ended for it: the same background still serves.
             await Assert.That((await TheSchedulersBackgroundAsync(install, StartedByTheSuite)).ProcessId).IsEqualTo(first.ProcessId);

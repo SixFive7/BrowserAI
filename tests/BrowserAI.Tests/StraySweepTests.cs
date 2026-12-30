@@ -766,7 +766,7 @@ internal sealed partial class StraySweepTests
         _ = await NewSessionDirectoryAsync(scratch, "flickering");
 
         // Sweep asks this right before it deletes.
-        await Assert.That((await SessionIndex.ReFollowAsync(stale)).IsRemovable).IsFalse();
+        await Assert.That((await SessionIndex.ReFollowAsync(stale))?.IsRemovable).IsFalse();
         await Assert.That((await index.SweepAsync()).Removed).IsEmpty();
         await Assert.That((await index.FollowAsync()).Any(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase))).IsTrue();
 
