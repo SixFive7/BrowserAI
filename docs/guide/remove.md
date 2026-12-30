@@ -19,7 +19,7 @@ This page takes BrowserAI off your PC, and says what stays behind and how to del
 2. Find **BrowserAI**, and choose **Uninstall**.
 3. Answer the question whether to delete `%LocalAppData%\BrowserAI` too. That folder has the downloaded browsers, the list of your sessions, the settings and the log. **If an agent made a session inside it, that session is deleted with it.** The question waits about half a minute. Without an answer the folder stays, and it also stays without a question when the steps before it took too long.
 
-BrowserAI takes its entry and its approval out of every AI app, and removes its program, its task in Task Scheduler and its place on your PATH. If an app still lists `browserai` afterwards, take it out in that app's settings.
+BrowserAI takes its entry and its approval out of every AI app, and removes its program, its task in Task Scheduler and its place on your PATH. What it could not remove is in the table below. If an app still lists `browserai` afterwards, take it out in that app's settings.
 
 To remove it without a window, run `%LocalAppData%\BrowserAI.app\Update.exe --uninstall --silent`. That asks nothing and keeps `%LocalAppData%\BrowserAI`.
 
@@ -29,7 +29,8 @@ To remove it without a window, run `%LocalAppData%\BrowserAI.app\Update.exe --un
 |---|---|---|
 | Session folders | Where the agents made them | Delete them in Explorer |
 | Browsers, settings and log, when you kept them | `%LocalAppData%\BrowserAI` | Delete the folder |
-| Data that could not be deleted, because a program had it open or the time ran out | `%LocalAppData%\BrowserAI`, or a folder beside it whose name begins with `BrowserAI.deleting-` | Delete the folder. When you install BrowserAI again, it deletes the second one itself |
+| Data that could not be deleted, because a program had it open or the time ran out | `%LocalAppData%\BrowserAI`, or a folder beside it whose name is `BrowserAI.deleting-` and then exactly 32 digits and letters | Delete the folder. When you install BrowserAI again, it deletes the second one itself. A folder with a longer name, such as one that ends in `- Copy`, is not made by BrowserAI: look what is in it first |
+| Its place on your PATH, when Windows gave no safe way to change that | The entry that ends in `\BrowserAI.app\current` | In Windows, open **Edit environment variables for your account**, choose **Path** and delete that entry |
 | A project file of yours that names BrowserAI | `.mcp.json` or `.codex\config.toml` in the project | [Take the entry out by hand](ai-apps.md#project-files-that-name-browserai) |
 | The log of the installer and the updater | `%LocalAppData%\velopack\velopack_BrowserAI.app.log` | Delete it if you want |
 

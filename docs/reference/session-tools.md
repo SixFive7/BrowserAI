@@ -125,6 +125,8 @@ Deletes one of the downloaded browsers and downloads the same version again. Arg
 
 It is refused while any session is open, whichever browser that session has, and the answer names the sessions. Close them with `browserai_close`; that is enough. There is no way to force it, because that would end browsers other agents are using. What ends by itself it waits for: another reinstall, a download that is running, and the browser of a session that was just closed. While it runs, `browserai_init` and `browserai_resume` wait for it. A browser that was never downloaded does not need it: opening a session starts that download.
 
+When another program holds one of the files, the answer names it. The rest of that browser is mostly gone then, and it no longer counts as installed: call the reinstall again when the file is free, or open a session, which downloads it too.
+
 ---
 
 Previous: [For an AI agent](for-agents.md) | Next: [The browser tools](browser-tools.md) | [All pages](../README.md)

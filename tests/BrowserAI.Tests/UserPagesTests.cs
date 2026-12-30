@@ -229,6 +229,11 @@ internal sealed partial class UserPagesTests
     [Arguments("docs/guide/sessions.md", "You can also delete the folder yourself in Explorer", "Explorer deletes that one too")]
     [Arguments("docs/guide/page.md", "Every session folder that BrowserAI knows", "that one goes too")]
     [Arguments("docs/guide/slow-calls.md", "**The same call sent again", "over the same connection")]
+    [Arguments("docs/guide/slow-calls.md", "**The same call sent again", "is no other call")]
+    [Arguments("docs/reference/for-agents.md", "| `still_running` with a value", "is no other call")]
+    [Arguments("docs/guide/remove.md", "| Data that could not be deleted", "ends in `- Copy`")]
+    [Arguments("docs/guide/remove.md", "| Its place on your PATH", "ends in `\\BrowserAI.app\\current`")]
+    [Arguments("docs/guide/ai-apps.md", "**Such a file keeps working.**", "is on your PATH")]
     [Arguments("docs/reference/session-tools.md", "It returns the call's own result", "do not send the original call again")]
     [Arguments("docs/reference/files.md", "| `profile\\` |", "was there already")]
     [Arguments("docs/reference/limits.md", "- **BrowserAI's own folders**", "`browsers` and `instances`")]
@@ -241,6 +246,7 @@ internal sealed partial class UserPagesTests
     [Arguments("docs/reference/for-agents.md", "| `Held back once, and the call is valid:`", "a second time")]
     [Arguments("README.md", "- **It runs in the background**", "unless you disabled or deleted its task")]
     [Arguments("docs/reference/browser-tools.md", "| `browser_tabs` |", "with `\"default\"`, the tab is an ordinary one")]
+    [Arguments("docs/reference/browser-tools.md", "| `browser_tabs` |", "is kept in the session's profile. A trace")]
     [Arguments("README.md", "You need ", "(docs/guide/ai-apps.md#set-up-another-app)")]
     public async Task ALineOnAPageSaysWhatAPersonWouldLoseBy(string page, string line, string words)
     {

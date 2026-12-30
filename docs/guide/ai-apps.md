@@ -117,7 +117,7 @@ A set-up that fails never stops the install. Each change and each failure is wri
 
 BrowserAI writes no file in your projects. Version 2.0.0 and older could do that from their page: it wrote a `.mcp.json` for Claude Code or a `.codex\config.toml` for Codex.
 
-**Such a file keeps working.** It names `BrowserAI.exe` with `--mcp` and no folder, and the app finds that name on the PATH. An app that was already running when you installed BrowserAI finds it after a restart. Codex reads a project's own file only in a project you have trusted.
+**Such a file keeps working.** It names `BrowserAI.exe` with `--mcp` and no folder, and the app finds that name on the PATH. An app that was already running when you installed BrowserAI finds it after a restart, when `%LocalAppData%\BrowserAI.app\current` is on your PATH. The install puts it there. If it is missing, add it yourself: in Windows, open **Edit environment variables for your account** and choose **Path**. Codex reads a project's own file only in a project you have trusted.
 
 **To take BrowserAI out of a project**, delete its entry from the file by hand: in `.mcp.json` the entry `"browserai"` inside `"mcpServers"`, and in `.codex\config.toml` the table `[mcp_servers.browserai]` with the lines under it. The app then uses the entry for all your projects, if there is one.
 
