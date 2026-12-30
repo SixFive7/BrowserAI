@@ -80,7 +80,8 @@ internal sealed class InstallerNetworkTests
         var payload = await ScriptedPayload.CreateAsync(
             Path.Combine(scratch.Path, "payload"),
             $$"""
-            const { getProxyForUrl } = require('{{utilities.Replace('\\', '/')}}');
+            // In double quotes, because the path of a checkout can have an apostrophe.
+            const { getProxyForUrl } = require("{{utilities.Replace('\\', '/')}}");
             const sites = ['{{string.Join("', '", InstallerNetwork.DownloadSites)}}'];
             console.log('ways: ' + sites.map(site => getProxyForUrl(`https://${site}/a.zip`) || '-').join(' '));
             """);
