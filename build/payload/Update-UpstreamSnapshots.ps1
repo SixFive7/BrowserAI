@@ -65,7 +65,7 @@ $generator = Join-Path $PSScriptRoot 'upstream-snapshots.mjs'
 $generated = Join-Path $ScratchRoot 'generated'
 
 if (-not (Test-Path -LiteralPath $nodeExe)) {
-    throw "No payload at $PayloadRoot. Run build/payload/Build-Payload.ps1 first; the snapshots are generated from what it resolved, and there is nothing honest to compare without it."
+    throw "No payload at $PayloadRoot. Run build/payload/Build-Payload.ps1 -FromLock first; the snapshots are generated from what it resolved, and there is nothing honest to compare without it."
 }
 
 New-Item -ItemType Directory -Force -Path $ScratchRoot | Out-Null

@@ -693,7 +693,7 @@ internal sealed class RegisterAiTests
 
         await Assert.That(File.Exists(exe))
             .IsTrue()
-            .Because($"the payload holds no '{exe}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1, or build/payload/Build-Payload.ps1");
+            .Because($"the payload holds no '{exe}'. Run: pwsh -File build/payload/Build-Payload.ps1 -FromLock");
 
         using var scratch = await ScratchDirectory.CreateAsync("registerai-schema");
 

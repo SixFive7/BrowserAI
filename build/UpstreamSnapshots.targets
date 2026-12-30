@@ -82,14 +82,14 @@
 
   <!--
       Without a payload the build says so and goes on, so that a fresh clone builds.
-      No stamp is written, so the first build after build/payload/Build-Payload.ps1 makes
+      No stamp is written, so the first build after the payload script makes
       the comparison.
     -->
   <Target Name="ReportMissingPayloadForUpstreamSnapshots"
           Condition="'$(UpstreamPayloadPresent)' != 'true'"
           BeforeTargets="Build">
     <Message Importance="high"
-             Text="Upstream snapshots NOT verified: no payload at $(UpstreamPayloadRoot). Run build/payload/Build-Payload.ps1 to arm the gate." />
+             Text="Upstream snapshots NOT verified: no payload at $(UpstreamPayloadRoot). Run build/payload/Build-Payload.ps1 -FromLock to arm the gate." />
   </Target>
 
 </Project>

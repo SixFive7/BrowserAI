@@ -190,7 +190,7 @@ internal sealed partial class PayloadTests
         foreach (var file in files)
         {
             await Assert.That(UsersFolder().Match(await File.ReadAllTextAsync(file)).Value).IsEmpty()
-                .Because($"'{Path.GetRelativePath(root, file)}' ships, so it names no user's folder; build/payload/Build-Payload.ps1 writes the payload anew");
+                .Because($"'{Path.GetRelativePath(root, file)}' ships, so it names no user's folder; build/payload/Build-Payload.ps1 -FromLock writes the payload anew");
         }
     }
 
@@ -289,6 +289,61 @@ internal sealed partial class PayloadTests
         await Assert.That(PublishedSlice.PayloadProvenanceStamp.Exists)
             .IsTrue()
             .Because("a missing file never reads as newer than the binary, so a freshness input that is not there is indistinguishable from one that never fires");
+    }
+
+    /// <summary>
+    /// Whatever says that the payload is missing or broken names the command that makes the one the commit records.
+    /// Without <c>-FromLock</c> the same script takes the newest versions, which is the first step of a review, and the
+    /// next build fails on them.
+    /// </summary>
+    [Test]
+    public async Task EveryMessageAboutThePayloadNamesTheCommandThatTakesWhatTheCommitRecords()
+    {
+        const string Command = "build/payload/Build-Payload.ps1";
+
+        var bare = new List<string>();
+        var whole = 0;
+
+        foreach (var file in RepositoryLayout.SourceAndScriptFiles.Append(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "build", "UpstreamSnapshots.targets"))))
+        {
+            // This file has the bare command above, and the script's own page has both.
+            if (file.Name is "PayloadTests.cs" or "Build-Payload.ps1")
+            {
+                continue;
+            }
+
+            foreach (var line in (await RepositoryLayout.ReadCodeAsync(file)).Split('\n').Where(static line => line.Contains(Command, StringComparison.Ordinal)))
+            {
+                if (line.Contains(Command + " -FromLock", StringComparison.Ordinal))
+                {
+                    whole++;
+                }
+                else
+                {
+                    bare.Add($"{file.Name}: {line.Trim()}");
+                }
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, bare)).IsEmpty();
+        await Assert.That(whole).IsGreaterThan(7);
+    }
+
+    /// <summary>
+    /// The payload build downloads the browser of the tests with the program's own guard before Playwright's installer. So
+    /// a session that lies in the folder of a browser stays, and the browser comes from Playwright's own sites.
+    /// </summary>
+    /// <remarks>What the guard does is in <see cref="InstallerGuardTests"/>.</remarks>
+    [Test]
+    public async Task ThePayloadBuildInstallsItsBrowserBehindTheGuard()
+    {
+        var script = await RepositoryLayout.ReadCodeAsync(new FileInfo(RepositoryLayout.Script("Build-Payload.ps1")));
+        var installs = script.Split('\n').Where(static line => line.Contains("'cli.js') install-browser ", StringComparison.Ordinal)).ToList();
+
+        await Assert.That(installs.Count).IsEqualTo(1);
+        await Assert.That(installs[0]).Contains("& $nodeExe --require $guard (");
+        await Assert.That(script).Contains("$guard = Join-Path $PSScriptRoot '..' '..' 'src' 'BrowserAI' 'Runtime' 'installer-guard.cjs' -Resolve");
+        await Assert.That(RepositoryLayout.ProductFile("Runtime", "installer-guard.cjs").Exists).IsTrue();
     }
 
     /// <summary>

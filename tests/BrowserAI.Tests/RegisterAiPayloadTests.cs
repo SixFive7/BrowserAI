@@ -282,7 +282,7 @@ internal sealed partial class RegisterAiPayloadTests
 
         return File.Exists(exe)
             ? exe
-            : throw new InvalidOperationException($"The payload holds no '{exe}'. Run: pwsh -File build/payload/Get-RegisterAi.ps1, or build/payload/Build-Payload.ps1.");
+            : throw new InvalidOperationException($"The payload holds no '{exe}'. Run: pwsh -File build/payload/Build-Payload.ps1 -FromLock");
     }
 
     private static async Task<string> HashAsync(string file) =>

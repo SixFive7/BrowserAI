@@ -338,9 +338,13 @@ else {
         }
     }
 
+    # The guard that the program loads as well: a download comes from Playwright's own sites,
+    # and a folder with a session in it stays.
+    $guard = Join-Path $PSScriptRoot '..' '..' 'src' 'BrowserAI' 'Runtime' 'installer-guard.cjs' -Resolve
+
     # --no-shell: BrowserAI runs the full Chromium in every mode and never the headless
     # shell.
-    & $nodeExe (Join-Path $mcpDir 'node_modules' '@playwright' 'mcp' 'cli.js') install-browser chromium --no-shell --no-progress
+    & $nodeExe --require $guard (Join-Path $mcpDir 'node_modules' '@playwright' 'mcp' 'cli.js') install-browser chromium --no-shell --no-progress
     Assert-ExitCode 'install-browser chromium'
 
     $chromeExe = Join-Path $BrowsersPath (Get-BrowserDirectoryName -Browser $chromium) 'chrome-win64' 'chrome.exe'

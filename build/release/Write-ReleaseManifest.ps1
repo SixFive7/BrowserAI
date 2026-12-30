@@ -122,14 +122,14 @@ foreach ($entry in $wanted.GetEnumerator()) {
 }
 
 if ($missing) {
-    Write-Error ("The resolved set cannot be recorded: " + ($missing -join ', ') + " is missing from $Root. A manifest that lacks a file reads exactly like a complete one to whoever opens it a year from now, so this refuses instead of writing a partial. If payload/payload.json is the missing one, run build/payload/Build-Payload.ps1 first: a release cut without a payload is not a release.")
+    Write-Error ("The resolved set cannot be recorded: " + ($missing -join ', ') + " is missing from $Root. A manifest that lacks a file reads exactly like a complete one to whoever opens it a year from now, so this refuses instead of writing a partial. If payload/payload.json is the missing one, run build/payload/Build-Payload.ps1 -FromLock first: a release cut without a payload is not a release.")
     exit 1
 }
 
 # Read before anything is copied, so that a refusal leaves no folder behind.
 $payloadRecord = Get-Content -LiteralPath (Join-Path $Root 'payload/payload.json') -Raw | ConvertFrom-Json
 if (-not ($payloadRecord.PSObject.Properties.Name -contains 'registerai')) {
-    Write-Error "payload/payload.json carries no registerai block, so the RegisterAI this release carries cannot be recorded. Run build/payload/Build-Payload.ps1, which takes it with build/payload/Get-RegisterAi.ps1."
+    Write-Error "payload/payload.json carries no registerai block, so the RegisterAI this release carries cannot be recorded. Run build/payload/Build-Payload.ps1 -FromLock, which takes it with build/payload/Get-RegisterAi.ps1."
     exit 1
 }
 
@@ -137,7 +137,7 @@ $personal = @($wanted.Values | Where-Object {
     (Get-Content -LiteralPath (Join-Path $Root $_) -Raw) -match '\b[a-z]:?[\\/]+users[\\/]'
 })
 if ($personal) {
-    Write-Error (($personal -join ', ') + " names a user's folder, and the manifest goes into the repository. The payload is built anew with build/payload/Build-Payload.ps1, which writes no such folder.")
+    Write-Error (($personal -join ', ') + " names a user's folder, and the manifest goes into the repository. The payload is built anew with build/payload/Build-Payload.ps1 -FromLock, which writes no such folder.")
     exit 1
 }
 

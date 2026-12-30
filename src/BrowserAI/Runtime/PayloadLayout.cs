@@ -43,7 +43,7 @@ internal sealed class PayloadLayout(string? root = null)
             if (!File.Exists(file))
             {
                 throw new FileNotFoundException(
-                    $"The payload is incomplete: '{file}' does not exist. Run build/payload/Build-Payload.ps1, or install BrowserAI again.",
+                    $"The payload is incomplete: '{file}' does not exist. Run build/payload/Build-Payload.ps1 -FromLock, or install BrowserAI again.",
                     file);
             }
         }
