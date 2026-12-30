@@ -22,7 +22,7 @@ internal readonly record struct OwnCodeReading(bool On, string? Unread);
 /// </para>
 /// <para>
 /// Everything but the word <c>on</c> is off, so a missing file, a damaged one and one that another program
-/// holds are all off. The file is read for each call and never remembered.
+/// keeps held are all off. The file is read for each call and never remembered.
 /// </para>
 /// <para>
 /// Only a click on BrowserAI's page writes it. A start argument, a link, a message on the pipe or a tool

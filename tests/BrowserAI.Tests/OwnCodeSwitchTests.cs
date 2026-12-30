@@ -3,6 +3,8 @@
 
 using System.Globalization;
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Page;
@@ -184,6 +186,49 @@ internal sealed class OwnCodeSwitchTests
         await Assert.That((await page.ActAsync(SwitchOn)).Status).IsEqualTo(204);
         await Assert.That(await WaitForAsync(async () => (await sessions.OwnCode.ReadAsync()).On)).IsTrue();
         await Assert.That((bool?)(await CallAsync(rig, rig.Session!))["isError"]).IsNotEqualTo(true);
+    }
+
+    /// <summary>
+    /// A switch that is on stays on while another program has its file for a moment. A virus scanner does that, and a
+    /// call would be refused then as if the person had not switched it on.
+    /// </summary>
+    [Test]
+    [Arguments("held")]
+    [Arguments("refused")]
+    public async Task ASwitchThatIsHeldForAMomentIsReadOnceItIsLetGo(string how)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("own-code-held");
+
+        var setting = OwnCodeSwitch.In(scratch.Path);
+
+        await setting.SwitchAsync(on: true);
+
+        Task<OwnCodeReading> read;
+
+        if (how is "held")
+        {
+            await using (new FileStream(setting.Where, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous))
+            {
+                // The first try is made before this returns, so it has met the holder.
+                read = setting.ReadAsync();
+            }
+        }
+        else
+        {
+            var file = new FileInfo(setting.Where);
+            var nobodyReads = new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.ReadData, AccessControlType.Deny);
+            var rights = file.GetAccessControl();
+
+            rights.AddAccessRule(nobodyReads);
+            file.SetAccessControl(rights);
+
+            read = setting.ReadAsync();
+
+            _ = rights.RemoveAccessRule(nobodyReads);
+            file.SetAccessControl(rights);
+        }
+
+        await Assert.That(await read).IsEqualTo(new OwnCodeReading(On: true, Unread: null));
     }
 
     /// <summary>A click that cannot write the switch says so, with what counts now, and the page goes on.</summary>

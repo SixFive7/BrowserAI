@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Hosting;
 
@@ -15,19 +17,35 @@ internal static class TextRecord
     /// The text of a file, or why it cannot be read. Both are <see langword="null"/> when the file or its folder
     /// is not there.
     /// </summary>
+    /// <remarks>
+    /// A refusal is tried again for <see cref="SessionTimes.TextRecordPatience"/>. A move into place, a virus scanner
+    /// and a backup each hold a file for a moment, and without the wait a switch that is on would count as off then.
+    /// </remarks>
     public static async Task<(string? Text, string? Unreadable)> ReadAsync(string path)
     {
-        try
+        var clock = Stopwatch.StartNew();
+        var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
+        while (true)
         {
-            return (await File.ReadAllTextAsync(path).ConfigureAwait(false), null);
-        }
-        catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return default;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            return (null, failure.Message);
+            try
+            {
+                return (await File.ReadAllTextAsync(path).ConfigureAwait(false), null);
+            }
+            catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return default;
+            }
+            catch (Exception held) when (held is UnauthorizedAccessException or IOException { IsSharingViolation: true } && clock.Elapsed < SessionTimes.TextRecordPatience)
+            {
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return (null, failure.Message);
+            }
+
+            await Task.Delay(delay).ConfigureAwait(false);
+            delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
         }
     }
 

@@ -119,7 +119,7 @@ NotAProgramTests 5
 NumbersIndexTests 8
 ObjectOwnerTests 15
 OutputFolderTests 2
-OwnCodeSwitchTests 17
+OwnCodeSwitchTests 19
 PackComparisonTests 6
 PageAssetsTests 2
 PageBoardTests 26

@@ -88,6 +88,9 @@ internal static class SessionTimes
     /// <summary>How long a reader waits out a rename that is replacing the file it opens, a writer a holder of the file it replaces, and a destroy whatever has the session's record open.</summary>
     public static TimeSpan RenameBudget { get; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long a reader of a small text file of BrowserAI's own, such as the switch for agents' own code, waits for whoever holds it.</summary>
+    public static TimeSpan TextRecordPatience { get; } = TimeSpan.FromSeconds(2);
+
     /// <summary>The first pause of those loops, in milliseconds. Doubled after every refusal.</summary>
     public const int RenameRetryFirstDelayMilliseconds = 5;
 
