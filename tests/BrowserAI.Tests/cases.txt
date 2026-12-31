@@ -161,7 +161,7 @@ RegistrationPassLockTests 30
 RegistrationTests 36
 ReinstallBrowserTests 60
 RelayFrameTests 28
-RelayTests 124
+RelayTests 125
 ReleaseCutTests 1
 ReleaseFailureTests 1
 ReleaseRunsTests 9

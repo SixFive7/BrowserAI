@@ -263,6 +263,47 @@ internal sealed partial class RelayTests
         }
     }
 
+    /// <summary>
+    /// A call that waited for a record which a slow disk handed over late is passed on right behind how long it had
+    /// waited, once. The background would otherwise count its time to answer from then, and the relay would answer the
+    /// call before the background has said how to fetch its result.
+    /// </summary>
+    [Test]
+    public async Task ACallThatWaitedForTheRecordIsPassedOnBehindHowLongItHadWaited()
+    {
+        var listed = (await ListedThroughAnEarlierRelayAsync(RelayRig.ToolList)).Listed;
+        var reading = new TaskCompletionSource<ListedToolList?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = RelayRig.Start(record: new FakeToolListRecord { HeldRead = reading.Task });
+
+        try
+        {
+            var (background, _) = await rig.ConnectedAsync(KnownClients.ClaudeCode);
+
+            var first = RelayRig.CallFrame("1");
+            await rig.SendAsync(first);
+
+            // The engine does not settle while the read runs. What tells that the call waits is the timer of its bound.
+            await WaitUntilAsync(() => rig.Clock.UntilTheNewestTimerFires() == RelayConstants.RecordedListBound, "the call never waited for the record");
+
+            var waited = RelayConstants.RecordedListBound * 0.8;
+            rig.Clock.Advance(waited);
+            reading.SetResult(listed);
+
+            await PassedOnAfterWaitingAsync(background, first, waited);
+
+            // The next call waited for nothing.
+            var second = RelayRig.CallFrame("2");
+            await rig.SendAsync(second);
+            await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(second);
+            await Assert.That(await rig.BarrierAsync()).IsEmpty();
+        }
+        finally
+        {
+            _ = reading.TrySetResult(null);
+        }
+    }
+
     /// <summary>A client whose answer could not be written holds no list, so none is recorded for it.</summary>
     [Test]
     public async Task AListThatCouldNotBeWrittenToTheClientIsNotRecorded()

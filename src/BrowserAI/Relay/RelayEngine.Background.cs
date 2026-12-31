@@ -406,7 +406,7 @@ internal sealed partial class RelayEngine
     /// <param name="id">Its id.</param>
     /// <param name="tool">The tool it named.</param>
     /// <param name="arrivedAt">When it reached the relay.</param>
-    /// <param name="hadWaited">Whether the relay held it, for a background or for an update agreement.</param>
+    /// <param name="hadWaited">Whether the relay held it: for a background, for an update agreement, or for the record of its client's tool list.</param>
     private void PassOn(RelayFrame frame, RequestId id, string tool, DateTimeOffset arrivedAt, bool hadWaited)
     {
         if (hadWaited)
