@@ -26,6 +26,53 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class PagePatienceTests
 {
+    /// <summary>
+    /// Another program can keep the record of the page's address from being written. Switching agents' own code off does
+    /// not wait for that, because it has to work at once.
+    /// </summary>
+    [Test]
+    public async Task SwitchingAgentsOwnCodeOffDoesNotWaitForTheRecordOfThePagesAddress()
+    {
+        var memory = new HeldMemory();
+        using var logs = new CapturingLoggerProvider();
+
+        await using var rig = await PageRig.CreateAsync(logs: logs, memory: memory);
+
+        var setting = OwnCodeSwitch.In(rig.Facts.DataRoot);
+
+        try
+        {
+            await setting.SwitchAsync(on: true);
+            await Assert.That((await setting.ReadAsync()).On).IsTrue();
+
+            var address = rig.HandOutAsync(PageKind.Setup);
+
+            await Assert.That(await PastThePatienceAsync(rig.Clock, address)).IsTrue();
+            _ = await address;
+
+            // A virus scanner can have the switch open for longer than BrowserAI waits for it. The page says so then, and a
+            // person clicks again.
+            await WaitUntilAsync(
+                async () =>
+                {
+                    var said = turned();
+
+                    await Assert.That((await rig.ActAsync("""{"action":"own-code","on":"false"}""")).Status).IsEqualTo(204);
+
+                    return await WaitForAsync(() => turned() > said) && !(await setting.ReadAsync()).On;
+                },
+                "agents could still run their own code while the record of the page's address was held up");
+
+            await Assert.That(memory.Written.IsEmpty).IsTrue();
+        }
+        finally
+        {
+            memory.Hold.SetResult();
+        }
+
+        int turned() => logs.Records.Count(static record => record.EventId.Id is 7025);
+    }
+
     /// <summary>What a session's page says of the first conversation of <see cref="PageBoardTests.Busy"/> once it is named.</summary>
     private static readonly string Named = PageContent.Text("Fix the <checkout> total");
 

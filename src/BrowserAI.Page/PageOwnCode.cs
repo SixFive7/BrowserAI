@@ -13,13 +13,16 @@ namespace BrowserAI.Page;
 /// </remarks>
 /// <param name="setting">The switch itself, one file under the data root.</param>
 /// <param name="patience">How long a page waits for the read.</param>
-/// <param name="writes">The writes of the page's own records.</param>
 /// <param name="logger">The page's log.</param>
 /// <param name="say">Puts a sentence above the setup page, where every change on that page says what came of it.</param>
 /// <param name="push">Sends every tab a new state.</param>
-internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience patience, WritesInTurn writes, ILogger logger, Action<PageNote> say, Action push)
+internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience patience, ILogger logger, Action<PageNote> say, Action push)
 {
     private readonly Lock _gate = new();
+
+    // A turn of its own: another record of the page can be held up for as long as another program likes, and switching this
+    // off has to work at once.
+    private readonly WritesInTurn _writes = new();
 
     // The reads that have begun, and the one that Last holds.
     private long _begun;
@@ -38,6 +41,9 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
 
         private set;
     }
+
+    /// <summary>The change that was asked for last. A background that stops waits for it, or the click would be lost.</summary>
+    public Task LastWork => _writes.Last;
 
     /// <summary>
     /// Reads the switch for the page that shows it, before that page is drawn. Without this a state that is sent
@@ -70,7 +76,7 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
             return false;
         }
 
-        _ = writes.Add(() => ChangeAsync(turnedOn));
+        _ = _writes.Add(() => ChangeAsync(turnedOn));
         return true;
     }
 

@@ -99,7 +99,7 @@ internal sealed class PageRig : IAsyncDisposable
             Traces = (traces ?? NoViewer)(this),
             OpensTrace = opensTrace is null ? null : trace => opensTrace(this, trace),
             Zone = zone ?? LocalZone.Read,
-            StopBound = stopBound ?? ProcessBounds.PageListenerStopBound,
+            StopBound = stopBound,
         };
     }
 

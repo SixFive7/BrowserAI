@@ -282,6 +282,41 @@ internal sealed class OwnCodeSwitchTests
         await Assert.That((await page.ActAsync("""{"action":"own-code"}""")).Status).IsEqualTo(404);
     }
 
+    /// <summary>A background that stops right after a click on the switch waits until that click is written or has failed.</summary>
+    [Test]
+    public async Task ABackgroundThatStopsWaitsForTheClickOnTheSwitch()
+    {
+        using var logs = new CapturingLoggerProvider();
+        await using var page = await PageRig.CreateAsync(logs: logs);
+
+        _ = await page.HandOutAsync(PageKind.Setup);
+
+        var setting = OwnCodeSwitch.In(page.Facts.DataRoot);
+
+        await SwitchAsync(setting, on: true);
+
+        Task stopped;
+
+        await using (new FileStream(setting.Where, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
+        {
+            await Assert.That((await page.ActAsync(SwitchOff)).Status).IsEqualTo(204);
+
+            stopped = page.Page.DisposeAsync().AsTask();
+
+            // Long enough for a stop that waits for nothing. BrowserAI gives the write up after two seconds, and says so.
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+
+            var ended = stopped.IsCompleted;
+
+            await Assert.That(ended && !turned()).IsFalse().Because("the page ended before the click was written, and the next background would start with the old word");
+        }
+
+        await stopped.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(turned()).IsTrue();
+
+        bool turned() => logs.Records.Any(static record => record.EventId.Id is 7025);
+    }
+
     /// <summary>
     /// The button above the cards reads the switch again as well as the apps, because the time beside it is said of both.
     /// What a click on the switch came to goes then: it could say the opposite of the switch below it.
@@ -388,7 +423,7 @@ internal sealed class OwnCodeSwitchTests
     public async Task AReadOfTheSwitchThatEndsLateTakesNoLaterOneAway()
     {
         var name = "browserai-tests-own-code-" + Guid.NewGuid().ToString("N");
-        var setting = new PageOwnCode(new OwnCodeSwitch(@"\\.\pipe\" + name), new PagePatience(new ManualClock()), new WritesInTurn(), NullLogger.Instance, static _ => { }, static () => { });
+        var setting = new PageOwnCode(new OwnCodeSwitch(@"\\.\pipe\" + name), new PagePatience(new ManualClock()), NullLogger.Instance, static _ => { }, static () => { });
 
         await using var first = new NamedPipeServerStream(name, PipeDirection.Out, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 
@@ -426,7 +461,7 @@ internal sealed class OwnCodeSwitchTests
         var name = "browserai-tests-own-code-" + Guid.NewGuid().ToString("N");
         var clock = new ManualClock();
         var pushed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var setting = new PageOwnCode(new OwnCodeSwitch(@"\\.\pipe\" + name), new PagePatience(clock), new WritesInTurn(), NullLogger.Instance, static _ => { }, () => _ = pushed.TrySetResult());
+        var setting = new PageOwnCode(new OwnCodeSwitch(@"\\.\pipe\" + name), new PagePatience(clock), NullLogger.Instance, static _ => { }, () => _ = pushed.TrySetResult());
 
         await using var file = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 

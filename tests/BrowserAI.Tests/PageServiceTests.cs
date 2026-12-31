@@ -824,6 +824,24 @@ internal sealed class PageServiceTests
         await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
     }
 
+    /// <summary>
+    /// The product's page sets no time for its tabs' goodbye, and then they get the listener's. Without any, a tab would
+    /// lose the sentence that says why BrowserAI stopped.
+    /// </summary>
+    [Test]
+    public async Task ThePageOfTheProductGivesItsTabsTimeForTheLastSentence()
+    {
+        await using var rig = await PageRig.CreateAsync();
+
+        var address = await rig.HandOutAsync();
+
+        using var stream = await rig.StreamAsync(address, 1);
+
+        await Assert.That(await stream.NextNamedAsync(PageEvents.State)).IsNotNull();
+        await Assert.That(rig.Page.Listener!.StopBound).IsEqualTo(ProcessBounds.PageListenerStopBound);
+        await Assert.That(ProcessBounds.PageListenerStopBound).IsGreaterThan(TimeSpan.Zero);
+    }
+
     /// <summary>When BrowserAI stops, every open tab is told why before its stream is closed as done.</summary>
     /// <remarks>
     /// A WebSocket that is let go of while it reads resets its connection, and the tab then loses the

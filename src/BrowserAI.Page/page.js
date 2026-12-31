@@ -28,6 +28,7 @@
   let pressing = false;
   let lifted = 0;
   let heldBack = null;
+  let heldUsage = null;
   let drawn = '';
   // The time of day at which this page's own count began, by the PC's clock as it stood at the last
   // draw. An age goes on by that count, because the clock can be set while the page is open.
@@ -299,16 +300,21 @@
   };
 
   // A state is held back while a notice folds away and while something is pressed, and
-  // the newest one held is drawn once neither is so.
+  // the newest one held is drawn once neither is so. Figures that came after it are shown again
+  // then: the state has the older ones, and the next reading is seconds away.
   const release = () => {
     if (folding || pressing || heldBack === null) { return; }
     const state = heldBack;
+    const usage = heldUsage;
     heldBack = null;
+    heldUsage = null;
     draw(state);
+    if (usage) { on.usage(usage); }
   };
 
   on.state = (state) => {
     heldBack = state;
+    heldUsage = null;
     release();
   };
 
@@ -345,6 +351,7 @@
   window.addEventListener('blur', letGo);
 
   on.usage = (usage) => {
+    if (heldBack !== null) { heldUsage = usage; }
     const caption = document.getElementById('usage-caption');
     if (caption) { caption.textContent = usage.caption; }
     for (const element of main.querySelectorAll('[data-usage]')) {

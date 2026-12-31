@@ -133,13 +133,13 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     internal required OwnCodeSwitch OwnCode
     {
         [MemberNotNull(nameof(_ownCode))]
-        init => _ownCode = new PageOwnCode(value, _patience, _writes, _logger, _setup.Say, () => Push());
+        init => _ownCode = new PageOwnCode(value, _patience, _logger, _setup.Say, () => Push());
     }
 
     internal required TraceViewers Traces { get; init; }
 
-    /// <summary>How long the open tabs get to end when the page stops. Only a test sets it.</summary>
-    internal TimeSpan StopBound { get; init; } = ProcessBounds.PageListenerStopBound;
+    /// <summary>How long the open tabs get to end when the page stops, or <see langword="null"/> for the listener's own time. Only a test sets it.</summary>
+    internal TimeSpan? StopBound { get; init; }
 
     /// <summary>Opens a trace and gives its address. Only a test sets it; the product uses <see cref="TraceViewers.AddressOfAsync"/>.</summary>
     internal Func<TraceEntry, Task<string?>>? OpensTrace { get; init; }
@@ -212,13 +212,15 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
-    internal PageGate? Gate
+    internal PageGate? Gate => Listener?.Gate;
+
+    internal PageListener? Listener
     {
         get
         {
             lock (_gate)
             {
-                return _current?.Listener.Gate;
+                return _current?.Listener;
             }
         }
     }
@@ -470,8 +472,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         await Traces.DisposeAsync().ConfigureAwait(false);
 
-        // The next background reads what was written last: the port, the tab and the notice.
-        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.LastWork, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
+        // The next background reads what was written last: the port, the tab, the notice and the switch.
+        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.LastWork, _ownCode.LastWork, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
         _figures.Dispose();
         _starting.Dispose();

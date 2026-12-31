@@ -69,7 +69,7 @@ internal sealed class HomeBrowserTests
 
             // 0.4 s of CPU in two seconds on four processors. The figure changes and the page is not
             // drawn again.
-            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('[data-usage=\"own\"]').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Usage.Reading = new UsageReading(new ProcessCounters(4_000_000, 52 * 1024 * 1024, 30 * 1024 * 1024), [], [], 4);
             rig.Clock.Advance(PageService.UsageInterval);
@@ -115,6 +115,10 @@ internal sealed class HomeBrowserTests
             _ = await page.EvaluateAsync("() => { document.getElementById('fold-updated').getAnimations().forEach((animation) => animation.finish()); return 'finished'; }");
 
             await page.ShowsAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'", "none");
+
+            // The state that was held back is older than the last reading, and no other one has come since.
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('[data-usage=\"own\"]').textContent")).Contains("61 MB")
+                .Because("the figures would go back to older ones until the next reading");
             await Assert.That(await page.EvaluateAsync("() => document.getElementById('banner').hidden ? 'quiet' : document.getElementById('banner').textContent")).Contains("quiet");
         }
         finally

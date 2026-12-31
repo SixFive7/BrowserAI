@@ -88,7 +88,6 @@ internal sealed partial class PageListener : IAsyncDisposable
     private readonly IPageRoutes _routes;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
-    private readonly TimeSpan _stopBound;
     private readonly Lock _refusing = new();
     private PageGate? _gate;
 
@@ -101,8 +100,11 @@ internal sealed partial class PageListener : IAsyncDisposable
         _routes = routes;
         _clock = clock;
         _logger = logger;
-        _stopBound = stopBound;
+        StopBound = stopBound;
     }
+
+    /// <summary>How long the open connections get to end when the listener stops.</summary>
+    internal TimeSpan StopBound { get; }
 
     public PageGate Gate => _gate ?? throw new InvalidOperationException("The listener has not started.");
 
@@ -224,7 +226,7 @@ internal sealed partial class PageListener : IAsyncDisposable
     {
         try
         {
-            using var bounded = new CancellationTokenSource(_stopBound);
+            using var bounded = new CancellationTokenSource(StopBound);
             await _application.StopAsync(bounded.Token).ConfigureAwait(false);
         }
         finally
