@@ -1046,6 +1046,20 @@ internal sealed class SessionLockTests
 
         var damaged = new List<string>();
         var reads = 0;
+        var appended = 0;
+
+        // The writer's purposes in the order it wrote them, each of them whole. The first is there from the start.
+        void look(SessionRecord record)
+        {
+            if (record.PurposeHistory.Count is 0)
+            {
+                damaged.Add($"'{path.DataFile}' read without any purpose while a writer was appending to it");
+            }
+
+            damaged.AddRange(record.PurposeHistory.Index()
+                .Where(static read => read.Item.Value != (read.Index is 0 ? "rewrite probe" : $"rewrite {(read.Index - 1).ToString(CultureInfo.InvariantCulture)}"))
+                .Select(static read => $"purpose {read.Index.ToString(CultureInfo.InvariantCulture)} read as '{read.Item.Value}'"));
+        }
 
         // More than one distinct record proves that the reader was looking while the writer wrote. A count
         // of reads does not.
@@ -1088,11 +1102,7 @@ internal sealed class SessionLockTests
                     else
                     {
                         _ = observed.Add(record.Purpose);
-
-                        // The writer's purposes in the order it wrote them, each of them whole.
-                        damaged.AddRange(record.PurposeHistory.Index()
-                            .Where(static read => read.Item.Value != (read.Index is 0 ? "rewrite probe" : $"rewrite {(read.Index - 1).ToString(CultureInfo.InvariantCulture)}"))
-                            .Select(static read => $"purpose {read.Index.ToString(CultureInfo.InvariantCulture)} read as '{read.Item.Value}'"));
+                        look(record);
                     }
 
                     if (!released)
@@ -1119,13 +1129,18 @@ internal sealed class SessionLockTests
 
             // Without this, a writer that died would show only as a timeout here.
             await Assert.That((string?)finished["failure"]).IsNull();
-            await Assert.That((int)finished["rewrites"]!).IsGreaterThanOrEqualTo(Appends);
+            appended = (int)finished["rewrites"]!;
+            await Assert.That(appended).IsGreaterThanOrEqualTo(Appends);
         }
 
-        await Assert.That(string.Join(Environment.NewLine, damaged.Distinct(StringComparer.Ordinal))).IsEmpty();
+        // Still there after the writer is done, with every purpose it wrote.
+        var last = await SessionLock.ReadRecordAsync(path);
 
-        // Still there, and readable, after the writer is done.
-        await Assert.That(await SessionLock.ReadRecordAsync(path)).IsNotNull();
+        await Assert.That(last).IsNotNull();
+        look(last!);
+
+        await Assert.That(string.Join(Environment.NewLine, damaged.Distinct(StringComparer.Ordinal))).IsEmpty();
+        await Assert.That(last!.PurposeHistory.Count).IsEqualTo(1 + appended);
 
         await Assert.That(reads).IsGreaterThan(0);
         await Assert.That(observed.Count).IsGreaterThanOrEqualTo(2)

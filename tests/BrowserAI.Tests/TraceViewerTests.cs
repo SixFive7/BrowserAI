@@ -774,13 +774,15 @@ internal sealed class TraceViewerTests
     private static Task<RawHttpAnswer> FileAsync(Uri address, string name, string route = "file?path=") =>
         SendAsync(address, Prefix(address) + route + (route.Length is 0 ? name : Uri.EscapeDataString(name)), "Sec-Fetch-Site: same-origin", "Sec-Fetch-Dest: empty");
 
+    /// <summary>Whether nobody listens on a port. A connection that Windows lost is no answer to that.</summary>
     private static async Task<bool> RefusesAsync(int port)
     {
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
 
         try
         {
-            await socket.ConnectAsync(IPAddress.Loopback, port);
+            using var socket = await LoopbackSocket.ConnectAsync(IPAddress.Loopback, port, hang.Token);
+
             return false;
         }
         catch (SocketException)
