@@ -291,7 +291,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
                     await DiagnosticsAsync($"'{method}' still ran {_perCall.TotalMinutes:F0} minutes after it was sent: {envelope.ToJsonString()}").ConfigureAwait(false));
             }
 
-            envelope = await ExchangeAsync(method, StillRunning.Fetching(call)).ConfigureAwait(false);
+            envelope = await ExchangeAsync(method, StillRunning.Fetching(call, parameters)).ConfigureAwait(false);
         }
 
         return envelope;

@@ -29,11 +29,26 @@ internal static class StillRunning
     }
 
     /// <summary>The parameters of the call that fetches the result under a value.</summary>
-    public static JsonObject Fetching(string call) => new()
+    /// <param name="call">The value.</param>
+    /// <param name="followed">
+    /// The parameters of the call that is followed. Its <c>_meta</c> goes along, because MCP from revision 2026-07-28 on asks
+    /// for the revision in every request.
+    /// </param>
+    public static JsonObject Fetching(string call, JsonNode? followed = null)
     {
-        ["name"] = SessionToolSurface.WaitForResult,
-        ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
-    };
+        var parameters = new JsonObject
+        {
+            ["name"] = SessionToolSurface.WaitForResult,
+            ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
+        };
+
+        if ((followed as JsonObject)?["_meta"] is { } meta)
+        {
+            parameters["_meta"] = meta.DeepClone();
+        }
+
+        return parameters;
+    }
 
     /// <summary>The text, or <see langword="null"/> for one that holds half a character, which a child may send and BrowserAI never writes.</summary>
     private static string? TextOf(JsonNode? value)

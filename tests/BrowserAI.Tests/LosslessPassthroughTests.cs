@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -327,12 +328,15 @@ internal sealed class LosslessPassthroughTests
         // is about.
         using var release = new CancellationTokenSource();
 
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
-            child.Tools["browser_navigate"] = new FakeToolBehaviour
+        // On a clock that stands still: a call that has its answer that it still runs, after 45 seconds, cannot be cancelled.
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour
             {
                 RawResult = """{"content":[{"type":"text","text":"too late"}]}""",
                 HoldUntil = Task.Delay(Timeout.Infinite, release.Token),
-            });
+            },
+            clock: new ManualClock());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var id = await rig.Client.BeginAsync("tools/call", Call(rig, "browser_navigate"));
 
@@ -369,12 +373,15 @@ internal sealed class LosslessPassthroughTests
     {
         const string Token = "caller-chose-this";
 
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
-            child.Tools["browser_navigate"] = new FakeToolBehaviour
+        // On a clock that stands still, because the progress of a call that has its answer that it still runs goes nowhere.
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour
             {
                 RawResult = """{"content":[{"type":"text","text":"done"}]}""",
                 ProgressUpdates = 2,
-            });
+            },
+            clock: new ManualClock());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var parameters = Call(rig, "browser_navigate");
         parameters["_meta"] = new JsonObject { ["progressToken"] = Token };
@@ -408,12 +415,15 @@ internal sealed class LosslessPassthroughTests
         const int Burst = 16;
         const int Rounds = 12;
 
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
-            child.Tools["browser_navigate"] = new FakeToolBehaviour
+        // On a clock that stands still, as in the test above.
+        await using var sessions = await RigSessionEnvironment.CreateAsync(
+            child => child.Tools["browser_navigate"] = new FakeToolBehaviour
             {
                 RawResult = """{"content":[{"type":"text","text":"done"}]}""",
                 ProgressUpdates = Burst,
-            });
+            },
+            clock: new ManualClock());
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var expected = Enumerable.Range(1, Burst).ToList();
         var outOfOrder = new List<string>();
@@ -748,8 +758,12 @@ internal sealed class LosslessPassthroughTests
         return (JsonSpan.MemberOf(SentByChild(rig, "result"), "result"), JsonSpan.MemberOf(response.Frame, "result"));
     }
 
-    private static Task WaitUntilAsync(Func<bool> condition) =>
-        Waits.WaitUntilAsync(condition, "The condition never became true within the rig's patience.");
+    private static Task WaitUntilAsync(
+        Func<bool> condition,
+        [CallerArgumentExpression(nameof(condition))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        Waits.WaitUntilAsync(condition, "The condition never became true within the rig's patience", patience: null, what, file, line);
 }
 
 /// <summary>What the SDK does with a remote error, which the product works around.</summary>

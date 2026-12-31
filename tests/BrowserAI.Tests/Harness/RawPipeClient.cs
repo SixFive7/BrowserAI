@@ -137,7 +137,7 @@ internal sealed class RawPipeClient : IAsyncDisposable
                 throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after its first answer: {response.Envelope.ToJsonString()}");
             }
 
-            response = await AwaitAsync(await BeginAsync(method, StillRunning.Fetching(call)), method);
+            response = await AwaitAsync(await BeginAsync(method, StillRunning.Fetching(call, parameters)), method);
         }
 
         return response;

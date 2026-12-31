@@ -1368,17 +1368,10 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
-    /// Waits until the stop has written how many connections it waits for, or the hang detector has run out.
+    /// Waits until the stop has written how many connections it waits for.
     /// </summary>
-    private static async Task StopLineWrittenAsync(BackgroundServerRig rig)
-    {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-
-        while (!rig.Logs.Records.Any(record => record.EventId.Id is 9) && waited.Elapsed < TestDefaults.InProcessHang)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
-    }
+    private static Task StopLineWrittenAsync(BackgroundServerRig rig) =>
+        WaitUntilAsync(() => rig.Logs.Records.Any(record => record.EventId.Id is 9), "the stop never wrote how many connections it waits for");
 
     /// <summary>
     /// The background's list keeps a connection that has ended until the next one is accepted, so the stop counts the

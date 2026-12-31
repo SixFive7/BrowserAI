@@ -634,14 +634,35 @@ internal sealed class BackgroundPipeClient : IDisposable
         }
     }
 
-    /// <summary>Sends a request and reads up to its answer.</summary>
+    /// <summary>
+    /// Sends a request and reads up to its answer. A tool call that answers <c>still_running</c>, as any call can on a busy
+    /// PC, is followed to its own result; a test about that answer uses <see cref="SendAsync"/> and <see cref="AnswerToAsync"/>.
+    /// </summary>
     public async Task<WireFrame> RequestAsync(string method, JsonObject? parameters)
     {
-        var id = $"suite-{Interlocked.Increment(ref _requests).ToString(CultureInfo.InvariantCulture)}";
+        var began = Stopwatch.StartNew();
+        var answer = await askAsync(parameters);
 
-        await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = parameters }.ToJsonString());
+        while (method is "tools/call" && StillRunning.Under(answer.Json) is { } call)
+        {
+            if (began.Elapsed > TestDefaults.BrowserHang)
+            {
+                throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after its first answer: {answer.Text}");
+            }
 
-        return (await AnswerToAsync(id)).Answer;
+            answer = await askAsync(StillRunning.Fetching(call, parameters));
+        }
+
+        return answer;
+
+        async Task<WireFrame> askAsync(JsonObject? asked)
+        {
+            var id = $"suite-{Interlocked.Increment(ref _requests).ToString(CultureInfo.InvariantCulture)}";
+
+            await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = asked }.ToJsonString());
+
+            return (await AnswerToAsync(id)).Answer;
+        }
     }
 
     /// <summary>Asks the MCP server behind the link for a sign of life. It has then taken everything sent before this.</summary>
