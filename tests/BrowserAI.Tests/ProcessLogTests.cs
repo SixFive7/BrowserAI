@@ -35,8 +35,8 @@ internal sealed partial class ProcessLogTests
 
         await Assert.That(file).IsNotNull();
 
-        // FileShare.None opens only when nothing at all holds the file.
-        await using var exclusive = new FileStream(file!, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous);
+        // Opens only when nothing at all holds the file, and says so at once when this process still does.
+        await using var exclusive = await TestFiles.OpenAloneAsync(file!, FileAccess.Read);
 
         await Assert.That(exclusive.Length).IsGreaterThan(0);
     }
@@ -98,8 +98,8 @@ internal sealed partial class ProcessLogTests
         await Assert.That(ScratchRoot.HasReclaimed).IsTrue();
         await Assert.That(Directory.Exists(root)).IsTrue();
 
-        // What survived is a leak of an earlier run, and the list names every file and folder.
-        await Assert.That(string.Join(Environment.NewLine, ScratchRoot.LastPassSurvivors)).IsEmpty();
+        // What survived is a leak of an earlier run, and the list names every file and folder, with who has it open.
+        await Assert.That(string.Join(Environment.NewLine, ScratchRoot.LastPassSurvivors.Select(WithWhoHasItOpen))).IsEmpty();
 
         // Asked again it neither runs again nor deletes what this run made since.
         using var mine = await ScratchDirectory.CreateAsync("reclaim-is-idempotent");
@@ -107,6 +107,31 @@ internal sealed partial class ProcessLogTests
 
         await Assert.That(await ScratchRoot.PathAsync()).IsEqualTo(root);
         await Assert.That(File.Exists(Path.Combine(mine.Path, "written-after-the-pass.txt"))).IsTrue();
+    }
+
+    /// <summary>
+    /// A line of what the pass could not take, with the programs that have it open now. The pass tries each file and folder
+    /// once, so a virus scanner of that moment looks like a leak otherwise.
+    /// </summary>
+    private static string WithWhoHasItOpen(string survivor)
+    {
+        // The line is the path and, behind a colon and a space, Windows' own words.
+        var end = survivor.IndexOf(": ", StringComparison.Ordinal);
+        var path = (end < 0 ? survivor : survivor[..end]).Trim().TrimEnd('\\');
+
+        if (!Path.IsPathFullyQualified(path))
+        {
+            return survivor;
+        }
+
+        if (!Path.Exists(path))
+        {
+            return $"{survivor} It has gone since.";
+        }
+
+        var users = FileUsers.Of(path).Select(static pid => $"{ProcessCommandLine.ImagePathOf(pid) ?? "a process that Windows does not name"} (pid {pid})").ToList();
+
+        return users.Count is 0 ? $"{survivor} No program has it open now." : $"{survivor} Open in {string.Join(", ", users)}.";
     }
 
     /// <summary>
@@ -1085,8 +1110,9 @@ internal sealed partial class ProcessLogTests
 
         using (var writer = new RollingFileWriter(scratch.Path, FileBytes, clock: new ManualClock()))
         {
-            using (new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            await using (var holder = await HeldAlone.TakeAsync(held))
             {
+                holder.Empty();
                 writer.Write(level, "a line while it is held");
                 writer.Write(level, "a line while it is still held");
             }
@@ -1189,13 +1215,10 @@ internal sealed partial class ProcessLogTests
                 writer.Write(LogLevel.Information, "fills the second file" + new string('.', FileBytes - 64));
             }
 
-            var held = files[2..]
-                .Select(static file => new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
-                .ToList();
+            await using var held = await HeldAlone.TakeAsync([.. files[2..]]);
 
             writer.Write(LogLevel.Information, "an ordinary line once the first file is free");
             writer.Write(LogLevel.Warning, "a warning after that, with the others still held");
-            held.ForEach(static stream => stream.Dispose());
         }
 
         await Assert.That(await File.ReadAllTextAsync(files[1])).Contains("fills the second file");
@@ -1225,17 +1248,85 @@ internal sealed partial class ProcessLogTests
         // again after that, and does not move up by three with every record.
         using (var writer = new RollingFileWriter(scratch.Path, clock: new ManualClock()))
         {
-            var held = files[..RollingFileWriter.FilesTried]
-                .Select(static file => new FileStream(file, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
-                .ToList();
+            await using (await HeldAlone.TakeAsync([.. files[..RollingFileWriter.FilesTried]]))
+            {
+                writer.Write(LogLevel.Information, "three files are held");
+            }
 
-            writer.Write(LogLevel.Information, "three files are held");
-            held.ForEach(static stream => stream.Dispose());
             writer.Write(LogLevel.Information, "all are free");
         }
 
         await Assert.That(File.Exists(files[^1])).IsFalse();
         await Assert.That(await File.ReadAllTextAsync(files[0])).Contains("all are free").And.DoesNotContain("three files are held");
+    }
+
+    /// <summary>
+    /// A test that cannot have all the files it asks for lets the others go. One that it kept would be a locked log for
+    /// whatever comes next.
+    /// </summary>
+    [Test]
+    public async Task ATestThatCannotHoldEveryFileLetsGoOfTheOthers()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("processlog-held-in-part");
+
+        var first = Path.Combine(scratch.Path, "first.log");
+        var folder = Directory.CreateDirectory(Path.Combine(scratch.Path, "second.log")).FullName;
+
+        await File.WriteAllTextAsync(first, "a record");
+        _ = await Assert.That(async () => await HeldAlone.TakeAsync(first, folder)).Throws<UnauthorizedAccessException>();
+
+        // At once: this one says so when this process still has the file open.
+        await using var free = await TestFiles.OpenAloneAsync(first, FileAccess.Read);
+
+        await Assert.That(free.Length).IsGreaterThan(0);
+    }
+
+    /// <summary>Files that this test has open and shares with nobody, as another program can.</summary>
+    /// <remarks>
+    /// One that is there is opened once no other program has it: a virus scanner reads what was just written, also in a
+    /// file that this process has read a moment ago.
+    /// </remarks>
+    private sealed class HeldAlone : IAsyncDisposable
+    {
+        private readonly List<FileStream> _streams = [];
+
+        private HeldAlone()
+        {
+        }
+
+        /// <summary>Opens the files, and makes those that are not there. When one cannot be had, the others are let go.</summary>
+        public static async Task<HeldAlone> TakeAsync(params string[] files)
+        {
+            var held = new HeldAlone();
+
+            try
+            {
+                foreach (var file in files)
+                {
+                    held._streams.Add(File.Exists(file)
+                        ? await TestFiles.OpenAloneAsync(file, FileAccess.Write)
+                        : new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous));
+                }
+
+                return held;
+            }
+            catch
+            {
+                await held.DisposeAsync();
+                throw;
+            }
+        }
+
+        /// <summary>Takes out what the files hold.</summary>
+        public void Empty() => _streams.ForEach(static stream => stream.SetLength(0));
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var stream in _streams)
+            {
+                await stream.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>
@@ -1365,6 +1456,9 @@ internal sealed partial class ProcessLogTests
             await File.WriteAllTextAsync(file, "old");
             File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-ProcessBounds.ProcessLogRetentionDays - 1));
         }
+
+        // The sweep tries each of them once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(scratch.Path);
 
         using (new FileStream(old[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, FileOptions.Asynchronous))
         using (var writer = new RollingFileWriter(scratch.Path))

@@ -32,15 +32,7 @@ internal sealed class InstanceDirectoryTests
         await File.WriteAllTextAsync(Path.Combine(abandoned, "playwright-mcp.config.json"), "{}");
         Directory.SetLastWriteTimeUtc(abandoned, DateTime.UtcNow.AddHours(-1));
 
-        // The planted directory has to be one that nothing holds, as a run killed an hour ago leaves it. A
-        // file written a moment ago is still open to a virus scanner, and Windows refuses to rename a
-        // directory while a handle is open below it.
-        //
-        // The product does not try that rename again: a live instance directory always refuses it, so every
-        // start would wait out the retries once for every live run.
-        await KeptOnRed.WaitUntilOthersLetGoAsync(abandoned);
-
-        using var created = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
+        using var created = await StartOverAbandonedAsync(paths, abandoned);
 
         await Assert.That(Directory.Exists(created.Directory)).IsTrue();
         await Assert.That(Directory.Exists(abandoned)).IsFalse();
@@ -85,7 +77,7 @@ internal sealed class InstanceDirectoryTests
             Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddHours(-1));
         }
 
-        using var created = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
+        using var created = await StartOverAbandonedAsync(paths, Path.Combine(paths.InstanceRoot, abandoned), Path.Combine(paths.InstanceRoot, halfRemoved));
 
         await Assert.That(Directory.EnumerateDirectories(paths.InstanceRoot).Select(directory => Path.GetFileName(directory)).Order(StringComparer.Ordinal))
             .IsEquivalentTo(((string[])[Path.GetFileName(created.Directory), withASession, .. theirs]).Order(StringComparer.Ordinal));
@@ -95,6 +87,46 @@ internal sealed class InstanceDirectoryTests
 
     /// <summary>The name a run gives its directory.</summary>
     private static string NameOfARun(int processId) => $"{processId}-{Guid.NewGuid():N}";
+
+    /// <summary>
+    /// Starts a run as Program.cs does, whose sweep meets directories that nothing holds, as a run killed an hour ago
+    /// leaves them.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A file written a moment ago is still open to a virus scanner, and Windows refuses to rename a directory while a
+    /// handle is open below it. The product does not try that rename again: a live instance directory always refuses it, so
+    /// every start would wait out the retries once for every live run. The next start does it.
+    /// </para>
+    /// <para>
+    /// So this starts once more when the sweep says that it could not rename one of them. Whatever this process holds
+    /// itself is a fault, and <see cref="KeptOnRed.WaitUntilOthersLetGoAsync"/> says so.
+    /// </para>
+    /// </remarks>
+    private static async Task<InstanceDirectoryHold> StartOverAbandonedAsync(LocalAppDataPaths paths, params string[] abandoned)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (true)
+        {
+            foreach (var directory in abandoned.Where(Directory.Exists))
+            {
+                await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+            }
+
+            using var provider = new CapturingLoggerProvider();
+            var created = await InstanceDirectory.CreateFreshAsync(paths, provider.CreateLogger("BrowserAI.Tests"));
+
+            if (!abandoned.Any(directory => provider.Logged($"{directory} could not be renamed aside")) || waited.Elapsed >= TestDefaults.InProcessHang)
+            {
+                return created;
+            }
+
+            Patience.AskedAgain("a sweep of the instance directories that runs left behind", "one rename");
+            created.Dispose();
+            await InstanceDirectory.DeleteAsync(created.Directory, NullLogger.Instance, TestDefaults.InProcessHang);
+        }
+    }
 
     [Test]
     public async Task ADirectoryThatMayStillBeStartingIsLeftAlone()
@@ -159,10 +191,9 @@ internal sealed class InstanceDirectoryTests
 
         // The control: nothing but the handle kept that directory.
         mine.Dispose();
-        await KeptOnRed.WaitUntilOthersLetGoAsync(mine.Directory);
         Directory.SetLastWriteTimeUtc(mine.Directory, DateTime.UtcNow.AddHours(-1));
 
-        using var afterwards = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
+        using var afterwards = await StartOverAbandonedAsync(paths, mine.Directory);
 
         await Assert.That(Directory.Exists(mine.Directory)).IsFalse();
     }
@@ -193,6 +224,9 @@ internal sealed class InstanceDirectoryTests
 
         var held = Path.Combine(profile, "held.bin");
         await File.WriteAllTextAsync(held, "x");
+
+        // Its neighbours have to go within the time that the product has for that.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(instance);
 
         // FileShare.None in this process: what a mapped Chromium file looks like to a delete.
         await using (var holder = await TestFiles.OpenAloneAsync(held, FileAccess.Read))
@@ -246,14 +280,7 @@ internal sealed class InstanceDirectoryTests
         {
             deleting = InstanceDirectory.DeleteAsync(instance, provider.CreateLogger("BrowserAI.Tests"), TestDefaults.InProcessHang);
 
-            var waited = Stopwatch.StartNew();
-
-            while (File.Exists(beside) && waited.Elapsed < TestDefaults.InProcessHang)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(5));
-            }
-
-            await Assert.That(File.Exists(beside)).IsFalse().Because("the first pass has to have met the held file before it is let go");
+            await WaitUntilAsync(() => !File.Exists(beside), "the first pass has to have met the held file before it is let go");
             await Assert.That(File.Exists(held)).IsTrue();
         }
 
@@ -287,6 +314,7 @@ internal sealed class InstanceDirectoryTests
         }
 
         // One pass: what the later ones do is the same.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(Path.GetDirectoryName(session.Folder)!);
         await InstanceDirectory.DeleteAsync(Path.GetDirectoryName(session.Folder)!, provider.CreateLogger("BrowserAI.Tests"), TimeSpan.Zero);
 
         await Assert.That(session.IsWhole).IsTrue();
@@ -340,20 +368,6 @@ internal sealed class InstanceDirectoryTests
             .IsFalse();
     }
 
-    private static async Task WaitForFileAsync(string path)
-    {
-        var deadline = Stopwatch.StartNew();
-
-        while (deadline.Elapsed < ReadyPatience)
-        {
-            if (File.Exists(path))
-            {
-                return;
-            }
-
-            await Task.Delay(50);
-        }
-
-        throw new TimeoutException($"The probe never wrote '{path}', so nothing was holding the directory under test.");
-    }
+    private static Task WaitForFileAsync(string path) =>
+        WaitUntilAsync(() => File.Exists(path), $"the probe never wrote '{path}', so nothing was holding the directory under test", ReadyPatience);
 }

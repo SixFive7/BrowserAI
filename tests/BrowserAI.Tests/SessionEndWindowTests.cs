@@ -57,4 +57,43 @@ internal sealed class SessionEndWindowTests
 
         await Assert.That(told.Count).IsEqualTo(2);
     }
+
+    /// <summary>
+    /// A sign-out that comes behind the disposal is told, so the window has read that it may leave by then. While a
+    /// sign-out is told nothing else is, so the test above has no such sign and goes by a time.
+    /// </summary>
+    [Test]
+    public async Task ADisposalThatComesWhileSomethingIsToldWaitsForItAndStillHearsASignOut()
+    {
+        var told = new ConcurrentQueue<SessionEndNotice>();
+        var closeTold = new TaskCompletionSource();
+
+        var window = await SessionEndWindow.CreateAsync(notice =>
+        {
+            told.Enqueue(notice);
+            return notice is SessionEndNotice.SessionEnding ? Task.CompletedTask : closeTold.Task;
+        });
+
+        await using var scope = window;
+
+        await Assert.That(TopLevelWindows.Close(window.Handle)).IsTrue();
+        await WaitUntilAsync(() => told.Count is 1, "the window was never told that it should close");
+
+        var asked = Stopwatch.GetTimestamp();
+        var leaving = window.DisposeAsync().AsTask();
+
+        await Assert.That(TopLevelWindows.SayTheSessionIsEnding(window.Handle)).IsTrue();
+        await WaitUntilAsync(() => told.Count is 2 || leaving.IsCompleted, "the window neither left nor heard the sign-out");
+
+        await Assert.That(leaving.IsCompleted && Stopwatch.GetElapsedTime(asked) < SessionEndWindow.LeaveBound).IsFalse()
+            .Because("the window left while a notice was still being told");
+
+        // On a PC that is later than the disposal waits, the disposal is over by now and the window still listens.
+        await WaitUntilAsync(() => told.Count is 2, "the window never heard the sign-out that came while it was asked to leave");
+
+        closeTold.SetResult();
+        await leaving.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(string.Join(", ", told)).IsEqualTo("CloseRequested, SessionEnding");
+    }
 }

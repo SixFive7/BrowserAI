@@ -144,7 +144,7 @@ PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2
 ProcessLivenessTests 5
-ProcessLogTests 39
+ProcessLogTests 40
 ProfileFolderTests 4
 ProgramInTheWayTests 9
 ProtocolSplitTests 4
@@ -187,7 +187,7 @@ ServerRegistryResidueTests 5
 SessionClaimTests 18
 SessionCloseTests 22
 SessionDestroyTests 9
-SessionEndWindowTests 1
+SessionEndWindowTests 2
 SessionHostTests 31
 SessionIndexTests 23
 SessionListTests 12
