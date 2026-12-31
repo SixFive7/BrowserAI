@@ -11,6 +11,9 @@ internal sealed partial class PlaywrightCommandLineTests
 {
     private const string Verb = "uninstall";
 
+    /// <summary>The kinds of script that the scan reads.</summary>
+    private static readonly string[] Scripts = [".js", ".mjs", ".cjs", ".ps1", ".psm1", ".sh"];
+
     /// <summary>Nothing in the product or in the build hands Playwright the verb that removes browsers.</summary>
     /// <remarks>
     /// <para>
@@ -28,21 +31,28 @@ internal sealed partial class PlaywrightCommandLineTests
     [Test]
     public async Task NothingHandsPlaywrightTheVerbThatRemovesEveryBrowser()
     {
-        var offenders = new List<string>();
-        var installs = 0;
-
-        foreach (var file in RepositoryLayout.SourceFilesUnder(["src", "build"], ["*.cs", "*.ps1", "*.psm1", "*.mjs", "*.js", "*.sh", "*.csproj", "*.targets", "*.props"]))
-        {
-            var text = await File.ReadAllTextAsync(file.FullName);
-
-            offenders.AddRange(HandsOver(text, file.Extension).Select(line => $"{file.FullName}: {line}"));
-
-            // The control: the provisioner and the payload build do run Playwright's command line.
-            installs += text.Contains("\"install-browser\"", StringComparison.Ordinal) || text.Contains("'cli.js') install-browser", StringComparison.Ordinal) ? 1 : 0;
-        }
+        var (offenders, read) = await ScanAsync("src", "build");
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
-        await Assert.That(installs).IsGreaterThanOrEqualTo(2);
+
+        // The control: the provisioner and the payload build do run Playwright's command line.
+        await Assert.That(read.Values.Count(static text =>
+            text.Contains("\"install-browser\"", StringComparison.Ordinal) || text.Contains("'cli.js') install-browser", StringComparison.Ordinal))).IsGreaterThanOrEqualTo(2);
+
+        // The same scan over a folder with the verb in a file of each kind of script names every one of them.
+        using var scratch = await ScratchDirectory.CreateAsync("playwright-command-line");
+
+        foreach (var kind in Scripts)
+        {
+            await File.WriteAllTextAsync(Path.Combine(scratch.Path, $"removes{kind}"), $"run([cli, '{Verb}'])");
+        }
+
+        var (named, _) = await ScanAsync(Path.GetRelativePath(RepositoryLayout.Root.FullName, scratch.Path));
+
+        await Assert.That(named.Select(static line => Path.GetExtension(line[..line.LastIndexOf(": ", StringComparison.Ordinal)]))).IsEquivalentTo(Scripts);
+
+        // Every script that is there is of a kind that the scan reads.
+        await Assert.That(RepositoryLayout.SourceFilesUnder(["src", "build"], ["*js", "*.ps*1", "*sh"]).Select(static file => file.Extension).Distinct().Except(Scripts)).IsEmpty();
 
         // One control per shape that has to be found.
         await Assert.That(HandsOver($"[payload.PlaywrightMcpCli, \"{Verb}\", \"--all\"]", ".cs")).IsNotEmpty();
@@ -55,6 +65,26 @@ internal sealed partial class PlaywrightCommandLineTests
         await Assert.That(HandsOver($"${Verb} = 'Software\\Uninstall' # playwright", ".ps1")).IsEmpty();
         await Assert.That(HandsOver($"// playwright {Verb} removes them all", ".cs")).IsEmpty();
         await Assert.That(HandsOver($"# npx playwright {Verb}", ".ps1")).IsEmpty();
+    }
+
+    /// <summary>
+    /// Reads every file under some folders of the repository that can run a program, and answers where one hands the
+    /// verb over, with the text of each file.
+    /// </summary>
+    private static async Task<(List<string> Offenders, Dictionary<string, string> Read)> ScanAsync(params string[] folders)
+    {
+        List<string> offenders = [];
+        Dictionary<string, string> read = [];
+
+        foreach (var file in RepositoryLayout.SourceFilesUnder(folders, [.. Scripts.Select(static kind => "*" + kind), "*.cs", "*.csproj", "*.targets", "*.props"]))
+        {
+            var text = await File.ReadAllTextAsync(file.FullName);
+
+            read.Add(file.FullName, text);
+            offenders.AddRange(HandsOver(text, file.Extension).Select(line => $"{file.FullName}: {line}"));
+        }
+
+        return (offenders, read);
     }
 
     /// <summary>The places in one file that hand the verb over, one line per place.</summary>
