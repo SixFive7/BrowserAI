@@ -26,22 +26,20 @@ internal static class IndexEntries
 
         await index.RecordAsync(session);
 
-        if (index.Knows(session))
+        if (!index.Knows(session))
         {
-            return;
+            await WaitUntilAsync(
+                async () =>
+                {
+                    Patience.AskedAgain("a session's entry in the index", SessionTimes.IndexMoveBudget);
+                    await index.RecordAsync(session);
+                    return index.Knows(session);
+                },
+                $"the index never got its entry for '{session.FullPath}'");
         }
 
-        await WaitUntilAsync(
-            async () =>
-            {
-                Patience.AskedAgain("a session's entry in the index", SessionTimes.IndexMoveBudget);
-                await index.RecordAsync(session);
-                return index.Knows(session);
-            },
-            $"the index never got its entry for '{session.FullPath}'");
-
-        // A write that was given up can leave its new file behind, for the same reason. A test that counts the files of the
-        // index would count that one too.
+        // A write that was given up can leave its new file behind, for the same reason, and so can one over an entry that
+        // was there already. A test that counts the files of the index would count that one too.
         await WaitUntilAsync(
             () => Directory.EnumerateFiles(index.Root, $"{session.IndexKey}.new-*").All(IsDeleted),
             $"a new file of the entry for '{session.FullPath}' stayed in the index");

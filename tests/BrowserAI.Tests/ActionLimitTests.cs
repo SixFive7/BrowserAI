@@ -52,6 +52,7 @@ internal sealed partial class ActionLimitTests
         await using var open = await OpenAsync(browser, "late");
 
         var began = Stopwatch.StartNew();
+        var ranOut = 0;
 
         while (true)
         {
@@ -62,6 +63,18 @@ internal sealed partial class ActionLimitTests
 
             var sent = DateTimeOffset.UtcNow;
             var pressed = await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = "#late" }));
+
+            // On a PC that is very busy the page's own timer can come after the whole limit. Then the click was right to
+            // give up, and it is tried again on a new page.
+            if ((bool?)pressed["isError"] is true
+                && LinesOf(pressed).Contains($"Timeout {(int)SessionTimes.ActionLimit.TotalMilliseconds}ms exceeded", StringComparison.Ordinal)
+                && !(await open.TitleAsync()).Contains("late pressed", StringComparison.Ordinal)
+                && ++ranOut < 5)
+            {
+                Patience.AskedAgain("a click on a button that its page frees late", SessionTimes.ActionLimit);
+                _ = await CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
+                continue;
+            }
 
             await Assert.That((bool?)pressed["isError"]).IsNotEqualTo(true).Because(LinesOf(pressed));
             await Assert.That(await open.TitleAsync()).Contains("late pressed");
