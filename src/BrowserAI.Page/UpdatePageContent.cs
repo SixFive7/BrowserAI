@@ -322,7 +322,7 @@ internal static class UpdatePageContent
             _ = html.Append("<div class=\"hold-item\"><span class=\"sess-ic ").Append(visible ? "w" : "h").Append("\">").Append(PageIcons.Of(icon)).Append("</span><div>")
                 .Append("<b>").Append(PageContent.Text(PageWords.NameOf(session.Directory))).Append("</b>")
                 .Append("<p class=\"sub\">").Append(PageContent.Text(session.Purpose is { Length: > 0 } purpose ? purpose : "No purpose recorded")).Append("</p>")
-                .Append("<p class=\"sub\">").Append(PageContent.Text(session.ClosesAt <= now ? "BrowserAI is closing it. There is nothing you have to do."
+                .Append("<p class=\"sub\">").Append(PageContent.Text(session.ClosesAt <= now ? "BrowserAI closes it by itself. There is nothing you have to do."
                     : visible
                     ? session.ClosesAt is null ? "Set never to close by itself. Close this window to let the update go ahead." : "Close this window to let the update go ahead, or it closes by itself if nobody types or clicks in it and no call names it."
                     : session.ClosesAt is null ? "Set never to close: an agent has to close it." : "Closes by itself if no call names it."))

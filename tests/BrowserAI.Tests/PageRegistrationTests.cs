@@ -372,7 +372,7 @@ internal sealed partial class PageRegistrationTests
             stopping = following.DisposeAsync();
         }
 
-        await stopping;
+        await stopping.AsTask().WaitAsync(TestDefaults.InProcessHang);
 
         var pass = await setUp.WaitAsync(TestDefaults.InProcessHang);
 
@@ -451,8 +451,11 @@ internal sealed partial class PageRegistrationTests
     /// Another program can have the settings open when BrowserAI starts and when the page is opened. A later pass that can
     /// read them shows the switches again, also when it had nothing to change in an app.
     /// </summary>
+    /// <param name="duringTheFirstRead">Whether the pass ends while the page still waits for its first answer about the apps.</param>
     [Test]
-    public async Task ALaterPassThatReadsTheSettingsShowsTheSwitchesAgain()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ALaterPassThatReadsTheSettingsShowsTheSwitchesAgain(bool duringTheFirstRead)
     {
         const string Root = @"C:\double";
 
@@ -464,8 +467,12 @@ internal sealed partial class PageRegistrationTests
 
         using var setup = new PageSetup(registration, TimeProvider.System, static () => { });
 
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        registration.ReadHeld = duringTheFirstRead ? held : null;
+
         _ = setup.StartRead();
-        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were not read");
+        await WaitUntilAsync(() => duringTheFirstRead ? registration.ReadsHeld is 1 : setup.Last.Registration is not null, "the apps were not read");
 
         // A pass that could not read them either changes nothing here.
         registration.RaiseFollowed(new FollowOutcome(RegistrationIntent.Start, DateTimeOffset.UnixEpoch, "Another program has them open.", [], Wrote: false));
@@ -474,8 +481,9 @@ internal sealed partial class PageRegistrationTests
 
         registration.Settings = new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
         registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.AlreadyRegistered, "It is there.", null, null), TestApps.Codex) with { Wrote = false });
+        held.SetResult();
 
-        await WaitUntilAsync(() => setup.Last.Registration!.Settings!.Value.Settings is not null, "the page still has settings that cannot be read");
+        await WaitUntilAsync(() => setup.Last.Registration?.Settings is { Settings: not null }, "the page still has settings that cannot be read");
 
         // With settings that it could read, a pass that changed nothing makes no other read.
         registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.AlreadyRegistered, "It is there.", null, null), TestApps.Codex) with { Wrote = false });

@@ -394,10 +394,10 @@ internal sealed class PageSetup : IDisposable
             }
 
             // A pass that changed nothing still read the settings. A page that could not read them shows no switch, and
-            // offers a reset that is not needed.
+            // offers a reset that is not needed. The first read can have tried them already and still wait for the apps.
             read = _registrar.LastFollow is { Wrote: true }
                 ? _registration is not null || _reads.Runs
-                : _registrar.LastFollow is { NotFollowed: null } && _registration is { Settings: not { Settings: not null } };
+                : _registrar.LastFollow is { NotFollowed: null } && (_registration is null ? _reads.Runs : _registration.Settings is not { Settings: not null });
         }
 
         if (read)
