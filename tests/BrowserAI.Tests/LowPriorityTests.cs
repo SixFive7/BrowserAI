@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Background;
 using BrowserAI.Interop;
+using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.TestProbe;
 using BrowserAI.Tests.Harness;
@@ -35,6 +36,9 @@ internal sealed class LowPriorityTests
     /// How long a browser is left alone before its processes are read a second time.
     /// </summary>
     private static readonly TimeSpan Later = TimeSpan.FromSeconds(5);
+
+    /// <summary>The fewest processes of a browser that is up: itself and two helpers.</summary>
+    private const int ProcessesOfABrowser = 3;
 
     private static string Probe { get; } = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
 
@@ -66,9 +70,9 @@ internal sealed class LowPriorityTests
                 OpenAsync(chromium.Client, scratch.Path, "chromium", SessionToolSurface.Init),
                 OpenAsync(firefox.Client, scratch.Path, "firefox", SessionToolSurface.Init));
 
-            readings.AddRange(ReadAll("at once", background, chromium, firefox));
+            readings.AddRange(await ReadAllAsync("at once", background, chromium, firefox));
             await Task.Delay(Later);
-            readings.AddRange(ReadAll("later", background, chromium, firefox));
+            readings.AddRange(await ReadAllAsync("later", background, chromium, firefox));
 
             // Every process of it: the sessions below open the profiles its browsers had, and are destroyed with
             // them.
@@ -87,7 +91,7 @@ internal sealed class LowPriorityTests
                 OpenAsync(firefox.Client, scratch.Path, "firefox", SessionToolSurface.Resume));
 
             await Task.Delay(Later);
-            readings.AddRange(ReadAll("after a restart", background, chromium, firefox));
+            readings.AddRange(await ReadAllAsync("after a restart", background, chromium, firefox));
 
             // Before the relays go, so that no browser is left to a background that is ended.
             await Task.WhenAll(
@@ -113,11 +117,11 @@ internal sealed class LowPriorityTests
         // Both browsers were up at every moment, their GPU processes included.
         foreach (var moment in readings.GroupBy(reading => reading.Moment))
         {
-            await Assert.That(moment.Count(reading => reading.What.StartsWith("chrome", StringComparison.OrdinalIgnoreCase))).IsGreaterThan(2)
+            await Assert.That(CountOf(moment, "chrome")).IsGreaterThanOrEqualTo(ProcessesOfABrowser)
                 .Because($"a Chromium is up {moment.Key}{Environment.NewLine}{table}");
-            await Assert.That(moment.Count(reading => reading.What.StartsWith("firefox", StringComparison.OrdinalIgnoreCase))).IsGreaterThan(2)
+            await Assert.That(CountOf(moment, "firefox")).IsGreaterThanOrEqualTo(ProcessesOfABrowser)
                 .Because($"a Firefox is up {moment.Key}{Environment.NewLine}{table}");
-            await Assert.That(moment.Any(reading => reading.What.Contains("gpu-process", StringComparison.Ordinal))).IsTrue()
+            await Assert.That(HasAGpuProcess(moment)).IsTrue()
                 .Because($"Chromium's GPU process is up {moment.Key}{Environment.NewLine}{table}");
         }
 
@@ -135,7 +139,9 @@ internal sealed class LowPriorityTests
     /// A client's first turn waits a second or two for the tools, and a start that has given way already
     /// takes up to three while other programs keep the disk busy (internals/facts/windows-processes.md). A
     /// server that is never asked for its list is
-    /// <c>RelayTests.ARelayThatIsNeverAskedForItsToolsGivesWayAtTheBound</c>.
+    /// <c>RelayTests.ARelayThatIsNeverAskedForItsToolsGivesWayAtTheBound</c>. It gives way at that bound, so what is read
+    /// here counts only within the bound, before the list and after it. On a PC that takes longer another server is
+    /// started.
     /// </remarks>
     [Test]
     [Property("Ring", "Program")]
@@ -145,15 +151,39 @@ internal sealed class LowPriorityTests
 
         using var scratch = await ScratchDirectory.CreateAsync("priority-first-list");
 
-        await using var relay = await RelayAsync(scratch.Path, PublishedBackground.NewPipeName(), "relay", listsTools: false);
-        var server = relay.ServerId();
+        var pipe = PublishedBackground.NewPipeName();
+        var waited = Stopwatch.StartNew();
 
-        await Assert.That(PriorityProbe.Read(server)?.ToString()).IsEqualTo("Normal/Normal")
-            .Because("it has answered the handshake and no tool list yet");
+        for (var attempt = 1; !await gaveWayWithinTheBoundAsync(attempt); attempt++)
+        {
+            await Assert.That(waited.Elapsed).IsLessThan(TestDefaults.ProcessHang)
+                .Because($"{attempt} servers in a row were at another level than Normal, or not low yet, {RelayConstants.FirstListBound.TotalSeconds} s after their start. A server that does not give way at its first list gives way then.");
 
-        _ = await relay.Client.RoundTripAsync("tools/list", new JsonObject());
+            Patience.AskedAgain("another server for the look at how it gives way at its first tool list", RelayConstants.FirstListBound);
+        }
 
-        await Assert.That(await OnceItIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
+        // False when the bound was over at the first look or at the second, which then says nothing about the list.
+        async Task<bool> gaveWayWithinTheBoundAsync(int attempt)
+        {
+            // From before its start, so the server itself runs for less.
+            var started = Stopwatch.StartNew();
+
+            await using var relay = await RelayAsync(scratch.Path, pipe, $"relay-{attempt.ToString(CultureInfo.InvariantCulture)}", listsTools: false);
+            var server = relay.ServerId();
+            var before = PriorityProbe.Read(server)?.ToString();
+
+            if (started.Elapsed >= RelayConstants.FirstListBound)
+            {
+                return false;
+            }
+
+            await Assert.That(before).IsEqualTo("Normal/Normal").Because("it has answered the handshake and no tool list yet");
+
+            _ = await relay.Client.RoundTripAsync("tools/list", new JsonObject());
+
+            await Assert.That(await OnceItIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
+            return started.Elapsed < RelayConstants.FirstListBound;
+        }
     }
 
     /// <summary>
@@ -422,6 +452,7 @@ internal sealed class LowPriorityTests
         {
             if (await ProbeReport.TryReadTextAsync(report) is { } text)
             {
+                Patience.WaitedFor("a probe's report on its priority", waited.Elapsed);
                 return text;
             }
 
@@ -434,7 +465,7 @@ internal sealed class LowPriorityTests
 
             if (waited.Elapsed > TestDefaults.ProcessHang)
             {
-                throw new TimeoutException($"No {Path.GetFileName(report)} that can be read after {waited.Elapsed}.");
+                throw new TimeoutException(Patience.RanOut($"a {Path.GetFileName(report)} that can be read", waited.Elapsed, TestDefaults.ProcessHang));
             }
 
             await Task.Delay(25);
@@ -461,10 +492,42 @@ internal sealed class LowPriorityTests
     }
 
     /// <summary>Reads every process of the three trees.</summary>
-    private static IEnumerable<Reading> ReadAll(string moment, Started background, RelayStart chromium, RelayStart firefox) =>
-        ReadTree(moment, "background", background.StarterId, background.ProcessIds())
-            .Concat(ReadTree(moment, "relay", chromium.Client.ProcessId, chromium.Client.JobProcessIds()))
-            .Concat(ReadTree(moment, "relay", firefox.Client.ProcessId, firefox.Client.JobProcessIds()));
+    private static async Task<List<Reading>> ReadAllAsync(string moment, Started background, RelayStart chromium, RelayStart firefox)
+    {
+        var passedOver = new List<Reading>();
+        List<Reading> looked = [];
+
+        // A helper of a browser can still have to start when its page is up. A process at a wrong level counts in whichever
+        // look it was seen.
+        _ = await WaitForAsync(
+            () =>
+            {
+                looked =
+                [
+                    .. ReadTree(moment, "background", background.StarterId, background.ProcessIds()),
+                    .. ReadTree(moment, "relay", chromium.Client.ProcessId, chromium.Client.JobProcessIds()),
+                    .. ReadTree(moment, "relay", firefox.Client.ProcessId, firefox.Client.JobProcessIds()),
+                ];
+
+                if (CountOf(looked, "chrome") >= ProcessesOfABrowser && CountOf(looked, "firefox") >= ProcessesOfABrowser && HasAGpuProcess(looked))
+                {
+                    return true;
+                }
+
+                passedOver.AddRange(looked.Where(reading => !reading.IsAStarter && !reading.IsAsDecided && !passedOver.Contains(reading)));
+                return false;
+            },
+            TestDefaults.ProcessHang);
+
+        return [.. passedOver.Except(looked), .. looked];
+    }
+
+    /// <summary>How many processes run a browser's program.</summary>
+    private static int CountOf(IEnumerable<Reading> readings, string program) =>
+        readings.Count(reading => reading.What.StartsWith(program, StringComparison.OrdinalIgnoreCase));
+
+    private static bool HasAGpuProcess(IEnumerable<Reading> readings) =>
+        readings.Any(static reading => reading.What.Contains("gpu-process", StringComparison.Ordinal));
 
     /// <summary>Reads every process of one tree, without one that went meanwhile.</summary>
     private static List<Reading> ReadTree(string moment, string tree, int starter, IReadOnlyList<int> processIds)
@@ -545,24 +608,19 @@ internal sealed class LowPriorityTests
     /// </summary>
     private static async Task<string> OnceItIsLowAsync(int processId)
     {
-        var waited = Stopwatch.StartNew();
+        var level = string.Empty;
 
-        while (true)
-        {
-            var level = PriorityProbe.Read(processId) ?? throw new InvalidOperationException($"Process {processId.ToString(CultureInfo.InvariantCulture)} has gone.");
-
-            if (level.IsLow)
+        await WaitUntilAsync(
+            () =>
             {
-                return level.ToString();
-            }
+                var read = PriorityProbe.Read(processId) ?? throw new InvalidOperationException($"Process {processId.ToString(CultureInfo.InvariantCulture)} has gone.");
 
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"Process {processId.ToString(CultureInfo.InvariantCulture)} is still at {level} after {waited.Elapsed}.");
-            }
+                level = read.ToString();
+                return read.IsLow;
+            },
+            $"process {processId.ToString(CultureInfo.InvariantCulture)} never became low");
 
-            await Task.Delay(25);
-        }
+        return level;
     }
 
     /// <summary>Opens or resumes a session and brings its browser up on a page.</summary>
@@ -660,6 +718,7 @@ internal sealed class LowPriorityTests
                     await Task.Delay(25);
                 }
 
+                Patience.WaitedFor("a published background that serves its pipe and has its record", waited.Elapsed);
                 return new Started(job, starter);
             }
             catch
