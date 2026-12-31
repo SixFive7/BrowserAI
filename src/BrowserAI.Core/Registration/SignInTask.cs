@@ -18,7 +18,8 @@ namespace BrowserAI.Registration;
 /// <param name="Change">What happened.</param>
 /// <param name="Detail">A sentence for the log.</param>
 /// <param name="UnderWay">The call to the Task Scheduler that was not answered in time (<see cref="TaskReport.UnderWay"/>), or <see langword="null"/>.</param>
-internal sealed record SignInTaskReport(string? Name, TaskChange Change, string Detail, Task<TaskReport>? UnderWay = null);
+/// <param name="CopyFailed">Whether the task's saved copy could not be changed, which a late answer about the task does not make good.</param>
+internal sealed record SignInTaskReport(string? Name, TaskChange Change, string Detail, Task<TaskReport>? UnderWay = null, bool CopyFailed = false);
 
 /// <summary>
 /// The per-user logon task that starts the background: what it is called, what it runs, and what
@@ -109,7 +110,7 @@ internal static partial class SignInTask
     /// </para>
     /// <para>
     /// The description tells a person what deleting the task costs. A start from the Start Menu
-    /// registers it again only when <see cref="SavedDefinitionFileName"/> can be read.
+    /// registers it again from <see cref="DefinitionToRegisterAsync"/>.
     /// </para>
     /// </remarks>
     /// <param name="appImage">What the task starts: <c>&lt;install root&gt;\current\BrowserAI.exe</c>.</param>
@@ -133,7 +134,7 @@ internal static partial class SignInTask
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo>
                 <Author>BrowserAI</Author>
-                <Description>Starts BrowserAI, installed in {root}, when you sign in, when you start it from the Start Menu and after an update. BrowserAI then runs in the background and holds its browser sessions, its page and its updates. While this task is disabled, BrowserAI does not start. Deleting it keeps BrowserAI from starting at sign-in until it is started from the Start Menu, which registers the task again from the copy the install saved as {SavedDefinitionFileName}. If that copy cannot be read or the Task Scheduler refuses it, the start registers nothing and says why in BrowserAI's log, and BrowserAI needs reinstalling.</Description>
+                <Description>Starts BrowserAI, installed in {root}, when you sign in, when you start it from the Start Menu and after an update. BrowserAI then runs in the background and holds its browser sessions, its page and its updates. While this task is disabled, BrowserAI does not start. Deleting it keeps BrowserAI from starting at sign-in until it is started from the Start Menu, which registers the task again. If that fails, the start says why in BrowserAI's log.</Description>
               </RegistrationInfo>
               <Triggers>
                 <LogonTrigger>
@@ -352,6 +353,11 @@ internal static partial class SignInTask
     /// <param name="tasks">The scheduler.</param>
     /// <param name="logger">Where the outcome is recorded.</param>
     /// <param name="arguments">The action's arguments (<see cref="ArgumentsFor"/>).</param>
+    /// <param name="patience">
+    /// How long the hook can wait for the scheduler now, or <see langword="null"/> for as long as one call may take. A call
+    /// that is not answered by then goes on (<see cref="AnsweredAsync"/>).
+    /// </param>
+    /// <param name="clock">What that is counted on, or <see langword="null"/> for the PC's clock.</param>
     /// <returns>What happened.</returns>
     public static async Task<SignInTaskReport> ApplyAsync(
         RegistrationIntent intent,
@@ -360,7 +366,9 @@ internal static partial class SignInTask
         string? appId,
         ILogonTasks tasks,
         ILogger logger,
-        string arguments = Arguments)
+        string arguments = Arguments,
+        TimeSpan? patience = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(tasks);
@@ -377,7 +385,7 @@ internal static partial class SignInTask
         }
         else
         {
-            report = await ChangeTheTaskAndItsCopyAsync(intent, target, dataRoot, NameFor(appId, target.InstallRoot), tasks, arguments).ConfigureAwait(false);
+            report = await ChangeTheTaskAndItsCopyAsync(intent, target, dataRoot, NameFor(appId, target.InstallRoot), tasks, arguments, patience ?? Timeout.InfiniteTimeSpan, clock ?? TimeProvider.System).ConfigureAwait(false);
         }
 
         SignInTaskLog.Changed(logger, report.Detail);
@@ -396,7 +404,9 @@ internal static partial class SignInTask
         string dataRoot,
         string name,
         ILogonTasks tasks,
-        string arguments)
+        string arguments,
+        TimeSpan patience,
+        TimeProvider clock)
     {
         var saved = Path.Combine(target.InstallRoot, SavedDefinitionFileName);
         var removing = intent is RegistrationIntent.Uninstall;
@@ -407,7 +417,7 @@ internal static partial class SignInTask
         {
             if (removing)
             {
-                outcome = await tasks.RemoveAsync(name).ConfigureAwait(false);
+                outcome = await inTimeAsync(tasks.RemoveAsync(name)).ConfigureAwait(false);
             }
             else
             {
@@ -417,8 +427,8 @@ internal static partial class SignInTask
                 definition = DefinitionFor(image, user, target.InstallRoot, arguments);
 
                 outcome = intent is RegistrationIntent.Update
-                    ? await tasks.ReplaceAsync(name, definition, DefinitionFor(image, user, target.InstallRoot, arguments, disabled: true), orCreate: NeverHadOne(dataRoot)).ConfigureAwait(false)
-                    : await tasks.RegisterAsync(name, definition).ConfigureAwait(false);
+                    ? await inTimeAsync(tasks.ReplaceAsync(name, definition, DefinitionFor(image, user, target.InstallRoot, arguments, disabled: true), orCreate: NeverHadOne(dataRoot))).ConfigureAwait(false)
+                    : await inTimeAsync(tasks.RegisterAsync(name, definition)).ConfigureAwait(false);
 
                 if (outcome.Change is TaskChange.NotRegistered)
                 {
@@ -455,10 +465,23 @@ internal static partial class SignInTask
                 name,
                 TaskChange.Failed,
                 $"{outcome.Detail} Its saved copy, {SavedDefinitionFileName}, could not be {(removing ? "deleted" : "written")}: {failure.Message}",
-                outcome.UnderWay);
+                outcome.UnderWay,
+                CopyFailed: true);
         }
 
         return new SignInTaskReport(name, outcome.Change, outcome.Detail, outcome.UnderWay);
+
+        async Task<TaskReport> inTimeAsync(Task<TaskReport> call)
+        {
+            try
+            {
+                return await call.WaitAsync(patience, clock).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return new TaskReport(TaskChange.Failed, $"The Task Scheduler did not answer about the task '{name}' in the time that the installer leaves.", CanStillCome: true) { UnderWay = call };
+            }
+        }
     }
 
     /// <summary>
@@ -477,13 +500,27 @@ internal static partial class SignInTask
 
         try
         {
-            var late = await call.WaitAsync(patience, clock).ConfigureAwait(false);
+            var late = await toItsAnswerAsync().WaitAsync(patience, clock).ConfigureAwait(false);
 
-            return report with { Change = late.Change, Detail = $"{report.Detail} It answered later: {late.Detail}", UnderWay = null };
+            return report with
+            {
+                Change = report.CopyFailed ? TaskChange.Failed : late.Change,
+                Detail = $"{report.Detail} The Task Scheduler answered later: {late.Detail}",
+                UnderWay = null,
+            };
         }
         catch (TimeoutException)
         {
             return report;
+        }
+
+        // A hook with little time gives up on a call before the call gives up on the scheduler. What the call comes to
+        // then is only the word that it did, with what still runs.
+        async Task<TaskReport> toItsAnswerAsync()
+        {
+            var come = await call.ConfigureAwait(false);
+
+            return come.UnderWay is { } still ? await still.ConfigureAwait(false) : come;
         }
     }
 }

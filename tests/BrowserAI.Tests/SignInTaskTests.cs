@@ -66,8 +66,7 @@ internal sealed class SignInTaskTests
             $"Starts BrowserAI, installed in {Root}, when you sign in, when you start it from the Start Menu and after an update. "
             + "BrowserAI then runs in the background and holds its browser sessions, its page and its updates. "
             + "While this task is disabled, BrowserAI does not start. Deleting it keeps BrowserAI from starting at sign-in until it is started from the Start Menu, "
-            + "which registers the task again from the copy the install saved as background-task.xml. "
-            + "If that copy cannot be read or the Task Scheduler refuses it, the start registers nothing and says why in BrowserAI's log, and BrowserAI needs reinstalling.");
+            + "which registers the task again. If that fails, the start says why in BrowserAI's log.");
 
         // The installer's settings travel in the same action, escaped like the rest.
         var named = XDocument.Parse(SignInTask.DefinitionFor(Image, sid, Root, SignInTask.ArgumentsFor(Root + @"\data", @"D:\feeds\BrowserAI")));
@@ -232,10 +231,13 @@ internal sealed class SignInTaskTests
     /// A call that the Task Scheduler did not answer in time is made by a thread of the hook's own process, and ends with it.
     /// So the hook waits for it at its end, with what it has left: a task that stays behind names a program that is gone.
     /// </summary>
+    /// <param name="intent">Which hook.</param>
+    /// <param name="copyFails">Whether the task's saved copy cannot be written. That stays a failure, whatever the answer is.</param>
     [Test]
-    [Arguments(RegistrationIntent.Uninstall)]
-    [Arguments(RegistrationIntent.Install)]
-    public async Task ASchedulerThatAnswersLateIsWaitedForAtTheEndOfTheHook(RegistrationIntent intent)
+    [Arguments(RegistrationIntent.Uninstall, false)]
+    [Arguments(RegistrationIntent.Install, false)]
+    [Arguments(RegistrationIntent.Install, true)]
+    public async Task ASchedulerThatAnswersLateIsWaitedForAtTheEndOfTheHook(RegistrationIntent intent, bool copyFails)
     {
         using var install = await ScratchDirectory.CreateAsync("sign-in-late-answer");
         using var data = await ScratchDirectory.CreateAsync("sign-in-late-answer-data");
@@ -252,20 +254,68 @@ internal sealed class SignInTaskTests
 
         path.WhenAnnounced = tasks.Answer;
 
-        var outcome = await HookAsync(intent, image, data.Path, tasks, userPath: path);
+        if (copyFails)
+        {
+            _ = Directory.CreateDirectory(Path.Combine(install.Path, SignInTask.SavedDefinitionFileName));
+        }
 
-        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(intent is RegistrationIntent.Uninstall ? TaskChange.Removed : TaskChange.Registered).Because(outcome.SignInTask.Detail);
-        await Assert.That(outcome.SignInTask.Detail).IsEqualTo($"{LateScheduler.TooLate} It answered later: {LateScheduler.Answered}");
+        var outcome = await HookAsync(intent, image, data.Path, tasks, userPath: path);
+        const string Later = $"The Task Scheduler answered later: {LateScheduler.Answered}";
+
+        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(copyFails ? TaskChange.Failed : intent is RegistrationIntent.Uninstall ? TaskChange.Removed : TaskChange.Registered).Because(outcome.SignInTask.Detail);
+        await Assert.That(outcome.SignInTask.Detail).StartsWith(copyFails ? $"{LateScheduler.TooLate} Its saved copy, {SignInTask.SavedDefinitionFileName}, could not be written: " : $"{LateScheduler.TooLate} {Later}");
+        await Assert.That(outcome.SignInTask.Detail).EndsWith(Later);
         await Assert.That(outcome.SignInTask.UnderWay is null).IsTrue();
     }
 
     /// <summary>
-    /// A scheduler that never answers, and a window that never does, cost a hook what it has left and not a second more.
+    /// RegisterAI can take an uninstall to the end of its time, and the Task Scheduler can be slow to answer. So what Windows
+    /// has of BrowserAI in its registry goes before that wait, and the wait ends with the hook's time and not later.
     /// </summary>
     [Test]
-    [Arguments(RegistrationIntent.Uninstall, 57)]
-    [Arguments(RegistrationIntent.Update, 12)]
-    [Arguments(RegistrationIntent.Install, 27)]
+    public async Task AnUninstallWithLittleTimeLeftHasCleanedTheRegistryBeforeItWaitsForTheScheduler()
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-little-time");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-little-time-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var clock = new ManualClock();
+        var steps = new List<string>();
+        var hook = HookAsync(
+            RegistrationIntent.Uninstall,
+            image,
+            data.Path,
+            new LateScheduler(saysThatItIsLate: false),
+            new RegisterAiWithALook(_ => clock.Advance(TimeSpan.FromSeconds(55))),
+            toastActivator: (_, _) => step("toasts"),
+            linkScheme: (_, _) => step("folder links"),
+            clock: clock);
+
+        await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || hook.IsCompleted, "the hook waits for the scheduler for as long as that takes");
+        await Assert.That(string.Join(", ", steps)).IsEqualTo("toasts, folder links");
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(TimeSpan.FromSeconds(2));
+        clock.Advance(TimeSpan.FromSeconds(2));
+
+        var outcome = await hook.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(outcome.SignInTask.Detail).EndsWith("in the time that the installer leaves.");
+
+        string step(string name)
+        {
+            steps.Add(name);
+            return name;
+        }
+    }
+
+    /// <summary>
+    /// A scheduler that never answers, and a window that never does, cost a hook what it has left and not a second more. The
+    /// scheduler has taken ten seconds of it before.
+    /// </summary>
+    [Test]
+    [Arguments(RegistrationIntent.Uninstall, 47)]
+    [Arguments(RegistrationIntent.Update, 2)]
+    [Arguments(RegistrationIntent.Install, 17)]
     public async Task WhatNeverAnswersCostsAHookOnlyTheTimeItHasLeft(RegistrationIntent intent, int seconds)
     {
         using var install = await ScratchDirectory.CreateAsync("sign-in-never");
@@ -273,7 +323,7 @@ internal sealed class SignInTaskTests
 
         var image = await InstalledLayout.CreateAsync(install.Path);
         var clock = new ManualClock();
-        var hook = HookAsync(intent, image, data.Path, new LateScheduler(), clock: clock);
+        var hook = HookAsync(intent, image, data.Path, new LateScheduler(() => clock.Advance(TimeSpan.FromSeconds(10))), clock: clock);
 
         await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || hook.IsCompleted, "the hook neither ended nor waited");
         await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(TimeSpan.FromSeconds(seconds));
@@ -284,7 +334,10 @@ internal sealed class SignInTaskTests
         await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
         await Assert.That(outcome.SignInTask.Detail).IsEqualTo(LateScheduler.TooLate);
 
-        // The windows, each of which may take a second.
+        // The windows, each of which may take a second. That the hook hands them what it has left is read from the source.
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "Registration", "HookRegistration.cs")))
+            .Contains("pathEntry = await UserPath.AnnouncedAsync(pathEntry, announcing, RegistrationBudget.HookLeftAfter(intent, elapsed()), time)");
+
         var told = new UserPathReport(UserPathChange.Added, @"C:\entry", "The folder is on the PATH.");
         var silent = new TaskCompletionSource<bool>();
         var began = clock.GetTimestamp();
@@ -319,7 +372,7 @@ internal sealed class SignInTaskTests
         await File.WriteAllTextAsync(SettingsRegistration.UninstallMarkerIn(root), "an uninstall is under way");
         await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root)).IsNull();
         await Assert.That(File.Exists(copy)).IsFalse();
-        File.Delete(SettingsRegistration.UninstallMarkerIn(root));
+        await TestFiles.RemoveAsync(SettingsRegistration.UninstallMarkerIn(root));
 
         var made = await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root);
 
@@ -334,6 +387,8 @@ internal sealed class SignInTaskTests
 
         await Assert.That(tasks.Registered.Values.Single()).IsEqualTo(made);
 
+        // Removed first, because a virus scanner can have open what the hook has just written.
+        await TestFiles.RemoveAsync(copy);
         await File.WriteAllTextAsync(copy, "what the installer was given");
         await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root)).IsEqualTo("what the installer was given");
     }
@@ -1236,6 +1291,18 @@ internal sealed class SignInTaskTests
         await Assert.That(late.Change).IsEqualTo(TaskChange.Failed);
         await Assert.That(late.CanStillCome).IsTrue();
         await Assert.That(InstalledTask.SaysTooLate(late.Detail)).IsTrue().Because(late.Detail);
+        await Assert.That(ReferenceEquals(late.UnderWay, silent.Task)).IsTrue().Because("a hook has nothing to wait for at its end");
+
+        // A hook with little time gives up on the call before the call gives up on the scheduler, and gets its answer all the same.
+        var collecting = SignInTask.AnsweredAsync(new SignInTaskReport("x", TaskChange.Failed, "No answer.", Task.FromResult(late)), ScheduledTasks.CallBound, clock);
+
+        await Assert.That(collecting.IsCompleted).IsFalse();
+        silent.SetResult(new TaskReport(TaskChange.Removed, "The task 'x' is removed."));
+
+        var collected = await collecting.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(collected!.Change).IsEqualTo(TaskChange.Removed);
+        await Assert.That(collected.Detail).IsEqualTo("No answer. The Task Scheduler answered later: The task 'x' is removed.");
 
         // A refusal is an answer, and nothing comes after it.
         var refused = ScheduledTasks.Failed("start 'x'", "Access is denied.");
@@ -1345,7 +1412,9 @@ internal sealed class SignInTaskTests
     }
 
     /// <summary>A scheduler that answers no call in time. What each call came to is known once <see cref="Answer"/> was called.</summary>
-    private sealed class LateScheduler : ILogonTasks
+    /// <param name="whenAsked">Happens at each call.</param>
+    /// <param name="saysThatItIsLate">Whether a call ends with the word that no answer came, or does not end before there is one.</param>
+    private sealed class LateScheduler(Action? whenAsked = null, bool saysThatItIsLate = true) : ILogonTasks
     {
         public const string TooLate = "The scheduler did not answer in time.";
 
@@ -1368,8 +1437,14 @@ internal sealed class SignInTaskTests
         /// <inheritdoc />
         public Task<TaskReport> RunAsync(string name, string argument) => throw new InvalidOperationException("A hook starts no task.");
 
-        private Task<TaskReport> Late(TaskChange change) =>
-            Task.FromResult(new TaskReport(TaskChange.Failed, TooLate, CanStillCome: true) { UnderWay = AnsweredAsync(change) });
+        private Task<TaskReport> Late(TaskChange change)
+        {
+            whenAsked?.Invoke();
+
+            return saysThatItIsLate
+                ? Task.FromResult(new TaskReport(TaskChange.Failed, TooLate, CanStillCome: true) { UnderWay = AnsweredAsync(change) })
+                : AnsweredAsync(change);
+        }
 
         private async Task<TaskReport> AnsweredAsync(TaskChange change)
         {
@@ -1381,7 +1456,7 @@ internal sealed class SignInTaskTests
 
     /// <summary>A RegisterAI that looks at something at the moment each of its runs is started.</summary>
     /// <param name="look">What looks, handed the verb of the run.</param>
-    private sealed class RegisterAiWithALook(Action<string> look) : IRegisterAi
+    internal sealed class RegisterAiWithALook(Action<string> look) : IRegisterAi
     {
         private readonly FakeRegisterAi _tool = new();
 

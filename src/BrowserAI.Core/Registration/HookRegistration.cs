@@ -365,12 +365,12 @@ internal static class HookRegistration
 
                 // After the AI apps, because an entry that is left in one is worse than what is left in Windows. Before the
                 // record, for which a slow disk can take the rest of the time, and before the question about the data, which
-                // may wait for a person.
+                // may wait for a person. The task last, because it is the one step here that waits for another program.
                 if (intent is RegistrationIntent.Uninstall)
                 {
                     changeThePath();
-                    await changeTheTaskAsync().ConfigureAwait(false);
                     changeTheRegistry();
+                    await changeTheTaskAsync().ConfigureAwait(false);
 
                     await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
                     steps.Ended("record");
@@ -433,7 +433,7 @@ internal static class HookRegistration
                 async Task changeTheTaskAsync()
                 {
                     signIn = located is not null
-                        ? await SignInTask.ApplyAsync(intent, located, paths.RootAppDir, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
+                        ? await SignInTask.ApplyAsync(intent, located, paths.RootAppDir, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes), RegistrationBudget.HookLeftAfter(intent, elapsed()), time).ConfigureAwait(false)
                         : null;
                     steps.Ended("sign-in task");
                 }
@@ -595,7 +595,7 @@ internal static class HookRegistration
             }
 
             var pathEntry = ChangeThePath(RegistrationIntent.Uninstall, target, userPath, logger);
-            var signIn = await SignInTask.ApplyAsync(RegistrationIntent.Uninstall, target, paths.RootAppDir, appId, tasks, logger).ConfigureAwait(false);
+            var signIn = await SignInTask.ApplyAsync(RegistrationIntent.Uninstall, target, paths.RootAppDir, appId, tasks, logger, patience: RegistrationBudget.HookLeftAfter(intent, elapsed()), clock: clock).ConfigureAwait(false);
 
             if (notBack.Count > 0)
             {

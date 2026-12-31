@@ -603,7 +603,7 @@ internal sealed class RegistrationTests
 
         // What nothing but a hook makes comes before the AI apps, and is taken away after them.
         var order = intent is RegistrationIntent.Uninstall
-            ? "AI apps 0.0 s, PATH 0.0 s, sign-in task 0.0 s, toasts 4.0 s, folder links 1.0 s"
+            ? "AI apps 0.0 s, PATH 0.0 s, toasts 4.0 s, folder links 1.0 s, sign-in task 0.0 s"
             : "sign-in task 0.0 s, toasts 4.0 s, folder links 1.0 s, PATH 0.0 s, AI apps 0.0 s";
 
         await Assert.That(slow).Contains($"The {intent} hook took 5.0 s for these steps: start 0.0 s, ");
