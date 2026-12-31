@@ -158,31 +158,42 @@ internal sealed partial class TabRestoreTests
     /// before had, once its wait is over, and names what it asked for and does not know the end of.
     /// </summary>
     /// <remarks>
-    /// The first list holds the blank page alone and the second the reopened tab too. Then come the choice of that tab, the
-    /// end of the blank page and more lists.
+    /// The first lists hold the blank page alone, which takes a third of the wait, and the one after them the reopened tab
+    /// too. Then come the choice of that tab, the end of the blank page and more lists. The clock moves to the end of the
+    /// wait that began with the first list and no further, so a wait that one of them gets for itself shows as no answer.
     /// </remarks>
-    /// <param name="answered">How many calls of the tabs tool are answered before one is not.</param>
+    /// <param name="answered">How many calls of the tabs tool are answered after the first lists before one is not.</param>
     /// <param name="last">The last one, which gets no answer.</param>
     /// <param name="says">What the resume says of the tabs.</param>
     [Test]
-    [Arguments(1, "list", "BrowserAI got no new list of its tabs in time, so it does not know whether Firefox reopened those of the session's last run. Call browser_tabs to list them.")]
-    [Arguments(2, "select 1", "reopened tabs of the session's last run. BrowserAI closed nothing. It asked the browser to make a reopened tab the current one and got no answer in time, so call browser_tabs to see which tab is current.")]
-    [Arguments(3, "close 0", "reopened tabs of the session's last run. BrowserAI asked the browser to close the blank page it starts on and got no answer in time, so that page can be gone, and every index one lower. Call browser_tabs to see which tabs are open.")]
-    [Arguments(5, "list", "Firefox's session restore reopened 1 tab. The blank page the browser starts on was closed, so the tabs are:")]
+    [Arguments(0, "list", "BrowserAI got no new list of its tabs in time, so it does not know whether Firefox reopened those of the session's last run. Call browser_tabs to list them.")]
+    [Arguments(1, "select 1", "reopened tabs of the session's last run. BrowserAI closed nothing. It asked the browser to make a reopened tab the current one and got no answer in time, so call browser_tabs to see which tab is current.")]
+    [Arguments(2, "close 0", "reopened tabs of the session's last run. BrowserAI asked the browser to close the blank page it starts on and got no answer in time, so that page can be gone, and every index one lower. Call browser_tabs to see which tabs are open.")]
+    [Arguments(4, "list", "Firefox's session restore reopened 1 tab. The blank page the browser starts on was closed, so the tabs are:")]
     public async Task ATabThatHangsWhileTheTabsComeBackHoldsTheResumeNoLongerThanItsWait(int answered, string last, string says)
     {
+        var early = (int)(SessionTimes.TabRestoreWait / 3 / SessionTimes.TabRestorePoll);
         var clock = new ManualClock();
-        var tabs = new FakeFirefoxTabs([Reopened]);
+        var tabs = new FakeFirefoxTabs([Reopened], listsBeforeTheRestore: early);
         var hangs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
+        var looks = 0;
+        var secondList = 0L;
 
         var behaviour = new FakeToolBehaviour
         {
             RawResultFor = tabs.Answer,
             HoldFor = () =>
             {
-                if (Interlocked.Increment(ref calls) <= answered)
+                var call = Interlocked.Increment(ref calls);
+
+                if (call is 2)
+                {
+                    Volatile.Write(ref secondList, clock.GetTimestamp());
+                }
+
+                if (call <= early + answered)
                 {
                     return Task.CompletedTask;
                 }
@@ -193,7 +204,17 @@ internal sealed partial class TabRestoreTests
             },
         };
 
-        await using var sessions = await FirefoxRigAsync(behaviour, tabs.DocumentRead(), clock);
+        // The look at the error pages would hang too, and is not to be taken once the wait is over.
+        var look = new FakeToolBehaviour
+        {
+            HoldFor = () =>
+            {
+                _ = Interlocked.Increment(ref looks);
+                return hangs.Task;
+            },
+        };
+
+        await using var sessions = await FirefoxRigAsync(behaviour, look, clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-hanging-tab", holdsASession: true);
@@ -203,7 +224,7 @@ internal sealed partial class TabRestoreTests
         {
             await AnsweredByTheClockAsync(clock, asked.Task, "the resume never asked for what hangs");
 
-            clock.Advance(SessionTimes.TabRestoreWait);
+            MoveToTheEndOfTheWait(clock, Volatile.Read(ref secondList));
 
             var answer = (await resumed.WaitAsync(TestDefaults.InProcessHang)).Result;
             var text = TextOf(answer);
@@ -212,38 +233,44 @@ internal sealed partial class TabRestoreTests
             await Assert.That(text).Contains(says);
 
             // Only what is known: a page that may be gone is not said to be closed, and no old list is said to be of now.
-            await Assert.That(text.Contains("The blank page the browser starts on was closed", StringComparison.Ordinal)).IsEqualTo(answered is 5).Because(text);
+            await Assert.That(text.Contains("The blank page the browser starts on was closed", StringComparison.Ordinal)).IsEqualTo(answered is 4).Because(text);
             await Assert.That(text.Contains("so the browser shows the blank page", StringComparison.Ordinal)).IsFalse().Because(text);
-            await Assert.That(text.Contains("That is the last list BrowserAI got, and a newer one did not come in time.", StringComparison.Ordinal)).IsEqualTo(answered is 5).Because(text);
+            await Assert.That(text.Contains("That is the last list BrowserAI got, and a newer one did not come in time.", StringComparison.Ordinal)).IsEqualTo(answered is 4).Because(text);
 
             // And nothing more was asked of a browser server that does not answer.
-            await Assert.That(calls).IsEqualTo(answered + 1);
-            await Assert.That(tabs.DocumentReads).IsEqualTo(answered is 5 ? 1 : 0);
+            await Assert.That(calls).IsEqualTo(early + answered + 1);
+            await Assert.That(looks).IsEqualTo(0);
         }
         finally
         {
             hangs.SetResult();
         }
 
-        await WaitUntilAsync(() => tabs.Actions.Count > answered, "the call that hung never came to its end");
+        await WaitUntilAsync(() => tabs.Actions.Count > early + answered, "the call that hung never came to its end");
         await Assert.That(tabs.Actions[^1]).IsEqualTo(last);
     }
 
     /// <summary>
     /// A person can close the blank page in the browser's window while the resume makes a reopened tab the current one.
-    /// The first tab is one of the session's then, and stays.
+    /// The first tab is one of the session's then, and stays. With one reopened tab there is no tab left at the number that
+    /// was asked for, so the browser server refuses it, and the list from before it is not what is open.
     /// </summary>
+    /// <param name="reopened">How many tabs come back.</param>
     [Test]
-    public async Task ABlankPageThatIsGoneBeforeTheResumeClosesItCostsNoTabOfTheSession()
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task ABlankPageThatIsGoneBeforeTheResumeClosesItCostsNoTabOfTheSession(int reopened)
     {
-        var tabs = new FakeFirefoxTabs([Reopened, Unreachable], blankPageGoesAtTheSelect: true);
-        var text = await ResumedByTheClockAsync(tabs, "restore-blank-gone");
+        (string Title, string Url)[] all = [Reopened, Unreachable];
+        var tabs = new FakeFirefoxTabs(all[..reopened], blankPageGoesAtTheSelect: true);
+        var text = await ResumedByTheClockAsync(tabs, $"restore-blank-gone-{reopened}");
 
         await Assert.That(tabs.Actions.Where(static action => action is not "list")).IsEquivalentTo(["select 1"]);
-        await Assert.That(tabs.Now.Tabs.Select(static tab => tab.Url)).IsEquivalentTo([Reopened.Url, Unreachable.Url]);
+        await Assert.That(tabs.Now.Tabs.Select(static tab => tab.Url)).IsEquivalentTo(all[..reopened].Select(static tab => tab.Url));
         await Assert.That(text).Contains("Firefox's session restore reopened tabs of the session's last run. BrowserAI closed nothing, so the tabs are:\n");
-        await Assert.That(text).Contains(new UpstreamTab(0, IsCurrent: false, Reopened.Title, Reopened.Url, Crashed: false).Line);
+        await Assert.That(text).Contains(new UpstreamTab(0, IsCurrent: reopened is 1, Reopened.Title, Reopened.Url, Crashed: false).Line);
         await Assert.That(text).DoesNotContain("about:blank");
+        await Assert.That(text).DoesNotContain("That is the last list BrowserAI got");
     }
 
     /// <summary>
@@ -732,9 +759,10 @@ internal sealed partial class TabRestoreTests
             var resumed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(resumeId) });
             var closed = await CallAsync(rig, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = valueOf(closeId) });
 
-            // The browser server answered when it was asked for its tools, and its browser is what was waited for.
+            // The browser server answered when it was asked for its tools. Its browser can be up all the same: a tab that
+            // hangs keeps the first list back too.
             await Assert.That(TextOf(resumed)).Contains(TabRestore.OutOfTime(browserIsUp: false));
-            await Assert.That(TextOf(resumed)).Contains("this resume started a new browser server, which answered, but its browser had not started when the 5 minutes for the whole opening were over");
+            await Assert.That(TextOf(resumed)).Contains("this resume started a new browser server, which answered, but BrowserAI had not seen its browser come up when the 5 minutes for the whole opening were over, so BrowserAI stopped waiting and does not know whether that browser runs, or which tabs are open. ");
             await Assert.That((await RecordedSession.SettledRowAsync(directory, SessionToolSurface.Resume)).Outcome).IsEqualTo(SessionStore.Successful);
             await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
             await Assert.That(tabs.Actions).DoesNotContain("close 0");
@@ -1408,7 +1436,12 @@ internal sealed partial class TabRestoreTests
             var live = rig.Host.Sessions.Find(directory)!;
 
             await WaitUntilAsync(
-                async () => (await FirefoxErrorPages.ReadAsync(live, UpstreamTab.ParseList(await ListUntilAsync(rig, directory, site.Url)), TimeProvider.System, CancellationToken.None)).Contains(tab.Index),
+                async () =>
+                {
+                    using var over = new CancellationTokenSource(SessionTimes.TabRestoreWait);
+
+                    return (await FirefoxErrorPages.ReadAsync(live, UpstreamTab.ParseList(await ListUntilAsync(rig, directory, site.Url)), over.Token, CancellationToken.None)).Contains(tab.Index);
+                },
                 "the look that a resume takes never said that nothing answers at the address of the reopened tab");
 
             // A browser call is answered, on the reopened tab.
@@ -1538,6 +1571,13 @@ internal sealed partial class TabRestoreTests
             await Task.Delay(TimeSpan.FromMilliseconds(250));
         }
     }
+
+    /// <summary>
+    /// Moves the session's clock to the end of the wait for the tabs, and no further. That wait begins with the first list,
+    /// and the second comes at least one poll later.
+    /// </summary>
+    private static void MoveToTheEndOfTheWait(ManualClock clock, long secondList) =>
+        clock.Advance(SessionTimes.TabRestoreWait - SessionTimes.TabRestorePoll - clock.GetElapsedTime(secondList));
 
     /// <summary>
     /// Moves the session's clock one poll for each wait the resume begins, until it has answered.

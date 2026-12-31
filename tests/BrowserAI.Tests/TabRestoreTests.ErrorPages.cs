@@ -21,20 +21,36 @@ internal sealed partial class TabRestoreTests
     private const string UnreadSentence = "could not read which reopened tabs show Firefox's error page: ";
 
     /// <summary>What the log says when the read is not answered within the wait.</summary>
-    private static string NotReadInTime { get; } = $"{UnreadSentence}no answer within {SessionErrors.Duration(SessionTimes.TabRestoreWait)}";
+    private static string NotReadInTime { get; } = $"{UnreadSentence}no answer within the {SessionErrors.Duration(SessionTimes.TabRestoreWait)} that the tabs have to come back";
 
     /// <summary>
-    /// The read never comes back. The resume waits for it no longer than for the restore itself, on the
-    /// session's clock.
+    /// The read never comes back, because it asks every tab and one of them hangs. It is the last part of the wait for the
+    /// tabs and gets no time of its own, and the list that it leaves behind is as old as the read took.
     /// </summary>
     [Test]
     public async Task AFirefoxResumeWhoseErrorPagesAreNeverReadAnswersAfterTheWaitAndMarksNoTab()
     {
         var clock = new ManualClock();
-        var tabs = new FakeFirefoxTabs([Reopened, Unreachable]);
+        var tabs = new FakeFirefoxTabs([Reopened, Unreachable], listsBeforeTheRestore: (int)(SessionTimes.TabRestoreWait / 3 / SessionTimes.TabRestorePoll));
         var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lists = 0;
+        var secondList = 0L;
 
-        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), new FakeToolBehaviour { HoldUntil = never.Task }, clock);
+        var behaviour = new FakeToolBehaviour
+        {
+            RawResultFor = tabs.Answer,
+            HoldFor = () =>
+            {
+                if (Interlocked.Increment(ref lists) is 2)
+                {
+                    Volatile.Write(ref secondList, clock.GetTimestamp());
+                }
+
+                return Task.CompletedTask;
+            },
+        };
+
+        await using var sessions = await FirefoxRigAsync(behaviour, new FakeToolBehaviour { HoldUntil = never.Task }, clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-unread-late", holdsASession: true);
@@ -49,9 +65,12 @@ internal sealed partial class TabRestoreTests
         await asked;
         await Assert.That(resumed.IsCompleted).IsFalse();
 
-        clock.Advance(SessionTimes.TabRestoreWait);
+        MoveToTheEndOfTheWait(clock, Volatile.Read(ref secondList));
 
-        await TheTabsAreListedAndNoneIsMarkedAsync((await resumed.WaitAsync(TestDefaults.InProcessHang)).Result);
+        var answer = (await resumed.WaitAsync(TestDefaults.InProcessHang)).Result;
+
+        await TheTabsAreListedAndNoneIsMarkedAsync(answer);
+        await Assert.That(TextOf(answer)).Contains("That is the last list BrowserAI got, and a newer one did not come in time.");
         await Assert.That(rig.Logs.Logged(NotReadInTime)).IsTrue();
     }
 

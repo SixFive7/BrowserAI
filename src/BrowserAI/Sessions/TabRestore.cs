@@ -134,20 +134,22 @@ internal static class TabRestore
         }
 
         var closed = false;
+        var mayClose = true;
         var cameUp = false;
         var refused = false;
         string? unanswered = null;
         var changed = clock.GetTimestamp();
 
         // Playwright's answer to each of the three asks every tab for its title, and a tab that hangs does not answer. An
-        // answer that comes later than the wait is not waited for, and the list before it counts.
+        // answer that comes later than the wait is not waited for, and the list before it counts. The look at Firefox's
+        // error pages at the end asks every tab too, and gets what is left of the same wait.
         using var over = new CancellationTokenSource(SessionTimes.TabRestoreWait, clock);
         using var untilOver = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, over.Token);
 
         while (true)
         {
             // Asked only while there is time left, so that one without an answer has reached the browser server.
-            if (!closed && !over.IsCancellationRequested && TheBlankPageCanGo(tabs, out var reopened))
+            if (mayClose && !closed && !over.IsCancellationRequested && TheBlankPageCanGo(tabs, out var reopened))
             {
                 cameUp = true;
 
@@ -159,23 +161,25 @@ internal static class TabRestore
                     break;
                 }
 
-                if (selected.Failure is not null)
+                if (selected.Failure is null)
                 {
-                    break;
+                    looked = clock.GetTimestamp();
+
+                    if (selected.Tabs.Count is not 0 && !Same(tabs, selected.Tabs))
+                    {
+                        tabs = selected.Tabs;
+                        changed = clock.GetTimestamp();
+                    }
                 }
 
-                looked = clock.GetTimestamp();
-
-                if (selected.Tabs.Count is not 0 && !Same(tabs, selected.Tabs))
-                {
-                    tabs = selected.Tabs;
-                    changed = clock.GetTimestamp();
-                }
+                refused = selected.Failure is not null;
 
                 // A person can close the blank page in the browser's window meanwhile, and the first tab is one of the
                 // session's then. The newest list decides, and with none that still shows the blank page it is looked at
-                // again after the next one.
-                if (!over.IsCancellationRequested && TheBlankPageCanGo(selected.Tabs, out _))
+                // again after the next one. What stays is the few milliseconds between that list and the close, because
+                // browser_tabs closes a tab by its number and by nothing else. A blank page that is left in the window of
+                // every resume would be worse.
+                if (!refused && !over.IsCancellationRequested && TheBlankPageCanGo(selected.Tabs, out _))
                 {
                     if (await withinAsync(CloseAction, 0).ConfigureAwait(false) is not { } after)
                     {
@@ -183,14 +187,22 @@ internal static class TabRestore
                         break;
                     }
 
-                    if (after.Failure is not null)
+                    if (after.Failure is null)
                     {
-                        break;
+                        tabs = after.Tabs;
+                        closed = true;
+                        looked = changed = clock.GetTimestamp();
                     }
 
-                    tabs = after.Tabs;
-                    closed = true;
-                    looked = changed = clock.GetTimestamp();
+                    refused = after.Failure is not null;
+                }
+
+                // The tabs can be others than the list says then, because a person closed one of them. So it is not tried
+                // again, and a new list says what is open.
+                if (refused)
+                {
+                    mayClose = false;
+                    changed = clock.GetTimestamp();
                 }
             }
 
@@ -216,10 +228,11 @@ internal static class TabRestore
 
             if (answered is not { Failure: null } listed)
             {
-                refused = answered is not null;
+                refused |= answered is not null;
                 break;
             }
 
+            refused = false;
             looked = clock.GetTimestamp();
 
             if (!Same(tabs, listed.Tabs))
@@ -232,15 +245,14 @@ internal static class TabRestore
 
         var outcome = cameUp || AReopenedTabIsUp(tabs) ? BrowserStartOutcome.Reopened : BrowserStartOutcome.NothingCameUp;
 
+        // Not once the wait is over, which is where an action or a list without an answer ends too.
+        var unreachable = readsErrorPages && !over.IsCancellationRequested && outcome is BrowserStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
+            ? await FirefoxErrorPages.ReadAsync(live, tabs, untilOver.Token, cancellationToken).ConfigureAwait(false)
+            : [];
+
         // This PC was too busy for a newer one, or the browser server did not answer it. A tab can come up in less time than
         // that, so such a list does not say what is open now.
         var isOld = refused || clock.GetElapsedTime(looked) > SessionTimes.TabRestoreQuiet;
-
-        // Not after an action without an answer: the whole wait has gone to it, and this read would ask the same browser
-        // server for as long again.
-        var unreachable = readsErrorPages && unanswered is null && outcome is BrowserStartOutcome.Reopened && live.Closed is null && !live.CloseIsInFlight
-            ? await FirefoxErrorPages.ReadAsync(live, tabs, clock, cancellationToken).ConfigureAwait(false)
-            : [];
 
         if (unanswered is null)
         {
@@ -386,9 +398,12 @@ internal static class TabRestore
     /// browser started, without the <c>NOTE: </c> prefix. The browser server has answered by then, and what came before
     /// the start can have used up most of that time.
     /// </summary>
-    /// <param name="browserIsUp">Whether the browser had started, so that only its tabs were waited for.</param>
+    /// <param name="browserIsUp">
+    /// Whether BrowserAI saw the browser up. It looks once the first list of the tabs is there, and a tab that hangs keeps
+    /// that list back, so a browser that was not seen can be running.
+    /// </param>
     public static string OutOfTime(bool browserIsUp) =>
-        $"this resume started a new browser server, which answered, but {(browserIsUp ? "the tabs of its browser were not settled" : "its browser had not started")} when the {SessionErrors.Duration(SessionTimes.BrowserStartCap)} for the whole opening were over, so BrowserAI stopped waiting and does not know which tabs are open. "
+        $"this resume started a new browser server, which answered, but {(browserIsUp ? "the tabs of its browser were not settled" : "BrowserAI had not seen its browser come up")} when the {SessionErrors.Duration(SessionTimes.BrowserStartCap)} for the whole opening were over, so BrowserAI stopped waiting and does not know {(browserIsUp ? string.Empty : "whether that browser runs, or ")}which tabs are open. "
             + $"If the next browser call gets no answer either, call {SessionToolSurface.Close} and then {SessionToolSurface.Resume}, which starts another one.";
 
     private static void Say(LiveSession live, TimeSpan elapsed, int tabs, bool closed)
@@ -513,7 +528,7 @@ internal static partial class TabRestoreLog
     [LoggerMessage(
         EventId = 7306,
         Level = LogLevel.Warning,
-        Message = "The resume of the session at {Session} stopped waiting for its browser, because the {Limit} for the whole opening were over. Its browser had started: {BrowserIsUp}. The calls that waited for it go on.")]
+        Message = "The resume of the session at {Session} stopped waiting for its browser, because the {Limit} for the whole opening were over. BrowserAI had seen it up: {BrowserIsUp}. The calls that waited for it go on.")]
     public static partial void OutOfTime(ILogger logger, string session, bool browserIsUp, TimeSpan limit);
 
     [LoggerMessage(

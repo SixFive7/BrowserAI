@@ -151,11 +151,12 @@ internal static class FirefoxErrorPages
     /// Reads which tabs show Firefox's error page. A read that fails marks none, and the session's
     /// log says why.
     /// </summary>
-    public static async Task<IReadOnlyList<int>> ReadAsync(LiveSession live, IReadOnlyList<UpstreamTab> tabs, TimeProvider clock, CancellationToken cancellationToken)
+    /// <param name="live">The session.</param>
+    /// <param name="tabs">Its tabs, as the last list had them.</param>
+    /// <param name="untilOver">Ends the wait of <see cref="SessionTimes.TabRestoreWait"/> that this read is the last part of, and ends with <paramref name="cancellationToken"/> too.</param>
+    /// <param name="cancellationToken">Ends the start of the browser.</param>
+    public static async Task<IReadOnlyList<int>> ReadAsync(LiveSession live, IReadOnlyList<UpstreamTab> tabs, CancellationToken untilOver, CancellationToken cancellationToken)
     {
-        using var bound = new CancellationTokenSource(SessionTimes.TabRestoreWait, clock);
-        using var either = CancellationTokenSource.CreateLinkedTokenSource(bound.Token, cancellationToken);
-
         ChildAnswer answer;
 
         try
@@ -167,11 +168,11 @@ internal static class FirefoxErrorPages
                     ["name"] = TabRestore.RunCodeTool,
                     ["arguments"] = new JsonObject { ["code"] = ErrorPageRead },
                 },
-                either.Token).ConfigureAwait(false);
+                untilOver).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (bound.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, $"no answer within {SessionErrors.Duration(SessionTimes.TabRestoreWait)}");
+            TabRestoreLog.ErrorPagesUnread(live.Logger, live.Location.FullPath, $"no answer within the {SessionErrors.Duration(SessionTimes.TabRestoreWait)} that the tabs have to come back");
             return [];
         }
 

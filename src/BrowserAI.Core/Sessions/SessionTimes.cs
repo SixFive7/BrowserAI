@@ -176,14 +176,15 @@ internal static class SessionTimes
     /// The longest a Firefox session's resume waits for the restore, counted from the first tab list's
     /// answer, so that a slow launch does not eat it. A tab whose server is gone takes about 1.8 s, and
     /// much longer on a PC that is very busy. A profile that holds a session file and reopens nothing
-    /// costs the whole wait, so it stays inside the call's first answer.
+    /// costs the whole wait, so it stays inside the call's first answer. The look at which tabs show
+    /// Firefox's error page is a part of it.
     /// </summary>
     public static TimeSpan TabRestoreWait { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long an opening waits for the browser servers it starts altogether, with the start of the
     /// browser in a resume that does that itself. Playwright gives a launch three minutes and the restore
-    /// has <see cref="TabRestoreWait"/> twice, so only a server that has stopped answering reaches this.
+    /// has <see cref="TabRestoreWait"/>, so only a server that has stopped answering reaches this.
     /// </summary>
     public static TimeSpan BrowserStartCap { get; } = TimeSpan.FromMinutes(5);
 

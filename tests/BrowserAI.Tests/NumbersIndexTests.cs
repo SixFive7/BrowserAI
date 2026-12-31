@@ -191,11 +191,11 @@ internal sealed partial class NumbersIndexTests
         await Assert.That(SessionTimes.NavigationLimit).IsGreaterThan(SessionTimes.ActionLimit);
 
         // The wait for a resume's tabs is a part of the resume's answer in the same way. A launch that takes all of
-        // Playwright's three minutes, DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT, still leaves room for it twice.
+        // Playwright's three minutes, DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT, still leaves room for it.
         var launch = TimeSpan.FromMinutes(3);
 
         await Assert.That(SessionTimes.TabRestoreWait + RelayConstants.AnswerMargin).IsLessThanOrEqualTo(RelayConstants.AnswerWithin);
-        await Assert.That(launch + (SessionTimes.TabRestoreWait * 2)).IsLessThan(SessionTimes.BrowserStartCap);
+        await Assert.That(launch + SessionTimes.TabRestoreWait).IsLessThan(SessionTimes.BrowserStartCap);
     }
 
     [Test]
