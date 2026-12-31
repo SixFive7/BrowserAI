@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BrowserAI.Page;
 using BrowserAI.Proxy;
 using BrowserAI.Sessions;
@@ -572,13 +573,14 @@ internal sealed class PagePatienceTests
     {
         const string Viewer = "http://127.0.0.1:1/token/name/index.html";
 
-        var hold = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var openings = 0;
+        var openings = new ConcurrentQueue<TaskCompletionSource<string?>>();
 
         await using var rig = await PageRig.CreateAsync(opensTrace: (_, _) =>
         {
-            _ = Interlocked.Increment(ref openings);
-            return hold.Task;
+            var opening = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            openings.Enqueue(opening);
+            return opening.Task;
         });
 
         rig.Sessions.Snapshot = ConversationsMapTests.Mixed(traces: true);
@@ -601,15 +603,22 @@ internal sealed class PagePatienceTests
             await Assert.That(waiting.Header("Content-Type")).IsEqualTo("text/html; charset=utf-8");
             await Assert.That(waiting.Body).Contains("<meta http-equiv=\"refresh\" content=\"1\">");
             await Assert.That(waiting.Body).Contains("This tab opens the trace as soon as BrowserAI gets to it.");
+
+            // An opening begins on a thread of its own, which can be later than the tab's answer. The first one has to be
+            // that of the first request, because it is the one that ends below.
+            await WaitUntilAsync(() => !openings.IsEmpty, "the page never opened the trace");
         }
 
-        // The opening begins on a thread of its own, which can be later than the tab's answer.
-        await WaitUntilAsync(() => Volatile.Read(ref openings) > 0, "the page never opened the trace");
-        await Assert.That(Volatile.Read(ref openings)).IsEqualTo(1).Because("each time the tab asked again would otherwise stand in the same line");
+        openings.First().SetResult(Viewer);
 
-        hold.SetResult(Viewer);
+        // Only the opening of the first request ends. Had the second request made one of its own, this one would wait for
+        // that or for a third, however late those begin.
+        var following = followAsync();
 
-        var opened = await followAsync();
+        await WaitUntilAsync(() => following.IsCompleted || openings.Count > 1, "the tab was never answered");
+        await Assert.That(openings.Count).IsEqualTo(1).Because("each time the tab asked again would otherwise stand in the same line");
+
+        var opened = await following;
 
         await Assert.That(opened.Status).IsEqualTo(303).Because(opened.Raw);
         await Assert.That(opened.Header("Location")).IsEqualTo(Viewer);
@@ -758,17 +767,27 @@ internal sealed class PagePatienceTests
         ]);
 
     /// <summary>Moves the page's clock on by its patience until what was asked has ended, or the hang detector is out.</summary>
-    private static Task<bool> PastThePatienceAsync(ManualClock clock, Task asked) =>
-        WaitForAsync(() =>
-        {
-            if (asked.IsCompleted)
+    private static Task<bool> PastThePatienceAsync(
+        ManualClock clock,
+        Task asked,
+        [CallerArgumentExpression(nameof(asked))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        WaitForAsync(
+            () =>
             {
-                return true;
-            }
+                if (asked.IsCompleted)
+                {
+                    return true;
+                }
 
-            clock.Advance(ProcessBounds.PageReadPatience);
-            return false;
-        });
+                clock.Advance(ProcessBounds.PageReadPatience);
+                return false;
+            },
+            patience: null,
+            $"{what} has ended",
+            file,
+            line);
 
     /// <summary>A listener's memory whose every write waits until the test lets go, and its reads where a test says so.</summary>
     private sealed class HeldMemory : IPageListenerMemory
