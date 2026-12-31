@@ -184,6 +184,8 @@ internal sealed partial class FileAccessRootTests
     [Arguments("browser_click", 1)]
     public async Task OnlyAScreenshotThatHasToSucceedIsAskedForAgainByItself(string tool, int asked)
     {
+        // Asked again on purpose, which says nothing about this PC.
+        var ledger = Patience.KeepApart();
         var calls = 0;
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
@@ -212,6 +214,9 @@ internal sealed partial class FileAccessRootTests
         }
 
         await Assert.That(calls).IsEqualTo(asked);
+        await Assert.That(ledger.Rows()).Contains(Patience.Row(
+            Patience.AskedTitle,
+            asked > 1 ? $"{(asked - 1).ToString(CultureInfo.InvariantCulture)}x {tool}, past {Patience.Seconds(SessionTimes.ActionLimit)}" : "nothing"));
     }
 
     /// <summary>

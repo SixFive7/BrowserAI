@@ -233,7 +233,20 @@ internal sealed partial class StraySweepTests
 
         await ending;
 
-        var letGo = held.LetGoInAMomentAsync();
+        // The pass comes to its wait in this time. Nobody else may get the directory at any of these tries.
+        var takenWhileHeld = 0;
+
+        await held.LetGoInAMomentAsync(async () =>
+        {
+            var (_, taken) = await SessionLock.TryHoldUnownedAsync(SessionPath.For(session));
+
+            if (taken is not null)
+            {
+                takenWhileHeld++;
+                taken.Dispose();
+            }
+        });
+
         var gone = false;
 
         await WaitUntilAsync(
@@ -252,17 +265,17 @@ internal sealed partial class StraySweepTests
             },
             "nobody could take the directory after the pass");
 
-        await letGo;
         await Assert.That((await pass).Terminated.Select(entry => entry.ProcessId)).Contains(pid);
 
         // The pass waits for a limited time. When the debugger let go too late for that, the pass says so and is right to let
         // the directory go.
-        if (!gone && swept.Elapsed >= SessionTimes.ChildTreeEnd && log.Records.Any(static record => record.EventId.Id is 11))
+        if ((!gone || takenWhileHeld > 0) && swept.Elapsed >= SessionTimes.ChildTreeEnd && log.Records.Any(static record => record.EventId.Id is 11))
         {
             Tests.Harness.Patience.Say($"The pass ran out of its {SessionTimes.ChildTreeEnd.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} s before the browser was let go, so this run did not test what it does until then.");
             return;
         }
 
+        await Assert.That(takenWhileHeld).IsEqualTo(0).Because("the browser still existed at each of these tries");
         await Assert.That(gone).IsTrue().Because("whoever takes the directory next, a resume for instance, must not meet the browser in it");
     }
 

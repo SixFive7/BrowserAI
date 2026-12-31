@@ -97,7 +97,8 @@ internal sealed class HeldAtItsEnd : IDisposable
     /// <see cref="LongestMoment"/> all the same, because the product waits for an end for a limited time. The output then says
     /// how many of the waits there were, because the subject may not have come that far.
     /// </remarks>
-    public async Task LetGoInAMomentAsync()
+    /// <param name="meanwhile">What the test does after each of those waits. The process is still held then.</param>
+    public async Task LetGoInAMomentAsync(Func<Task>? meanwhile = null)
     {
         const int Turns = 20;
 
@@ -108,6 +109,11 @@ internal sealed class HeldAtItsEnd : IDisposable
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50));
             done++;
+
+            if (meanwhile is not null)
+            {
+                await meanwhile();
+            }
         }
 
         _debugger.Dispose();

@@ -611,6 +611,20 @@ internal sealed class UpdateToastsTests
         await Assert.That(await memory.EndedForAsync("1.2.0")).IsNull();
         await Assert.That(Directory.EnumerateFiles(Path.Combine(scratch.Path, "data"))).IsEmpty();
 
+        // Each goes when it is there alone: a person can wait for an update that ended nothing yet, and an update that nobody
+        // waited for ends conversations too.
+        foreach (var remember in (Func<Task>[])[() => memory.WaitedAsync("1.2.0"), () => memory.EndedAsync("1.2.0", [RelayReconnect.McpReconnect])])
+        {
+            await remember();
+
+            var remembered = Path.GetFileName(Directory.EnumerateFiles(Path.Combine(scratch.Path, "data")).Single());
+
+            await KeptOnRed.WaitUntilOthersLetGoAsync(Path.Combine(scratch.Path, "data"));
+            await memory.ForgetAsync();
+
+            await Assert.That(Directory.EnumerateFiles(Path.Combine(scratch.Path, "data"))).IsEmpty().Because(remembered);
+        }
+
         // With nothing left to forget it is no failure.
         await memory.ForgetAsync();
     }

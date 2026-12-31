@@ -238,26 +238,31 @@ internal sealed class ManualClock : TimeProvider
     /// </remarks>
     /// <param name="waiting">The task that waits on this clock.</param>
     /// <param name="step">The longest wait of one timer.</param>
-    /// <exception cref="TimeoutException">The task had not ended when the suite's hang detector ran out.</exception>
-    public async Task AdvanceUntilAsync(Task waiting, TimeSpan step)
+    /// <param name="atMost">How far the clock may move, for code that has a limit of its own.</param>
+    /// <exception cref="TimeoutException">The task had not ended when the suite's hang detector ran out, or when the clock had moved that far.</exception>
+    public async Task AdvanceUntilAsync(Task waiting, TimeSpan step, TimeSpan? atMost = null)
     {
         ArgumentNullException.ThrowIfNull(waiting);
 
         var began = Stopwatch.StartNew();
         var answered = 0;
+        var from = Ticks;
 
         while (!waiting.IsCompleted)
         {
             var armed = TimersCreated;
+            var moved = TimeSpan.FromTicks(Ticks - from);
+
+            // Looked at in every turn: code without an end can arm its next timer before the clock has stopped moving.
+            if (began.Elapsed > TestDefaults.InProcessHang || moved > atMost)
+            {
+                throw new TimeoutException($"What waited on this clock had not ended after {armed} timers and {moved} on it.");
+            }
 
             if (armed != answered)
             {
                 answered = armed;
                 Advance(step);
-            }
-            else if (began.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"What waited on this clock had not ended after {armed} timers.");
             }
             else
             {

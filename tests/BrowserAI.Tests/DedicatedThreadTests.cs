@@ -241,7 +241,7 @@ internal sealed class DedicatedThreadTests
             static () => Task.FromException(new UnauthorizedAccessException("Access to the path is denied.")),
             clock: clock);
 
-        await clock.AdvanceUntilAsync(refused, step);
+        await clock.AdvanceUntilAsync(refused, step, SessionTimes.RenameBudget + step);
 
         _ = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => refused);
         await Assert.That(clock.GetUtcNow() - DateTimeOffset.UnixEpoch).IsBetween(SessionTimes.RenameBudget, SessionTimes.RenameBudget + step);

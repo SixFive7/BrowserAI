@@ -470,6 +470,7 @@ internal sealed class DestroyBesideALookTests
 
         SqliteException? met;
         SessionToolException? refused;
+        TimeSpan took;
 
         // It asks for what a deletion asks for, shares everything, and still refuses SQLite.
         await using (new FileStream(shared, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous | FileOptions.DeleteOnClose))
@@ -477,13 +478,17 @@ internal sealed class DestroyBesideALookTests
             met = await Assert.That(async () => await (await SessionStore.OpenForReadingAsync(path.DataFile)).CloseAsync()).Throws<SqliteException>();
 
             // The page of a look that had read the record before.
+            var asking = Stopwatch.StartNew();
             refused = await Assert.That(async () => await CatchUpTool.PageOfAsync(path, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
+            took = asking.Elapsed;
         }
 
-        // The race above takes that refusal for a true answer once the time for it is over, and only as an error.
-        await Assert.That(IsToldWhatIsTrue(answered(isError: true), SessionTimes.RecordReopenPatience)).IsTrue().Because(refused!.Message);
+        // It asked for as long as it has, and not once. The race above takes the refusal for a true answer after that time
+        // only, and only as an error.
+        await Assert.That(took).IsGreaterThanOrEqualTo(SessionTimes.RecordReopenPatience);
+        await Assert.That(IsToldWhatIsTrue(answered(isError: true), took)).IsTrue().Because(refused!.Message);
         await Assert.That(IsToldWhatIsTrue(answered(isError: true), TimeSpan.Zero)).IsFalse().Because(refused.Message);
-        await Assert.That(IsToldWhatIsTrue(answered(isError: false), SessionTimes.RecordReopenPatience)).IsFalse().Because(refused.Message);
+        await Assert.That(IsToldWhatIsTrue(answered(isError: false), took)).IsFalse().Because(refused.Message);
 
         await Assert.That(met!.Result).IsEqualTo(Sqlite.CannotOpen);
 
