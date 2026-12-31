@@ -385,6 +385,12 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   answers nothing at all in that time. Otherwise a box says that it works, that its browsers go on, and
   what you can do.
 
+- 🐛 **BrowserAI opens from the Start Menu on a very busy PC too, and a box says that it is on its way.**
+  It got 30 seconds to start, and when it needed longer the click ended without a page and without a word.
+  It has two and a half minutes now, and after ten seconds a box says that it is not ready yet. Opened
+  while the one before it still closes its browsers, it starts too: Windows leaves such a start out, and
+  BrowserAI asks again.
+
 - 🐛 **An agent no longer asks you to end a BrowserAI that is only busy.**
   When every place for a new connection was taken for a while, the agent was told that BrowserAI had never
   opened its connection, and that you had to end it in Task Manager. That would have closed every browser.

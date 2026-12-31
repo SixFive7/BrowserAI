@@ -16,7 +16,8 @@ namespace BrowserAI;
 internal static class ProcessBounds
 {
     /// <summary>
-    /// How long a person's start waits for a page before it tells the person that it is still waiting.
+    /// How long a person's start goes on without a page before it tells the person that it is still
+    /// waiting, counted over the whole start.
     /// </summary>
     public static TimeSpan HandOutBound { get; } = TimeSpan.FromSeconds(10);
 
@@ -61,10 +62,25 @@ internal static class ProcessBounds
     public static TimeSpan BackgroundStopBound { get; } = TimeSpan.FromSeconds(45);
 
     /// <summary>
-    /// How long a person's start waits for a background that was just started to open its pipe, and
-    /// before that for BrowserAI's updater to end where it runs.
+    /// How long a person's start waits for a background that was just started to open its pipe. A relay
+    /// calls one without a pipe still starting for as long, so the two say the same of it.
     /// </summary>
-    public static TimeSpan PersonStartBound { get; } = TimeSpan.FromSeconds(30);
+    public static TimeSpan PersonStartBound { get; } = ClientLimits.StricterToolCall / 2;
+
+    /// <summary>
+    /// After how long without a pipe a person's start asks the Task Scheduler again. A start that was
+    /// asked while the background before it still ended is answered with success and starts nothing.
+    /// </summary>
+    public static TimeSpan PersonStartAskAgain { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How often a person's start reads the background's record while it waits for the pipe. Not at every
+    /// look, because a background cannot replace its record while somebody reads it.
+    /// </summary>
+    public static TimeSpan PersonStartRecordInterval { get; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long a person's start waits for BrowserAI's updater to end before it starts a background.</summary>
+    public static TimeSpan PersonStartUpdaterBound { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long a background may leave a person's start unanswered before that start judges it hung and

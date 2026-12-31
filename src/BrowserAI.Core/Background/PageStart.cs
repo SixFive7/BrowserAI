@@ -9,9 +9,9 @@ namespace BrowserAI.Background;
 /// </summary>
 internal static class PageStart
 {
-    /// <summary>How long a person's start waits for a tab before it tells the person so.</summary>
+    /// <summary>How long a person's start goes on without a tab before it tells the person so, counted over the whole start.</summary>
     /// <remarks>
-    /// Long enough for the background to start the page's web server before it answers. A start that
+    /// Long enough for the background to start, and the page's web server after it. A start that
     /// runs out of it does not take the background for hung, because a busy machine looks the same from
     /// here.
     /// </remarks>

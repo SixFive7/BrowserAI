@@ -257,7 +257,7 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>A task that starts and no background that opens its pipe is said with its bound in seconds.</summary>
-    /// <remarks>The bound is one look of the start's, so that the test does not wait a person's thirty seconds.</remarks>
+    /// <remarks>The bound is one look of the start's, so that the test does not wait as long as a person does.</remarks>
     [Test]
     public async Task ATaskThatStartsNoBackgroundIsSaidWithItsBoundInSeconds()
     {
@@ -273,7 +273,7 @@ internal sealed class PersonStartTests
 
         await Assert.That(shown).IsNull();
         await Assert.That(Lines(logs, 6106)).IsEqualTo(
-            $"The task '{TaskName}' was started, and no background opened its pipe within {PersonStart.LookInterval.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds. "
+            $"The task '{TaskName}' was asked for, and no background opened its pipe within {PersonStart.LookInterval.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds. "
             + "The background's own lines in this log, and the task's last run result in Task Scheduler, say why.");
     }
 
@@ -578,7 +578,7 @@ internal sealed class PersonStartTests
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
             + "\n\nIf nothing at all comes back within 150 seconds of your click, BrowserAI is restarted, which closes every browser it drives. If it is only slow, its browsers stay open.");
-        await Assert.That(Lines(logs, 6114)).IsEqualTo("The background has not answered within 0.1 s. This start goes on waiting, up to 150 s, and opens the page when it answers.");
+        await Assert.That(Lines(logs, 6114)).IsEqualTo("This start has no page after 0.1 s. It goes on waiting for the background, and opens the page when that answers.");
         await Assert.That(logs.Records.Count(line => line.EventId.Id is 6108)).IsEqualTo(0);
         await Assert.That(ended).IsEmpty();
         await Assert.That(tasks.Events).IsEmpty();
@@ -901,8 +901,164 @@ internal sealed class PersonStartTests
                 ? $"BrowserAI was started and does not answer.\n\nStart BrowserAI from the Start Menu again. That start ends the one that does not answer and starts another.\n\nBrowserAI's log:\n\n{LogPath}"
                 : "BrowserAI is running and does not answer. This copy of it is not installed, so this start does not end it."
                     + $"\n\nEnd it in Task Manager. Then start its background with this command, and start this copy again:\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\""));
-        await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(installed ? 2 : 1).Because("an installed start waits a second time, for the background the task was asked for");
+        await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(1);
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(installed ? $"run {TaskName} {PersonStart.StartedByPerson}" : string.Empty);
+    }
+
+    /// <summary>
+    /// The box about a start that is still waiting comes at its moment after the click, also when the start waits for the
+    /// updater or for a background that has no pipe yet, and it comes once.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ThePersonIsToldAfterTenSecondsWhateverTheStartWaitsFor(bool updaterRuns)
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-not-ready");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var told = new ConcurrentQueue<string>();
+        var looks = 0;
+        var tasks = new ScriptedLogonTasks();
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        var settings = scratch.Settings(tasks) with
+        {
+            Clock = clock,
+            HandOutBound = PageStart.HandOutBound,
+            UpdaterBound = PersonStart.DefaultUpdaterBound,
+            StartBound = PersonStart.DefaultStartBound,
+            FindUpdater = root =>
+            {
+                _ = Interlocked.Increment(ref looks);
+                return updaterRuns ? new MemoryStream() : null;
+            },
+            TellThePerson = (title, message) =>
+            {
+                told.Enqueue($"{title}: {message}");
+                return Task.CompletedTask;
+            },
+        };
+
+        var opening = OpenAsync(settings, page: null, logs);
+
+        await UntilAsync(clock, () => updaterRuns ? Volatile.Read(ref looks) > 0 : !tasks.Events.IsEmpty, "the start never came to its wait");
+        await Assert.That(told).IsEmpty();
+
+        clock.Advance(PageStart.HandOutBound);
+
+        const string Box = "BrowserAI has not answered yet: BrowserAI is not ready yet. A busy PC can cause that. Its page opens as soon as it is ready.";
+
+        await Assert.That(string.Join(" | ", told)).IsEqualTo(Box);
+
+        clock.Advance(updaterRuns ? PersonStart.DefaultUpdaterBound : PersonStart.DefaultStartBound);
+        await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+
+        await Assert.That(await opening).IsNull();
+        await Assert.That(told.Count).IsEqualTo(2).Because(string.Join(" | ", told));
+        await Assert.That(told.Last()).StartsWith("BrowserAI could not open its page: ");
+        await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(1);
+        await Assert.That(tasks.Events.Count).IsEqualTo(updaterRuns ? 0 : 1);
+    }
+
+    /// <summary>
+    /// A background that will not serve out of its folder says so in its record and ends. The person reads that at once,
+    /// because no wait brings its pipe.
+    /// </summary>
+    [Test]
+    public async Task AFolderThatTheNewBackgroundRefusesIsToldWithoutWaitingForItsPipe()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-refused-early");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var began = clock.GetTimestamp();
+        var tasks = new ScriptedLogonTasks();
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        var telling = ToldAsync(scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound }, logs);
+
+        await UntilAsync(clock, () => !tasks.Events.IsEmpty, "the task was never asked");
+        await RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow());
+
+        // Every step of the clock is one look of the start's, so it has moved by what the start waited.
+        await UntilAsync(clock, () => telling.IsCompleted, "the start never ended", PersonStart.LookInterval);
+
+        await Assert.That(await telling).StartsWith(@"BrowserAI could not open its page: BrowserAI does not start, because it will not serve out of its data root 'D:\shared'");
+        await Assert.That(clock.GetElapsedTime(began)).IsLessThanOrEqualTo(PersonStart.RecordInterval + PersonStart.LookInterval);
+        await Assert.That(Lines(logs, 6127)).StartsWith("The background that this start asked for does not start. BrowserAI does not start, because it will not serve out of its data root");
+    }
+
+    /// <summary>
+    /// A start that Windows answered with success and that brought no background is asked again, and the page opens then.
+    /// It is not asked while the updater runs, which would end what comes.
+    /// </summary>
+    [Test]
+    public async Task ATaskWhoseStartWasLostIsAskedAgainAndThePageOpens()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-ask-again");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var began = clock.GetTimestamp();
+        var askedAt = new ConcurrentQueue<TimeSpan>();
+        var updating = false;
+        var looks = 0;
+        BackgroundServerRig? background = null;
+
+        var tasks = new ScriptedLogonTasks
+        {
+            Asked = (_, _) => askedAt.Enqueue(clock.GetElapsedTime(began)),
+
+            // The first start is lost: the task still ran.
+            Started = async (_, _) => background = askedAt.Count > 1 ? await BackgroundServerRig.StartAsync(scratch.PipeName) : null,
+        };
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        try
+        {
+            var settings = scratch.Settings(tasks) with
+            {
+                Clock = clock,
+                StartBound = PersonStart.DefaultStartBound,
+                AskAgain = PersonStart.DefaultAskAgain,
+                FindUpdater = root =>
+                {
+                    _ = Interlocked.Increment(ref looks);
+                    return Volatile.Read(ref updating) ? new MemoryStream() : null;
+                },
+            };
+
+            var opening = OpenAsync(settings, page: null, logs);
+
+            await UntilAsync(clock, () => !askedAt.IsEmpty, "the task was never asked");
+            await UntilAsync(clock, () => clock.GetElapsedTime(began) >= PersonStart.LookInterval * 5, "the start never looked for the pipe", PersonStart.LookInterval);
+            await Assert.That(askedAt.Count).IsEqualTo(1).Because("a background needs time to open its pipe");
+
+            Volatile.Write(ref updating, true);
+            clock.Advance(PersonStart.DefaultAskAgain);
+            await UntilAsync(clock, () => Volatile.Read(ref looks) >= 3, "the start never came to ask again", PersonStart.LookInterval);
+            await Assert.That(askedAt.Count).IsEqualTo(1).Because("the updater would have ended the background the task started");
+
+            Volatile.Write(ref updating, false);
+            await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+
+            await Assert.That(await opening).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
+            await Assert.That(askedAt.Count).IsEqualTo(2);
+            await Assert.That(askedAt.Last()).IsGreaterThanOrEqualTo(PersonStart.DefaultAskAgain);
+            await Assert.That(Lines(logs, 6126)).IsEqualTo($"No background has opened its pipe yet, so the task '{TaskName}' is asked for one again.");
+        }
+        finally
+        {
+            if (background is not null)
+            {
+                await background.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>
@@ -966,7 +1122,7 @@ internal sealed class PersonStartTests
         var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's task does not start anything.") };
         using var logs = new CapturingLoggerProvider();
 
-        var updating = await OpenAsync(scratch.Settings(tasks) with { FindUpdater = static _ => new MemoryStream(), StartBound = TimeSpan.FromSeconds(1) }, page: null, logs);
+        var updating = await OpenAsync(scratch.Settings(tasks) with { FindUpdater = static _ => new MemoryStream(), UpdaterBound = TimeSpan.FromSeconds(1) }, page: null, logs);
 
         await Assert.That(updating).IsNull();
         await Assert.That(tasks.Events).IsEmpty().Because("the updater would have ended the background the task started");
@@ -1133,7 +1289,7 @@ internal sealed class PersonStartTests
 
             await caseAsync(
                 "an updater that still runs",
-                scratch => Task.FromResult(scratch.Settings(starting()) with { FindUpdater = static _ => new MemoryStream(), StartBound = PersonStart.LookInterval }),
+                scratch => Task.FromResult(scratch.Settings(starting()) with { FindUpdater = static _ => new MemoryStream(), UpdaterBound = PersonStart.LookInterval }),
                 _ => "BrowserAI's updater is still running, so BrowserAI has not started.\n\nStart BrowserAI from the Start Menu again in a few minutes. When this message comes again, restart the PC.");
 
             await caseAsync(
@@ -1387,15 +1543,21 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
-    /// Waits for what a start does next on a clock that only the test moves. Meanwhile only a question that met a busy pipe
-    /// is moved on, so that no bound of the start runs out here.
+    /// Waits for what a start does next on a clock that only the test moves. Meanwhile only waits of at most
+    /// <paramref name="window"/> are moved on, one for each look at the condition, so that no bound of the start runs out here.
+    /// Without a window that is a question that met a busy pipe.
     /// </summary>
-    private static Task UntilAsync(ManualClock clock, Func<bool> condition, string whatWentWrong) =>
+    private static Task UntilAsync(ManualClock clock, Func<bool> condition, string whatWentWrong, TimeSpan? window = null) =>
         WaitUntilAsync(
             () =>
             {
-                _ = clock.FireTheNextWithin(ProcessBounds.PipeBusyRetry);
-                return condition();
+                if (condition())
+                {
+                    return true;
+                }
+
+                _ = clock.FireTheNextWithin(window ?? ProcessBounds.PipeBusyRetry);
+                return false;
             },
             whatWentWrong);
 
@@ -1473,6 +1635,8 @@ internal sealed class PersonStartTests
 
             // For the same reason: a background that the task starts can come up late. A test in which none comes sets a short one.
             StartBound = TestDefaults.InProcessHang,
+            UpdaterBound = TestDefaults.InProcessHang,
+            AskAgain = TestDefaults.InProcessHang,
 
             // Nobody is told anything unless a test says how: a box would be on the person's screen.
             TellThePerson = null,

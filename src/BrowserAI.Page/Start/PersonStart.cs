@@ -42,7 +42,7 @@ internal sealed record PersonStartSettings
     /// <summary>Reads where the task stands when it did not run, because the scheduler's own words do not say what to do.</summary>
     public Func<string, Task<ScheduledTaskReading>> ReadTask { get; init; } = ScheduledTasks.StateOfAsync;
 
-    /// <summary>How long the person sees nothing while a background does not answer <c>show</c>, before a box says so.</summary>
+    /// <summary>How long the person sees nothing, counted over the whole start, before a box says that it is still waiting.</summary>
     public TimeSpan HandOutBound { get; init; } = PageStart.HandOutBound;
 
     /// <summary>How long a background has to answer <c>show</c>, before one that answered nothing else either is judged hung.</summary>
@@ -76,11 +76,14 @@ internal sealed record PersonStartSettings
     /// <summary>Finds this install's updater by its full image path while it runs. The suite replaces it.</summary>
     public Func<string, IDisposable?> FindUpdater { get; init; } = BrowserProcesses.RunningUpdaterOf;
 
-    /// <summary>
-    /// How long a background that the task started has to open its pipe, and how long the updater is waited
-    /// for before that.
-    /// </summary>
+    /// <summary>How long the updater is waited for before the task is asked for a background.</summary>
+    public TimeSpan UpdaterBound { get; init; } = PersonStart.DefaultUpdaterBound;
+
+    /// <summary>How long a background that the task started has to open its pipe.</summary>
     public TimeSpan StartBound { get; init; } = PersonStart.DefaultStartBound;
+
+    /// <summary>After how long without a pipe the task is asked again.</summary>
+    public TimeSpan AskAgain { get; init; } = PersonStart.DefaultAskAgain;
 
     /// <summary>What the task's <c>$(Arg0)</c> carries, which tells the background why its first tab opens.</summary>
     public string StartedBy { get; init; } = PersonStart.StartedByPerson;
@@ -118,6 +121,11 @@ internal sealed record PersonStartSettings
 /// answer proves that it lives, and then it is never ended here.
 /// </para>
 /// <para>
+/// The box about a start that is still waiting comes once, <see cref="PersonStartSettings.HandOutBound"/>
+/// after its beginning, whatever it waits for by then: the updater, the Task Scheduler, the pipe or the
+/// page. A person who sees nothing for that long clicks again.
+/// </para>
+/// <para>
 /// No background is started while this install's updater runs
 /// (<see cref="PersonStartSettings.FindUpdater"/>): the updater ends whatever runs under the install
 /// root, and the start it makes afterwards asks for the new background.
@@ -125,8 +133,15 @@ internal sealed record PersonStartSettings
 /// </remarks>
 internal static partial class PersonStart
 {
-    /// <summary>How long a background that the task started has to open its pipe. A start takes a few hundred milliseconds.</summary>
+    /// <summary>How long a background that the task started has to open its pipe. On a quiet PC that takes a few hundred milliseconds.</summary>
     public static TimeSpan DefaultStartBound { get; } = ProcessBounds.PersonStartBound;
+
+    public static TimeSpan DefaultUpdaterBound { get; } = ProcessBounds.PersonStartUpdaterBound;
+
+    public static TimeSpan DefaultAskAgain { get; } = ProcessBounds.PersonStartAskAgain;
+
+    /// <summary>How often the background's record is read while the pipe is waited for.</summary>
+    public static TimeSpan RecordInterval { get; } = ProcessBounds.PersonStartRecordInterval;
 
     /// <summary>How long a background may leave the question unanswered before it is judged hung: as long as a relay gives it.</summary>
     public static TimeSpan DefaultHungBound { get; } = ProcessBounds.PersonStartHungBound;
@@ -201,10 +216,27 @@ internal static partial class PersonStart
 
     private static async Task<PersonStartEnd> EndOfAsync(PersonStartSettings settings, string? page, ILogger logger)
     {
-        var parameters = page is { Length: > 0 } named ? $"{{\"page\":\"{JsonEncodedText.Encode(named)}\"}}" : null;
-        var box = new WaitingBox(settings, logger);
         var before = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
-        var (answer, lives) = await AskForThePageAsync(settings, parameters, box, endsAHungOne: settings.InstallRoot is not null, logger).ConfigureAwait(false);
+        var box = new WaitingBox(settings, logger) { Says = SlowSentence(settings.HungBound, endsAHungOne: settings.InstallRoot is not null) };
+
+        using var over = new CancellationTokenSource();
+        var telling = box.TellWhenItTakesLongAsync(over.Token);
+
+        try
+        {
+            return await EndOfAsync(settings, page, before, box, logger).ConfigureAwait(false);
+        }
+        finally
+        {
+            await over.CancelAsync().ConfigureAwait(false);
+            await telling.ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<PersonStartEnd> EndOfAsync(PersonStartSettings settings, string? page, BackgroundRecordState? before, WaitingBox box, ILogger logger)
+    {
+        var parameters = page is { Length: > 0 } named ? $"{{\"page\":\"{JsonEncodedText.Encode(named)}\"}}" : null;
+        var (answer, lives) = await AskForThePageAsync(settings, parameters, logger).ConfigureAwait(false);
 
         switch (answer.Outcome)
         {
@@ -234,7 +266,10 @@ internal static partial class PersonStart
                 break;
         }
 
-        return await StartThroughTheTaskAsync(settings, parameters, box, logger).ConfigureAwait(false);
+        // From here on none runs that this start would end.
+        box.Says = NotReadySentence;
+
+        return await StartThroughTheTaskAsync(settings, parameters, logger).ConfigureAwait(false);
     }
 
     private static PersonStartEnd TheBackgroundAnswered(BackgroundAnswer answer, PersonStartSettings settings, ILogger logger)
@@ -278,9 +313,8 @@ internal static partial class PersonStart
     }
 
     /// <summary>
-    /// Asks a background for the page and waits up to <see cref="PersonStartSettings.HungBound"/>, telling
-    /// the person after <see cref="PersonStartSettings.HandOutBound"/> that it has not answered yet. Answers
-    /// also whether the background answered anything beside it.
+    /// Asks a background for the page and waits up to <see cref="PersonStartSettings.HungBound"/>. Answers also
+    /// whether the background answered anything beside it.
     /// </summary>
     /// <remarks>
     /// One question is kept open, so that a slow background hands out one tab and not one for each try. When a
@@ -289,12 +323,11 @@ internal static partial class PersonStart
     /// one that says nothing, and <see cref="BackgroundAnswerOutcome.NoAnswer"/> comes back only once the
     /// whole bound has passed.
     /// </remarks>
-    private static async Task<(BackgroundAnswer Answer, bool Lives)> AskForThePageAsync(PersonStartSettings settings, string? parameters, WaitingBox box, bool endsAHungOne, ILogger logger)
+    private static async Task<(BackgroundAnswer Answer, bool Lives)> AskForThePageAsync(PersonStartSettings settings, string? parameters, ILogger logger)
     {
         var began = settings.Clock.GetTimestamp();
 
         using var over = new CancellationTokenSource();
-        var telling = box.TellWhenItTakesLongAsync(endsAHungOne, over.Token);
         var living = AnswersAnythingAsync(settings, logger, over.Token);
 
         BackgroundAnswer answer;
@@ -319,7 +352,6 @@ internal static partial class PersonStart
         finally
         {
             await over.CancelAsync().ConfigureAwait(false);
-            await telling.ConfigureAwait(false);
         }
 
         return (answer, await living.ConfigureAwait(false));
@@ -356,16 +388,21 @@ internal static partial class PersonStart
         }
     }
 
-    /// <summary>The one box that a start shows while it waits, however often it waits.</summary>
+    /// <summary>The one box that a start shows while it waits, whatever it waits for.</summary>
     private sealed class WaitingBox(PersonStartSettings settings, ILogger logger)
     {
-        private bool _shown;
+        /// <summary>What the box says when it comes. The start changes it when it begins to wait for something else.</summary>
+        public required string Says
+        {
+            get => Volatile.Read(ref field);
+            set => Volatile.Write(ref field, value);
+        }
 
         /// <summary>
-        /// Tells the person that the background has not answered, once <see cref="PersonStartSettings.HandOutBound"/>
-        /// has passed and <paramref name="over"/> has not said that the answer is there.
+        /// Tells the person that the start is still waiting, once <see cref="PersonStartSettings.HandOutBound"/> has
+        /// passed and <paramref name="over"/> has not said that the start has ended.
         /// </summary>
-        public async Task TellWhenItTakesLongAsync(bool endsAHungOne, CancellationToken over)
+        public async Task TellWhenItTakesLongAsync(CancellationToken over)
         {
             try
             {
@@ -376,21 +413,18 @@ internal static partial class PersonStart
                 return;
             }
 
-            PersonStartLog.StillWaiting(logger, settings.HandOutBound.TotalSeconds, settings.HungBound.TotalSeconds);
-
-            if (_shown || settings.TellThePerson is not { } tell)
-            {
-                return;
-            }
-
-            _shown = true;
+            PersonStartLog.StillWaiting(logger, settings.HandOutBound.TotalSeconds);
 
             // Not awaited: the page opens when the answer comes, whether or not the box is closed. The box ends
             // with this process.
-            _ = tell(SlowTitle, SlowSentence(settings.HungBound, endsAHungOne));
+            _ = settings.TellThePerson?.Invoke(SlowTitle, Says);
         }
     }
 
+    /// <summary>What the box says while there is no background, or one that this start had the task start.</summary>
+    internal const string NotReadySentence = "BrowserAI is not ready yet. A busy PC can cause that. Its page opens as soon as it is ready.";
+
+    /// <summary>What it says while a background that ran before this start does not answer.</summary>
     internal static string SlowSentence(TimeSpan hungBound, bool endsAHungOne)
     {
         const string Waiting = "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers.";
@@ -400,7 +434,7 @@ internal static partial class PersonStart
             : Waiting;
     }
 
-    private static async Task<PersonStartEnd> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, WaitingBox box, ILogger logger)
+    private static async Task<PersonStartEnd> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, ILogger logger)
     {
         if (settings.InstallRoot is not { } installRoot)
         {
@@ -419,56 +453,26 @@ internal static partial class PersonStart
             return WhyNoPage.TheUpdaterStillRuns();
         }
 
+        // By the clock that the background writes its record with.
         var asked = TimeProvider.System.GetUtcNow();
-        var run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
+        var ask = await AskTheTaskAsync(settings, taskName, logger).ConfigureAwait(false);
 
-        if (run.Change is TaskChange.NotRegistered)
+        if (ask is { WhyNot: { } never, CanStillCome: false })
         {
-            var definition = await settings.Definition().ConfigureAwait(false);
-
-            if (definition is null)
-            {
-                PersonStartLog.NoDefinition(logger, taskName);
-                return WhyNoPage.NoSavedTask();
-            }
-
-            var registered = await settings.Tasks.RegisterAsync(taskName, definition).ConfigureAwait(false);
-
-            if (registered.Change is not TaskChange.Registered)
-            {
-                PersonStartLog.NotRegisteredAgain(logger, taskName, registered.Detail);
-                return WhyNoPage.TaskNotRegistered(registered.Detail);
-            }
-
-            PersonStartLog.Registered(logger, taskName);
-            run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
+            return never;
         }
 
-        PersonStartEnd.NoPage? notRun = null;
-
-        if (run.Change is not TaskChange.Started)
-        {
-            var task = await settings.ReadTask(taskName).ConfigureAwait(false);
-
-            notRun = WhyTheTaskDidNotRun(task, settings, taskName, run.Detail);
-
-            // A scheduler that answers late starts the background all the same, so its pipe is waited for as after an
-            // answer. The task is not run a second time.
-            if (!run.CanStillCome || task.State is not (ScheduledTaskState.Ready or ScheduledTaskState.Unknown))
-            {
-                PersonStartLog.TaskNotRun(logger, run.Detail);
-                return notRun;
-            }
-
-            PersonStartLog.NoAnswerYet(logger, run.Detail);
-        }
-
+        // Why the task was not started, or null once Windows has said that it was. A later ask that fails takes nothing
+        // away from that: what was started can still come.
+        var notStarted = ask.WhyNot;
         var began = settings.Clock.GetTimestamp();
+        var askedAt = began;
+        long? readAt = null;
         var toTheNewOne = settings with { HungBound = settings.NewOneBound ?? settings.HungBound };
 
-        while (settings.Clock.GetElapsedTime(began) < settings.StartBound)
+        while (true)
         {
-            var (answer, lives) = await AskForThePageAsync(toTheNewOne, parameters, box, endsAHungOne: false, logger).ConfigureAwait(false);
+            var (answer, lives) = await AskForThePageAsync(toTheNewOne, parameters, logger).ConfigureAwait(false);
 
             switch (answer.Outcome)
             {
@@ -489,19 +493,103 @@ internal static partial class PersonStart
                     return WhyNoPage.TheNewOneHangs(settings.LogPath);
             }
 
+            var over = settings.Clock.GetElapsedTime(began) >= settings.StartBound;
+
+            // Every start meets the same refusal, so nothing is gained by waiting the bound out.
+            if (over || readAt is not { } last || settings.Clock.GetElapsedTime(last) >= RecordInterval)
+            {
+                readAt = settings.Clock.GetTimestamp();
+
+                if (await RefusedSinceAsync(settings, asked).ConfigureAwait(false) is { } refused)
+                {
+                    PersonStartLog.RefusedItsRoot(logger, refused.Matter);
+                    return refused;
+                }
+            }
+
+            if (over)
+            {
+                break;
+            }
+
+            if (settings.Clock.GetElapsedTime(askedAt) >= settings.AskAgain && !TheUpdaterRuns(settings, installRoot, logger))
+            {
+                PersonStartLog.AsksAgain(logger, taskName);
+                ask = await AskTheTaskAsync(settings, taskName, logger).ConfigureAwait(false);
+                askedAt = settings.Clock.GetTimestamp();
+
+                if (notStarted is not null)
+                {
+                    if (ask is { WhyNot: { } notAnyMore, CanStillCome: false })
+                    {
+                        return notAnyMore;
+                    }
+
+                    notStarted = ask.WhyNot;
+                }
+            }
+
             await Task.Delay(LookInterval, settings.Clock).ConfigureAwait(false);
         }
 
-        if (notRun is null)
+        PersonStartLog.NoPipeInTime(logger, taskName, settings.StartBound.TotalSeconds);
+
+        return notStarted ?? WhyNoPage.NotReadyInTime(settings.StartBound, settings.LogPath);
+    }
+
+    /// <summary>What one ask of the Task Scheduler for a background came to.</summary>
+    /// <param name="WhyNot">Why it was not started, as the person reads it, or <see langword="null"/> when it was.</param>
+    /// <param name="CanStillCome">Whether it was only not answered in time, so that the background can still come.</param>
+    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome);
+
+    /// <summary>Asks the Task Scheduler for a background, and registers a missing task from its saved copy first.</summary>
+    /// <remarks>
+    /// It may be asked again while no pipe came. A start that finds the task running starts no second background, and is
+    /// answered with success. So one that was asked while the background before it still ended is lost, and nobody is told.
+    /// </remarks>
+    private static async Task<TaskAsk> AskTheTaskAsync(PersonStartSettings settings, string taskName, ILogger logger)
+    {
+        var run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
+
+        if (run.Change is TaskChange.NotRegistered)
         {
-            PersonStartLog.NoPipeInTime(logger, taskName, settings.StartBound.TotalSeconds);
-        }
-        else
-        {
-            PersonStartLog.TaskNotRun(logger, run.Detail);
+            var definition = await settings.Definition().ConfigureAwait(false);
+
+            if (definition is null)
+            {
+                PersonStartLog.NoDefinition(logger, taskName);
+                return new TaskAsk(WhyNoPage.NoSavedTask(), CanStillCome: false);
+            }
+
+            var registered = await settings.Tasks.RegisterAsync(taskName, definition).ConfigureAwait(false);
+
+            if (registered.Change is not TaskChange.Registered)
+            {
+                PersonStartLog.NotRegisteredAgain(logger, taskName, registered.Detail);
+                return new TaskAsk(WhyNoPage.TaskNotRegistered(registered.Detail), CanStillCome: false);
+            }
+
+            PersonStartLog.Registered(logger, taskName);
+            run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
         }
 
-        return await WhyNoneCameAsync(settings, asked, notRun).ConfigureAwait(false);
+        if (run.Change is TaskChange.Started)
+        {
+            return new TaskAsk(WhyNot: null, CanStillCome: true);
+        }
+
+        var task = await settings.ReadTask(taskName).ConfigureAwait(false);
+        var why = WhyTheTaskDidNotRun(task, settings, taskName, run.Detail);
+
+        // A scheduler that answers late starts the background all the same, so its pipe is waited for as after an answer.
+        if (run.CanStillCome && task.State is ScheduledTaskState.Ready or ScheduledTaskState.Unknown)
+        {
+            PersonStartLog.NoAnswerYet(logger, run.Detail);
+            return new TaskAsk(why, CanStillCome: true);
+        }
+
+        PersonStartLog.TaskNotRun(logger, run.Detail);
+        return new TaskAsk(why, CanStillCome: false);
     }
 
     /// <summary>
@@ -517,17 +605,16 @@ internal static partial class PersonStart
     };
 
     /// <summary>
-    /// Why no background opened its pipe: what a background that refused its roots wrote in the record, or that the
-    /// scheduler never said that it started one, or only that none was ready. A refusal from before this start is not
-    /// this start's reason.
+    /// What a background that refused its roots since <paramref name="asked"/> wrote in the record, as the person reads it,
+    /// or <see langword="null"/>. A refusal from before this start is not this start's reason.
     /// </summary>
-    private static async Task<PersonStartEnd.NoPage> WhyNoneCameAsync(PersonStartSettings settings, DateTimeOffset asked, PersonStartEnd.NoPage? notRun) =>
+    private static async Task<PersonStartEnd.NoPage?> RefusedSinceAsync(PersonStartSettings settings, DateTimeOffset asked) =>
         await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is { Ended: BackgroundEnd.Refused, Refusal: { } refusal, EndedAt: { } at } && at >= asked
             ? WhyNoPage.RootRefused(refusal)
-            : notRun ?? WhyNoPage.NotReadyInTime(settings.StartBound, settings.LogPath);
+            : null;
 
     /// <summary>
-    /// Waits until this install's updater does not run, for <see cref="PersonStartSettings.StartBound"/> at
+    /// Waits until this install's updater does not run, for <see cref="PersonStartSettings.UpdaterBound"/> at
     /// most, and answers <see langword="false"/> when it still runs then.
     /// </summary>
     /// <remarks>
@@ -546,12 +633,12 @@ internal static partial class PersonStart
             if (!waiting)
             {
                 waiting = true;
-                PersonStartLog.WaitsForTheUpdater(logger, settings.StartBound.TotalSeconds);
+                PersonStartLog.WaitsForTheUpdater(logger, settings.UpdaterBound.TotalSeconds);
             }
 
-            if (settings.Clock.GetElapsedTime(began) >= settings.StartBound)
+            if (settings.Clock.GetElapsedTime(began) >= settings.UpdaterBound)
             {
-                PersonStartLog.UpdaterStillRuns(logger, settings.StartBound.TotalSeconds);
+                PersonStartLog.UpdaterStillRuns(logger, settings.UpdaterBound.TotalSeconds);
                 return false;
             }
 
@@ -697,7 +784,7 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6123, Level = LogLevel.Warning, Message = "The Task Scheduler has not said that it started BrowserAI's background, and that start can still come, so it is waited for. {Detail}")]
     public static partial void NoAnswerYet(ILogger logger, string detail);
 
-    [LoggerMessage(EventId = 6106, Level = LogLevel.Error, Message = "The task '{Task}' was started, and no background opened its pipe within {Seconds} seconds. The background's own lines in this log, and the task's last run result in Task Scheduler, say why.")]
+    [LoggerMessage(EventId = 6106, Level = LogLevel.Error, Message = "The task '{Task}' was asked for, and no background opened its pipe within {Seconds} seconds. The background's own lines in this log, and the task's last run result in Task Scheduler, say why.")]
     public static partial void NoPipeInTime(ILogger logger, string task, double seconds);
 
     [LoggerMessage(EventId = 6107, Level = LogLevel.Warning, Message = "The background's record says pid {ProcessId} crashed (exit code {ExitCode}); this start clears the record and starts a new background.")]
@@ -721,8 +808,8 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6113, Level = LogLevel.Error, Message = "The task '{Task}' was missing and was not registered again, so no background was started. {Detail}")]
     public static partial void NotRegisteredAgain(ILogger logger, string task, string detail);
 
-    [LoggerMessage(EventId = 6114, Level = LogLevel.Warning, Message = "The background has not answered within {Seconds} s. This start goes on waiting, up to {HungSeconds} s, and opens the page when it answers.")]
-    public static partial void StillWaiting(ILogger logger, double seconds, double hungSeconds);
+    [LoggerMessage(EventId = 6114, Level = LogLevel.Warning, Message = "This start has no page after {Seconds} s. It goes on waiting for the background, and opens the page when that answers.")]
+    public static partial void StillWaiting(ILogger logger, double seconds);
 
     [LoggerMessage(EventId = 6115, Level = LogLevel.Information, Message = "BrowserAI's updater is running, so this start waits up to {Seconds} s for it to end before it starts a background.")]
     public static partial void WaitsForTheUpdater(ILogger logger, double seconds);
@@ -744,6 +831,12 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6125, Level = LogLevel.Error, Message = "The background answers, and handed out no page within {Seconds} s, so this start opens none. Nothing is ended, and the browsers go on. The background's own lines in this log say what its page waits for.")]
     public static partial void AnswersWithoutAPage(ILogger logger, double seconds);
+
+    [LoggerMessage(EventId = 6126, Level = LogLevel.Information, Message = "No background has opened its pipe yet, so the task '{Task}' is asked for one again.")]
+    public static partial void AsksAgain(ILogger logger, string task);
+
+    [LoggerMessage(EventId = 6127, Level = LogLevel.Error, Message = "The background that this start asked for does not start. {Why}")]
+    public static partial void RefusedItsRoot(ILogger logger, string why);
 
     [LoggerMessage(EventId = 6121, Level = LogLevel.Warning, Message = "The background answered and gave no address for its page, so no tab was opened.")]
     public static partial void NoAddress(ILogger logger);
