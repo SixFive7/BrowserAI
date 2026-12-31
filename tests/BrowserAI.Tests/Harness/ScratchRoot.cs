@@ -68,8 +68,15 @@ internal static class ScratchRoot
         Gone,
     }
 
+    /// <summary>Everything that could not be removed so far, by the sweep and by the questions. Only the holder of <see cref="Gate"/> uses it.</summary>
+    private static readonly List<string> Survivors = [];
+
     /// <summary>Everything the sweep could not remove. A test asserts that it is empty.</summary>
-    public static List<string> LastPassSurvivors { get; } = [];
+    /// <remarks>
+    /// A list of its own, made when the sweep ended: a later question adds what it could not remove to
+    /// <see cref="Survivors"/>, also while that test goes through this one.
+    /// </remarks>
+    public static IReadOnlyList<string> LastPassSurvivors { get; private set; } = [];
 
     /// <summary>
     /// Every line of the spawn-record half of the sweep. Most say that a recorded process is
@@ -157,7 +164,7 @@ internal static class ScratchRoot
             // Processes before folders, because a process that was left running holds the files. Only
             // one that could not be ended is a survivor: ending it is the sweep doing its work.
             LastPassReport.AddRange(await SpawnRecord.ReclaimAsync(SpawnRecord.Path));
-            LastPassSurvivors.AddRange(LastPassReport
+            Survivors.AddRange(LastPassReport
                 .Where(line => line.StartsWith("could not terminate ", StringComparison.Ordinal)));
 
             Reclaim(path);
@@ -171,6 +178,7 @@ internal static class ScratchRoot
             await ReclaimStrayIndexEntriesAsync(BrowserAiPaths.Real.IndexDirectory, path);
             await ReclaimStrayIndexEntriesAsync(BrowserAiPaths.Real.IndexDirectory, profile);
             await ReclaimTheSweepMutexAsync();
+            LastPassSurvivors = [.. Survivors];
             _reclaimed = true;
         }
         finally
@@ -366,7 +374,7 @@ internal static class ScratchRoot
             }
             else
             {
-                LastPassSurvivors.AddRange(survivors);
+                Survivors.AddRange(survivors);
                 acted.Add($"deleted part of {folder} at {at} by {SelfText()}: {reason}; {survivors.Count.ToString(CultureInfo.InvariantCulture)} node(s) would not go");
             }
 
@@ -497,14 +505,14 @@ internal static class ScratchRoot
             try
             {
                 // TreeDelete names every file that would not go, and those are what the run left behind.
-                TreeDelete.Walk(directory, LastPassSurvivors, SuiteTreeCalls.Instance);
+                TreeDelete.Walk(directory, Survivors, SuiteTreeCalls.Instance);
             }
 #pragma warning disable CA1031 // The sweep never fails a run.
             catch (Exception)
 #pragma warning restore CA1031
             {
                 // Something alive still holds it.
-                LastPassSurvivors.Add(directory);
+                Survivors.Add(directory);
             }
         }
     }

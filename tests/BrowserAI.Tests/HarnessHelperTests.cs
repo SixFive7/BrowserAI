@@ -81,6 +81,17 @@ internal sealed class HarnessHelperTests
                 await Assert.That(File.Exists(left)).IsTrue();
             }
 
+            // What a question could not take is no leak of an earlier run, and a test may be going through the list of those.
+            _ = await ScratchRoot.PathAsync();
+
+            await using (new FileStream(left, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+            {
+                made.Add(await ScratchRoot.CreateForAQuestionAsync("helper-while-open"));
+
+                await Assert.That(File.Exists(left)).IsTrue();
+                await Assert.That(ScratchRoot.LastPassSurvivors.Where(survivor => survivor.Contains(gone, StringComparison.OrdinalIgnoreCase))).IsEmpty();
+            }
+
             // A virus scanner can have the record or the file open at one question, and the next one takes the folder.
             await WaitUntilAsync(
                 async () =>
