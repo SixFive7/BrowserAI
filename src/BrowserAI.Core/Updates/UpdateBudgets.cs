@@ -76,7 +76,11 @@ internal static class UpdateBudgets
     /// <summary>How long a caller waits for Windows to answer one toast call.</summary>
     public static TimeSpan ToastCallBound => TimeSpan.FromSeconds(10);
 
-    /// <summary>How long a version waits after a number of tries that installed nothing, counted from the last one.</summary>
+    /// <summary>
+    /// How long a version waits after a number of tries that installed nothing, counted from the last one. The pass
+    /// over the AI apps of a start waits as long between its tries, for the same reason: what does not pass by itself
+    /// costs less and less.
+    /// </summary>
     public static TimeSpan FailedUpdateWait(int tries)
     {
         var wait = FailedUpdateFirstWait;

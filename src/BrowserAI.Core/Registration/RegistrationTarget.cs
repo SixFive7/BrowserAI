@@ -114,7 +114,7 @@ internal sealed record RegistrationTarget
             return RegistrationResolution.Refused($"'{server}' is not there. BrowserAI registers the {AppFileName} in the folder its hooks run in, and this install has no such file. Nothing is registered: a client pointed at a missing file reports a server that will not start, without saying which file is missing. Reinstall BrowserAI.");
         }
 
-        // The answer lasts until the next start: an app without its entry, or a page that shows no command.
+        // A wrong answer lasts for minutes or longer: an app without its entry, or a page that shows no command.
         var subsystem = await Runtime.PeSubsystem.OfAsync(server, ProcessBounds.ProgramReadPatience).ConfigureAwait(false);
 
         if (subsystem is not Runtime.PeSubsystem.WindowsGui)
@@ -126,7 +126,11 @@ internal sealed record RegistrationTarget
                 _ => $"its subsystem is {subsystem.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
             };
 
-            return RegistrationResolution.Refused($"'{server}' is not a Windows-subsystem file: {kind}. BrowserAI is one Windows-subsystem file, so that nothing that starts it, a client included, gives it a console window. A file of another kind at that name is a mispacked release or an older build, and registering it would put a console window on the screen at every session start. Nothing is registered.");
+            return RegistrationResolution.Refused($"'{server}' is not a Windows-subsystem file: {kind}. BrowserAI is one Windows-subsystem file, so that nothing that starts it, a client included, gives it a console window. A file of another kind at that name is a mispacked release or an older build, and registering it would put a console window on the screen at every session start. Nothing is registered.") with
+            {
+                // A virus scanner that has the file and a file that is no program look the same from here.
+                MayPass = subsystem is null,
+            };
         }
 
         return new RegistrationResolution(new RegistrationTarget { Command = server, InstallRoot = root }, string.Empty);
@@ -136,7 +140,8 @@ internal sealed record RegistrationTarget
 /// <summary>What <see cref="RegistrationTarget.ResolveAsync"/> decided about an image path.</summary>
 /// <param name="Target">The target, when there is one.</param>
 /// <param name="Refusal">Why there is none, as a sentence naming the path and what was expected, or empty.</param>
-internal sealed record RegistrationResolution(RegistrationTarget? Target, string Refusal)
+/// <param name="MayPass">Whether there can be one a little later, because the file could not be read now.</param>
+internal sealed record RegistrationResolution(RegistrationTarget? Target, string Refusal, bool MayPass = false)
 {
     /// <summary>Whether a client may be pointed at this path.</summary>
     [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Target))]

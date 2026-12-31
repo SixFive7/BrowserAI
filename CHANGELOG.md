@@ -473,6 +473,11 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   and your AI apps got no browser. The task now comes first, and an app that was not reached in time is set
   up when BrowserAI starts.
 
+- 🐛 **An AI app that was too slow while BrowserAI set itself up gets it a little later.**
+  On a busy PC an app can take too long to answer. It then had no browser until the next start of
+  BrowserAI, which can be days away. BrowserAI now looks again after ten minutes, and then after longer
+  pauses, until the app is set up.
+
 - 🐛 **After an update, BrowserAI starts again by itself on a very busy PC too.**
   It asked Windows for that during one minute, and only after it had shown its notification, which could
   use up most of that minute. It now asks at once, beside the notification, and for ten minutes.

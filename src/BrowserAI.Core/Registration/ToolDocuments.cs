@@ -204,19 +204,31 @@ internal static class ToolDocuments
         // before and after.
         var before = result.TryGetProperty("before", out var was) ? Entry(was) : Entry(result);
         var after = result.TryGetProperty("after", out var now) ? Entry(now) : before;
+        var action = WireJson.TextMember(result, "action");
+        var exits = ExitCodesIn(result);
 
         return new ToolResult(
             new AiApp(WireJson.TextMember(result, "harness")!, WireJson.TextMember(result, "harnessName")!),
             WireJson.TextMember(result, "harnessPath"),
             WireJson.TextMember(result, "config"),
             before,
-            WireJson.TextMember(result, "action"),
+            action,
             after,
             WireJson.TextMember(result, "said"),
             [.. result.GetProperty("advice").EnumerateArray().Select(item => new ToolAdvice(WireJson.TextMember(item, "code") ?? string.Empty, WireJson.TextMember(item, "text") ?? string.Empty))],
             WireJson.TextMember(result, "manual"),
-            WireJson.TextMember(result, "error"));
+            WireJson.TextMember(result, "error"),
+            MayPass: exits.Contains(null) || (action is "failed" && exits.TrueForAll(static code => code is 0)));
     }
+
+    /// <summary>
+    /// How each command of the app that RegisterAI ran ended, or <see langword="null"/> for one that was cut off by its
+    /// limit or never started. A status and an older RegisterAI may give no such list, which is none here.
+    /// </summary>
+    private static List<int?> ExitCodesIn(JsonElement result) =>
+        result.TryGetProperty("ran", out var ran) && ran.ValueKind is JsonValueKind.Array
+            ? [.. ran.EnumerateArray().Select(static command => command.GetProperty("exitCode") is { ValueKind: JsonValueKind.Number } code ? code.GetInt32() : (int?)null)]
+            : [];
 
     private static ToolEntry Entry(JsonElement entry) =>
         new(

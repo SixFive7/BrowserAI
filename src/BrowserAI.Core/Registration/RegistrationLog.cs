@@ -121,7 +121,7 @@ internal static partial class RegistrationLog
     [LoggerMessage(
         EventId = 7,
         Level = LogLevel.Error,
-        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working{Missing} BrowserAI's next start tries again.{ByHand}")]
+        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working{Missing} BrowserAI tries again by itself, at its next start at the latest.{ByHand}")]
     public static partial void Failed(ILogger logger, string app, string said, string missing, string byHand);
 
     /// <summary>The pass threw.</summary>
@@ -248,6 +248,13 @@ internal static partial class RegistrationLog
         Level = LogLevel.Information,
         Message = "This set-up ({Intent}) begins in {Seconds:0.0} s: another one, or a hook of the installer, has only just ended, and the installer ends every BrowserAI of this install after a hook.")]
     public static partial void BeginsLater(ILogger logger, RegistrationIntent intent, double seconds);
+
+    /// <summary>A start's pass that missed an app, or could not say anything about them, for a reason that can pass.</summary>
+    [LoggerMessage(
+        EventId = 43,
+        Level = LogLevel.Information,
+        Message = "Not every AI app could be set up now, for a reason that can pass, so BrowserAI looks at them again in {Minutes:0} minutes.")]
+    public static partial void LooksAgain(ILogger logger, double minutes);
 
     /// <summary>
     /// A run made the change, and something beside the entry, such as its approval, is not as asked.

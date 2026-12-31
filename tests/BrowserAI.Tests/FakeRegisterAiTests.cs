@@ -237,6 +237,7 @@ internal sealed class FakeRegisterAiTests
         yield return ("no app at all", () => with(new FakeRegisterAi(), tool => tool.Missing.UnionWith(Ids)));
         yield return ("entries of ours and no app", () => with(registered(server), tool => tool.Missing.UnionWith(Ids)));
         yield return ("writes that fail", () => with(new FakeRegisterAi(), tool => tool.Failing.UnionWith(Ids)));
+        yield return ("writes that are cut off", () => with(new FakeRegisterAi(), tool => tool.OutOfTime.UnionWith(Ids)));
         yield return ("removals that fail and take the entry out all the same", () => with(registered(server), tool => with(tool, failing => failing.Failing.UnionWith(Ids)).LosingTheEntry.UnionWith(Ids)));
         yield return ("an approval without an entry", () => with(new FakeRegisterAi(), tool => tool.Claude.Allows = true));
         yield return ("a settings file that cannot be read and no entry", () => with(new FakeRegisterAi(), tool => tool.Claude.Unreadable = "it is not strict JSON"));

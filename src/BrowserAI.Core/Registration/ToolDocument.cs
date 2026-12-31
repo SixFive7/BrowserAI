@@ -81,6 +81,11 @@ internal static class AdviceCodes
 /// The line that makes the same change by hand, or <see langword="null"/> for an app that has none.
 /// </param>
 /// <param name="Error">Why the result is not what was asked for, or <see langword="null"/>.</param>
+/// <param name="MayPass">
+/// Whether the same call can succeed a little later, where there is an <paramref name="Error"/>: a command of
+/// the app was cut off by RegisterAI's limit or never started, or a change failed although no command of the app
+/// did. An app that itself answered no gives the same answer again.
+/// </param>
 internal sealed record ToolResult(
     AiApp App,
     string? ClientPath,
@@ -91,7 +96,8 @@ internal sealed record ToolResult(
     string? Said,
     IReadOnlyList<ToolAdvice> Advice,
     string? Manual,
-    string? Error);
+    string? Error,
+    bool MayPass = false);
 
 /// <summary>The document one run wrote, as far as BrowserAI reads it.</summary>
 /// <param name="ExitCode">The exit code it states.</param>

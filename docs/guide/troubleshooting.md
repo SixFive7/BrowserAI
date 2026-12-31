@@ -39,7 +39,7 @@ An agent cannot start it: only you can, or Windows at your next sign-in.
 
 ## An app was not set up
 
-The app's card on **Your AI apps** says why, and `%LocalAppData%\BrowserAI\mcp-registration.json` says the same. Try the button on the card first. If it fails again, [set the app up by hand](ai-apps.md#set-up-an-app-by-hand): the card shows the exact line for your PC where the app has a command for it.
+The app's card on **Your AI apps** says why, and `%LocalAppData%\BrowserAI\mcp-registration.json` says the same. When the app or your PC was too slow, BrowserAI tries again by itself after ten minutes, and then after longer pauses. Try the button on the card first. If it fails again, [set the app up by hand](ai-apps.md#set-up-an-app-by-hand): the card shows the exact line for your PC where the app has a command for it.
 
 If the page says that BrowserAI's settings could not be read, press **Reset to defaults** there. The old file is kept. BrowserAI then goes back to what a new install has: it is set up in every app it finds, also one you had switched off, and those apps may use its tools without asking.
 

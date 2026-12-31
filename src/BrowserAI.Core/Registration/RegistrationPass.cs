@@ -20,11 +20,15 @@ namespace BrowserAI.Registration;
 /// Per app that a register left out, by id, whether an <c>unregister</c> still has to be made
 /// there. <see langword="null"/> where the pass says nothing of it.
 /// </param>
+/// <param name="TryAgain">
+/// Whether the same pass can do better a little later: RegisterAI gave no answer, BrowserAI's own program could not
+/// be read, or an app failed for a reason that can pass (<see cref="ToolResult.MayPass"/>).
+/// </param>
 /// <remarks>
 /// BrowserAI knows no app by itself, so an empty list is not a success: a RegisterAI that gave no
 /// answer leaves <paramref name="Problem"/> as the only sign that something is wrong.
 /// </remarks>
-internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false, IReadOnlyDictionary<string, bool>? Removals = null)
+internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Clients, string? Problem, bool ChangedNothing, bool Stopped = false, IReadOnlyDictionary<string, bool>? Removals = null, bool TryAgain = false)
 {
     /// <summary>Whether every app was answered about and is as asked.</summary>
     public bool IsWhatWasAskedFor => IsAsAsked(Clients, Problem);
@@ -37,7 +41,10 @@ internal sealed record RegistrationPass(IReadOnlyList<ClientRegistration> Client
         problem is null && clients.All(static client => client.Report.IsWhatWasAskedFor);
 
     /// <summary>A pass that could say nothing about any app.</summary>
-    public static RegistrationPass NotDone(string problem) => new([], problem, ChangedNothing: false);
+    public static RegistrationPass NotDone(string problem) => NotDone(problem, tryAgain: false);
+
+    /// <summary>The same, with whether another pass can do better a little later (<see cref="TryAgain"/>).</summary>
+    public static RegistrationPass NotDone(string problem, bool tryAgain) => new([], problem, ChangedNothing: false, TryAgain: tryAgain);
 
     /// <summary>A pass that changed nothing because the caller said stop.</summary>
     public static RegistrationPass StoppedBy(string why) => new([], why, ChangedNothing: true, Stopped: true);

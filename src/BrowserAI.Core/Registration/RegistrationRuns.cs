@@ -33,7 +33,7 @@ internal static class RegistrationRuns
     private const string OutOfTime = "This set-up ran out of time, so BrowserAI's next start does the rest.";
 
     /// <summary>What a run is told that may not remove anything, because the settings do not say yet that it has to.</summary>
-    private const string NotNoted = "BrowserAI could not write into its settings that it has to be taken out there, so its next start does that.";
+    private const string NotNoted = "BrowserAI could not write into its settings that it has to be taken out there, so it does that later by itself, at its next start at the latest.";
 
     /// <summary>
     /// Registers BrowserAI with every app but those a person switched off, and takes it out of those.
@@ -90,7 +90,7 @@ internal static class RegistrationRuns
         if ((await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false)) is { Target: null } nowhere)
         {
             RegistrationLog.Refused(logger, nowhere.Refusal);
-            return RegistrationPass.NotDone(nowhere.Refusal);
+            return RegistrationPass.NotDone(nowhere.Refusal, nowhere.MayPass);
         }
 
         var known = await RegistrationReader.KnownAsync(tool, within).ConfigureAwait(false);
@@ -98,10 +98,10 @@ internal static class RegistrationRuns
         if (known.Unanswered is { } unanswered)
         {
             // Never the call for every app: that would set up the one that is switched off.
-            var problem = $"{unanswered} Nothing was changed, because an app is switched off in BrowserAI's settings and RegisterAI could not be told to leave it out. BrowserAI's next start tries again.";
+            var problem = $"{unanswered} Nothing was changed, because an app is switched off in BrowserAI's settings and RegisterAI could not be told to leave it out. BrowserAI tries again by itself, at its next start at the latest.";
 
             RegistrationLog.NoAnswer(logger, intent, problem);
-            return RegistrationPass.NotDone(problem);
+            return RegistrationPass.NotDone(problem, tryAgain: true);
         }
 
         if (stopped?.Invoke() is { } stop)
@@ -130,7 +130,7 @@ internal static class RegistrationRuns
                 ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
         var removed = notNow is null
             ? await McpRegistrar.ApplyAsync(still, RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget).ConfigureAwait(false)
-            : RegistrationPass.NotDone(notNow);
+            : RegistrationPass.NotDone(notNow, tryAgain: true);
         var owed = removals.ToDictionary(static app => app.Key, app => app.Value && answered(app.Key)?.Report.IsWhatWasAskedFor is not true, StringComparer.Ordinal);
 
         // A pass that has to write the settings has something to say: the page then reads them again, and
@@ -139,7 +139,8 @@ internal static class RegistrationRuns
             [.. registered.Clients.Select(client => still.Contains(client.Key) ? takenOut(client) : client)],
             registered.Problem,
             registered.ChangedNothing && removed.ChangedNothing && settings.After(owed).Equals(settings),
-            Removals: owed);
+            Removals: owed,
+            TryAgain: registered.TryAgain || removed.TryAgain);
 
         Task<RegistrationPass> registerAsync(IReadOnlyList<string>? leftOut, RegistrationBudget? limit) =>
             McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: limit, toolApproval: settings.ApprovalWord, leftOut: leftOut, toTakeOut: settings.ToTakeOut);

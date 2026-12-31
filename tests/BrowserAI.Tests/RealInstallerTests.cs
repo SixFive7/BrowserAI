@@ -843,7 +843,7 @@ internal sealed partial class RealInstallerTests
     /// </summary>
     private static string NothingIsKnownAfter(RegistrationIntent intent) => intent is RegistrationIntent.Uninstall
         ? "BrowserAI may still be registered with an AI app"
-        : "whether an AI app points at it is not known, and BrowserAI's next start tries again";
+        : "whether an AI app points at it is not known, and BrowserAI tries again by itself, at its next start at the latest";
 
     /// <summary>
     /// What RegisterAI 1.0.1 says of an app that it had no time for. The first is also what the hook says of RegisterAI.

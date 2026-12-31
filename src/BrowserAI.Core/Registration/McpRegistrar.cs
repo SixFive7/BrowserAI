@@ -98,7 +98,7 @@ internal static class McpRegistrar
             if (resolution.Target is not { } target)
             {
                 RegistrationLog.Refused(logger, resolution.Refusal);
-                return RegistrationPass.NotDone(resolution.Refusal);
+                return RegistrationPass.NotDone(resolution.Refusal, resolution.MayPass);
             }
 
             var verb = removing ? "unregister" : "register";
@@ -126,7 +126,8 @@ internal static class McpRegistrar
                 [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, switchedOff, isToTakeOut(result), target.Command, quiet && !switchedOff ? NullLogger.Instance : logger)))],
                 Problem: null,
                 quiet,
-                Removals: removing ? null : document.Results.Where(static result => result.Action is LeftOutAction).ToDictionary(static result => result.App.Key, isToTakeOut, StringComparer.Ordinal));
+                Removals: removing ? null : document.Results.Where(static result => result.Action is LeftOutAction).ToDictionary(static result => result.App.Key, isToTakeOut, StringComparer.Ordinal),
+                TryAgain: document.Results.Any(static result => result is { Error: not null, MayPass: true }));
         }
 #pragma warning disable CA1031 // The hook boundary: a failure is a log line and a record on disk, and never an exception into the installer.
         catch (Exception failure)
@@ -134,7 +135,7 @@ internal static class McpRegistrar
         {
             RegistrationLog.PassFailed(logger, failure);
 
-            return RegistrationPass.NotDone(NotDone($"The registration pass failed: {failure.Message.TrimEnd('.')}.", removing));
+            return RegistrationPass.NotDone(NotDone($"The registration pass failed: {failure.Message.TrimEnd('.')}.", removing), tryAgain: true);
         }
 
         // RegisterAI refuses another program's entry and writes nothing beside it, an approval included.
@@ -423,7 +424,7 @@ internal static class McpRegistrar
 
         return new RegistrationReport(
             RegistrationStatus.Failed,
-            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working{missing} BrowserAI's next start tries again.{byHand}",
+            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working{missing} BrowserAI tries again by itself, at its next start at the latest.{byHand}",
             result.ClientPath,
             command,
             Advice: result.Advice,
@@ -467,7 +468,7 @@ internal static class McpRegistrar
         var sentence = NotDone($"RegisterAI at '{tool.Executable}' gave no answer: {problem.TrimEnd('.')}.", removing);
 
         RegistrationLog.NoAnswer(logger, intent, sentence);
-        return RegistrationPass.NotDone(sentence);
+        return RegistrationPass.NotDone(sentence, tryAgain: true);
     }
 
     /// <summary>
@@ -477,5 +478,5 @@ internal static class McpRegistrar
     private static string NotDone(string why, bool removing) =>
         removing
             ? $"{why} BrowserAI may still be registered with an AI app: an entry named '{ServerName}' in that app's own settings is what to take out."
-            : $"{why} BrowserAI is installed and working; whether an AI app points at it is not known, and BrowserAI's next start tries again.";
+            : $"{why} BrowserAI is installed and working; whether an AI app points at it is not known, and BrowserAI tries again by itself, at its next start at the latest.";
 }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Registration;
@@ -38,6 +39,10 @@ internal sealed record SettingsReset
 /// anything is written, and says so.
 /// </para>
 /// <para>
+/// A start's pass that missed an app because the PC is overloaded is made again later, because the
+/// next start can be days away. One that an app refused is not: it would refuse again.
+/// </para>
+/// <para>
 /// A stop ends no run of RegisterAI. It keeps the next one from starting and waits for the run
 /// under way: a RegisterAI that is ended in the middle of a change ends the app's own program
 /// with it, which can leave the change half made and a lock of the app's behind.
@@ -50,6 +55,9 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stopping = new();
+
+    /// <summary>The token of <see cref="_stopping"/>, which can still be asked once that is disposed.</summary>
+    private readonly CancellationToken _stopped;
     private readonly Lock _lock = new();
     private readonly string? _imagePath;
     private readonly IRegisterAi _tool;
@@ -81,6 +89,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
         _passWait = passWait ?? RegistrationPassLock.BackgroundWait;
+        _stopped = _stopping.Token;
     }
 
     /// <summary>Raised after each pass, from the thread that ran it.</summary>
@@ -113,8 +122,9 @@ internal sealed class SettingsFollower : IAsyncDisposable
     public RegistrationSettingsFile Settings => RegistrationSettingsFile.In(_dataRoot);
 
     /// <summary>
-    /// Asks for a start's pass and returns at once, so a start is never held up. The returned pass
-    /// never throws.
+    /// Asks for a start's pass and returns at once, so a start is never held up. The pass is made again
+    /// while it can do better a little later (<see cref="FollowOutcome.TryAgain"/>). The returned task ends
+    /// after the last pass, or when the background stops, and never throws.
     /// </summary>
     /// <remarks>
     /// It waits for a hook's pass as often as it has to, because nothing else follows the settings
@@ -122,11 +132,30 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// </remarks>
     public Task<FollowOutcome> FollowAfterStartingAsync() => Task.Run(async () =>
     {
-        while (true)
+        for (var tries = 1; ;)
         {
             var (outcome, mayComeFree) = await FollowOnceAsync(RegistrationIntent.Start).ConfigureAwait(false);
 
-            if (!mayComeFree)
+            if (mayComeFree)
+            {
+                continue;
+            }
+
+            if (!outcome.TryAgain)
+            {
+                return outcome;
+            }
+
+            // The pauses of an update that failed: they get longer, so that what does not pass costs little.
+            var pause = UpdateBudgets.FailedUpdateWait(tries++);
+
+            RegistrationLog.LooksAgain(_logger, pause.TotalMinutes);
+
+            try
+            {
+                await Task.Delay(pause, _clock, _stopped).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
             {
                 return outcome;
             }

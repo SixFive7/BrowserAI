@@ -1647,7 +1647,7 @@ internal sealed partial class PageRegistrationTests
             var expected = PageContent.Notice(
                 "warn",
                 $"BrowserAI could not set itself up in {name}",
-                $"{name} cannot use BrowserAI until it is set up. The next start of BrowserAI tries again.",
+                $"{name} cannot use BrowserAI until it is set up. BrowserAI tries again by itself, at its next start at the latest.",
                 PageContent.LinkButton("l-notice-" + app.Key, PageContent.Route(PageKind.Setup, view.Tab), "See the setup"),
                 alert: true);
 

@@ -82,6 +82,11 @@ internal sealed class FakeRegisterAi : IRegisterAi
     public HashSet<string> Failing { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>
+    /// Harnesses that are cut off while they write, by id, because RegisterAI's limit ran out. The entry stays as it was.
+    /// </summary>
+    public HashSet<string> OutOfTime { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>
     /// Those of <see cref="Failing"/> whose entry is gone all the same, by id: a removal that
     /// failed after it had removed, or a replacement whose second half was not made.
     /// </summary>
@@ -350,6 +355,14 @@ internal sealed class FakeRegisterAi : IRegisterAi
         return (place, Missing.Contains(client) ? 5 : 0);
     }
 
+    /// <summary>One command of a harness that failed: with its exit code, or cut off without one.</summary>
+    private static JsonObject Ran(FakeApp harness, int? exitCode) => new()
+    {
+        ["argv"] = new JsonArray(harness.Program, "mcp"),
+        ["exitCode"] = exitCode,
+        ["timedOut"] = exitCode is null,
+    };
+
     /// <summary>Which harness a result is about, and where its program and its entry are.</summary>
     private JsonObject PlaceOf(FakeApp harness) => new()
     {
@@ -448,9 +461,18 @@ internal sealed class FakeRegisterAi : IRegisterAi
 
         string? said = null;
         var advice = new List<JsonObject>();
+        var ran = new JsonArray();
 
-        if (action is "added" or "replaced" or "removed" && Failing.Contains(client))
+        if (action is "added" or "replaced" or "removed" && OutOfTime.Contains(client))
         {
+            error = $"{Path.GetFileName(harness.Program)} did not finish in time and was stopped while {(action is "removed" ? "removing" : "writing")} the entry.";
+            ran.Add(Ran(harness, exitCode: null));
+            action = "failed";
+            code = 1;
+        }
+        else if (action is "added" or "replaced" or "removed" && Failing.Contains(client))
+        {
+            ran.Add(Ran(harness, exitCode: 1));
             said = Printed;
 
             var words = string.Join(' ', Printed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).TrimEnd('.');
@@ -526,7 +548,7 @@ internal sealed class FakeRegisterAi : IRegisterAi
         place["before"] = before;
         place["action"] = action;
         place["after"] = Entry(afterState, client, afterApproval);
-        place["ran"] = new JsonArray();
+        place["ran"] = ran;
         place["said"] = said;
         place["advice"] = new JsonArray([.. advice]);
         place["manual"] = harness.ByHand is { } line ? verb is "register" ? $"{line} add browserai '--' '{command}'" : $"{line} remove browserai" : null;

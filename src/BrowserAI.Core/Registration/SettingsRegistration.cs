@@ -12,7 +12,8 @@ namespace BrowserAI.Registration;
 /// <param name="Clients">One per app RegisterAI answered about, in its order; empty when <paramref name="NotFollowed"/> is set, and where <paramref name="Problem"/> covers them all.</param>
 /// <param name="Wrote">Whether the pass had something to say, which is also when the record was written.</param>
 /// <param name="Problem">Why the run, or part of it, says nothing about any app (<see cref="RegistrationPass.Problem"/>), or <see langword="null"/>.</param>
-internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset At, string? NotFollowed, IReadOnlyList<ClientRegistration> Clients, bool Wrote, string? Problem = null)
+/// <param name="TryAgain">Whether the same pass can do better a little later (<see cref="RegistrationPass.TryAgain"/>).</param>
+internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset At, string? NotFollowed, IReadOnlyList<ClientRegistration> Clients, bool Wrote, string? Problem = null, bool TryAgain = false)
 {
     /// <summary>What the pass concluded for one app, or <see langword="null"/>.</summary>
     public ClientRegistration? For(string key) =>
@@ -117,7 +118,7 @@ internal static class SettingsRegistration
             {
                 // A build that is not installed: nothing of it is ever registered, and no RegisterAI is started to read either.
                 RegistrationLog.NotInstalledFollowsNothing(logger, resolution.Refusal);
-                return NotFollowed(intent, at, resolution.Refusal);
+                return NotFollowed(intent, at, resolution.Refusal) with { TryAgain = resolution.MayPass };
             }
 
             if (Stopped(target, stopping) is { } before)
@@ -154,14 +155,14 @@ internal static class SettingsRegistration
 
             await HookRegistration.WriteRecordAsync(dataRoot, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
 
-            return new FollowOutcome(intent, at, null, pass.Clients, Wrote: true, pass.Problem);
+            return new FollowOutcome(intent, at, null, pass.Clients, Wrote: true, pass.Problem, pass.TryAgain);
         }
 #pragma warning disable CA1031 // The pass's boundary: a start is never held up or failed by it, and the reason is a sentence.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
             RegistrationLog.PassFailed(logger, failure);
-            return NotFollowed(intent, at, $"Following the settings failed: {failure.Message}");
+            return NotFollowed(intent, at, $"Following the settings failed: {failure.Message}") with { TryAgain = true };
         }
     }
 

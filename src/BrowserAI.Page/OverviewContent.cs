@@ -112,7 +112,7 @@ internal static class OverviewContent
 
                 // Until a failed set-up is made, the app reaches no BrowserAI at all.
                 var (title, text) = failed
-                    ? ($"BrowserAI could not set itself up in {app}", $"{app} cannot use BrowserAI until it is set up. The next start of BrowserAI tries again.")
+                    ? ($"BrowserAI could not set itself up in {app}", $"{app} cannot use BrowserAI until it is set up. BrowserAI tries again by itself, at its next start at the latest.")
                     : client.UserScope.Unreadable is not null
                     ? ($"BrowserAI cannot tell how {app} is set up", $"Until it can, BrowserAI cannot say whether {app} reaches it.")
                     : stays
