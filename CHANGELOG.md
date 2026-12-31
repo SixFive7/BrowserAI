@@ -428,12 +428,12 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   BrowserAI gave up after half a second, and the session was missing from the list until an agent opened
   it again. It tries for 30 seconds now.
 
-- 🐛 **A closed session opens again while a virus scanner still reads the files of its last run.**
-  BrowserAI writes two small files for each start of a browser, and used their names again. While another
-  program had them open, the session could not be opened. Each start has files of its own now.
 - 🐛 **BrowserAI starts also when Windows does not let it list what its earlier runs left behind.**
   It did not start then, although all it wanted there was to clean up. That waits for the next start now.
 
+- 🐛 **A closed session opens again while a virus scanner still reads the files of its last run.**
+  BrowserAI writes two small files for each start of a browser, and used their names again. While another
+  program had them open, the session could not be opened. Each start has files of its own now.
 
 - 🐛 **A switch on the page about your AI apps no longer turns back for a moment.**
   Very rarely it showed its old position right after you turned it, until BrowserAI had read the
