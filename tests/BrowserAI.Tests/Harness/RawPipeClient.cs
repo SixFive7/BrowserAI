@@ -127,16 +127,18 @@ internal sealed class RawPipeClient : IAsyncDisposable
     /// </summary>
     public async Task<RawResponse> SendAsync(string method, JsonNode? parameters = null)
     {
-        var response = await AwaitAsync(await BeginAsync(method, parameters), method);
+        // From before the first answer, which can take as long as a call may.
         var began = Stopwatch.StartNew();
+        var response = await AwaitAsync(await BeginAsync(method, parameters), method);
 
         while (method is "tools/call" && StillRunning.Under(response.Envelope) is { } call)
         {
             if (began.Elapsed > TestDefaults.BrowserHang)
             {
-                throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after its first answer: {response.Envelope.ToJsonString()}");
+                throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after it was sent: {response.Envelope.ToJsonString()}");
             }
 
+            StillRunning.FollowedAgain((string?)parameters?["name"] ?? method, began.Elapsed);
             response = await AwaitAsync(await BeginAsync(method, StillRunning.Fetching(call, parameters)), method);
         }
 

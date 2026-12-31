@@ -140,7 +140,7 @@ internal sealed class SignInTaskTests
 
         var installed = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
 
-        await Assert.That(installed.SignInTask!.Change).IsEqualTo(TaskChange.Registered);
+        await Assert.That(installed.SignInTask!.Change).IsEqualTo(TaskChange.Registered).Because(installed.SignInTask.Detail);
         await Assert.That(installed.SignInTask.Name).IsEqualTo(name);
 
         var definition = XDocument.Parse(tasks.Registered[name]);
@@ -152,12 +152,12 @@ internal sealed class SignInTaskTests
 
         var updated = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
 
-        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.Registered);
+        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.Registered).Because(updated.SignInTask.Detail);
         await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsEqualTo(tasks.Registered[name]);
 
         var removed = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks);
 
-        await Assert.That(removed.SignInTask!.Change).IsEqualTo(TaskChange.Removed);
+        await Assert.That(removed.SignInTask!.Change).IsEqualTo(TaskChange.Removed).Because(removed.SignInTask.Detail);
         await Assert.That(tasks.Registered.IsEmpty).IsTrue();
         await Assert.That(string.Join(", ", tasks.Calls)).IsEqualTo($"register {name}, replace {name}, remove {name}");
         await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsNull();
@@ -215,21 +215,21 @@ internal sealed class SignInTaskTests
             return root;
         }
 
-        using (new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(image, FileAccess.Read))
         {
             await Assert.That((await RegistrationTarget.ResolveAsync(image)).Resolved).IsFalse().Because("the control: the program cannot be read");
 
-            var installed = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool, toastActivator: step, linkScheme: step);
+            var installed = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool, toastActivator: step, linkScheme: step, theTestHoldsTheProgram: true);
 
-            await Assert.That(installed.SignInTask?.Change).IsEqualTo(TaskChange.Registered);
+            await Assert.That(installed.SignInTask?.Change).IsEqualTo(TaskChange.Registered).Because(installed.SignInTask?.Detail ?? "no detail");
             await Assert.That(installed.PathEntry?.Change).IsEqualTo(UserPathChange.Added);
             await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsEqualTo(tasks.Registered.Values.Single());
 
             tool.Register("claude-code", image);
 
-            var removed = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks, tool, toastActivator: step, linkScheme: step);
+            var removed = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks, tool, toastActivator: step, linkScheme: step, theTestHoldsTheProgram: true);
 
-            await Assert.That(removed.SignInTask?.Change).IsEqualTo(TaskChange.Removed);
+            await Assert.That(removed.SignInTask?.Change).IsEqualTo(TaskChange.Removed).Because(removed.SignInTask?.Detail ?? "no detail");
             await Assert.That(removed.PathEntry).IsNotNull();
             await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsNull();
             await Assert.That(tool.UserEntry("claude-code")).IsNull();
@@ -261,7 +261,7 @@ internal sealed class SignInTaskTests
 
         var updated = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
 
-        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.Registered);
+        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.Registered).Because(updated.SignInTask.Detail);
         await Assert.That(ScratchLogonTasks.IsDisabled(tasks.Registered[name])).IsTrue().Because("the update enabled a task that a person had disabled");
         await Assert.That(tasks.Registered[name]).Contains(Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
         await Assert.That(ScratchLogonTasks.IsDisabled((await SignInTask.SavedDefinitionAsync(install.Path))!)).IsFalse();
@@ -317,7 +317,7 @@ internal sealed class SignInTaskTests
 
         var updated = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
 
-        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered);
+        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered).Because(updated.SignInTask.Detail);
         await Assert.That(updated.SignInTask.Detail).Contains("was deleted, and the update leaves it so");
         await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the update registered a task that a person had deleted");
         await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
@@ -383,15 +383,25 @@ internal sealed class SignInTaskTests
 
         var updated = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
 
-        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.Registered);
+        await Assert.That(updated.SignInTask!.Change).IsEqualTo(TaskChange.Registered).Because(updated.SignInTask.Detail);
         await Assert.That(ScratchLogonTasks.IsDisabled(tasks.Registered[name])).IsTrue().Because("the update enabled a task that a person had disabled");
         await Assert.That(tasks.Registered[name]).Contains(Path.Combine(install.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName));
         await Assert.That(ScratchLogonTasks.IsDisabled((await SignInTask.SavedDefinitionAsync(install.Path))!)).IsFalse();
     }
 
     /// <summary>What a background leaves in its data folder when it runs. Only a background installs an update.</summary>
-    private static async Task ABackgroundRunsAsync(string dataRoot, string installRoot) =>
-        _ = await BackgroundRecord.StartedAsync(BackgroundRecord.PathFor(dataRoot, BackgroundPipe.NameFor(installRoot, dataRoot)), "9.9.9", "image", DateTimeOffset.UtcNow);
+    private static async Task ABackgroundRunsAsync(string dataRoot, string installRoot)
+    {
+        var record = BackgroundRecord.PathFor(dataRoot, BackgroundPipe.NameFor(installRoot, dataRoot));
+
+        // It replaces a record that is there, and gives a virus scanner two seconds to let that one go.
+        if (File.Exists(record))
+        {
+            await (await TestFiles.OpenAloneAsync(record, FileAccess.Read)).DisposeAsync();
+        }
+
+        _ = await BackgroundRecord.StartedAsync(record, "9.9.9", "image", DateTimeOffset.UtcNow);
+    }
 
     /// <summary>Asks for the background as the start after an update does, with what is on disk.</summary>
     private static Task<bool> AfterAnUpdateAsync(string installRoot, string dataRoot, string name, ScratchLogonTasks tasks, CapturingLoggerProvider log) =>
@@ -419,7 +429,9 @@ internal sealed class SignInTaskTests
         {
             var atOnce = new ScratchLogonTasks();
 
-            await Assert.That((await HookAsync(RegistrationIntent.Update, await InstalledLayout.CreateAsync(answered.Path), data.Path, atOnce)).SignInTask!.Change).IsEqualTo(TaskChange.Registered);
+            var registered = await HookAsync(RegistrationIntent.Update, await InstalledLayout.CreateAsync(answered.Path), data.Path, atOnce);
+
+            await Assert.That(registered.SignInTask!.Change).IsEqualTo(TaskChange.Registered).Because(registered.SignInTask.Detail);
             await Assert.That(atOnce.Registered.ContainsKey(SignInTask.NameFor(ScratchLogonTasks.AppId, answered.Path))).IsTrue();
         }
 
@@ -429,7 +441,9 @@ internal sealed class SignInTaskTests
         var name = SignInTask.NameFor(ScratchLogonTasks.AppId, install.Path);
         var refusing = new ScratchLogonTasks { FailWith = "The Task Scheduler could not replace it: the scheduler did not answer within 5 s." };
 
-        await Assert.That((await HookAsync(RegistrationIntent.Update, image, data.Path, refusing)).SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        var late = await HookAsync(RegistrationIntent.Update, image, data.Path, refusing);
+
+        await Assert.That(late.SignInTask!.Change).IsEqualTo(TaskChange.Failed).Because(late.SignInTask.Detail);
 
         // The scheduler answers by the time of the start.
         var tasks = new ScratchLogonTasks();
@@ -445,7 +459,9 @@ internal sealed class SignInTaskTests
         await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
         await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the start after a failed update registered a task that a person had deleted");
 
-        await Assert.That((await HookAsync(RegistrationIntent.Update, image, data.Path, tasks)).SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered);
+        var next = await HookAsync(RegistrationIntent.Update, image, data.Path, tasks);
+
+        await Assert.That(next.SignInTask!.Change).IsEqualTo(TaskChange.NotRegistered).Because(next.SignInTask.Detail);
         await Assert.That(await AfterAnUpdateAsync(install.Path, data.Path, name, tasks, log)).IsFalse();
         await Assert.That(tasks.Registered.IsEmpty).IsTrue();
     }
@@ -465,7 +481,7 @@ internal sealed class SignInTaskTests
 
         var outcome = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
 
-        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed).Because(outcome.SignInTask.Detail);
         await Assert.That(outcome.IsWhatWasAskedFor).IsTrue();
         await Assert.That(outcome.PathEntry).IsNotNull();
         await Assert.That(await SignInTask.SavedDefinitionAsync(install.Path)).IsNotNull()
@@ -640,7 +656,7 @@ internal sealed class SignInTaskTests
 
         var removed = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks);
 
-        await Assert.That(removed.SignInTask!.Change).IsEqualTo(TaskChange.Removed);
+        await Assert.That(removed.SignInTask!.Change).IsEqualTo(TaskChange.Removed).Because(removed.SignInTask.Detail);
 
         await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"register {name} | replace {name} | remove {name}");
 
@@ -671,7 +687,7 @@ internal sealed class SignInTaskTests
 
         var outcome = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
 
-        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed).Because(outcome.SignInTask.Detail);
 
         var saved = await SignInTask.SavedDefinitionAsync(install.Path);
 
@@ -707,14 +723,14 @@ internal sealed class SignInTaskTests
         var installed = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks);
 
         await Assert.That(tasks.Registered.ContainsKey(name)).IsTrue().Because("the scheduler was not asked to register the task");
-        await Assert.That(installed.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(installed.SignInTask!.Change).IsEqualTo(TaskChange.Failed).Because(installed.SignInTask.Detail);
         await Assert.That(installed.SignInTask.Detail)
             .StartsWith($"The task '{name}' is registered. Its saved copy, {SignInTask.SavedDefinitionFileName}, could not be written: ");
 
         var removed = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks);
 
         await Assert.That(tasks.Registered.IsEmpty).IsTrue().Because("the scheduler was not asked to remove the task");
-        await Assert.That(removed.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(removed.SignInTask!.Change).IsEqualTo(TaskChange.Failed).Because(removed.SignInTask.Detail);
         await Assert.That(removed.SignInTask.Detail)
             .StartsWith($"The task '{name}' is removed. Its saved copy, {SignInTask.SavedDefinitionFileName}, could not be deleted: ");
 
@@ -729,7 +745,7 @@ internal sealed class SignInTaskTests
 
         var thrown = await HookAsync(RegistrationIntent.Install, image, data.Path, new ThrowingScheduler());
 
-        await Assert.That(thrown.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(thrown.SignInTask!.Change).IsEqualTo(TaskChange.Failed).Because(thrown.SignInTask.Detail);
         await Assert.That(thrown.SignInTask.Detail).IsEqualTo($"The task '{name}' was not changed: {ThrowingScheduler.Message}");
         await Assert.That(File.Exists(Path.Combine(install.Path, SignInTask.SavedDefinitionFileName))).IsFalse();
     }
@@ -814,6 +830,7 @@ internal sealed class SignInTaskTests
 
         var name = SignInTask.NameFor(ReleaseLayout.TestPackId, root.Path);
         var image = Path.Combine(root.Path, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName);
+        TaskReport removed;
 
         try
         {
@@ -850,13 +867,16 @@ internal sealed class SignInTaskTests
         }
         finally
         {
-            var removed = await PatientScheduler.Real.RemoveAsync(name);
-
-            await Assert.That(removed.Change).IsEqualTo(TaskChange.Removed).Because(removed.Detail);
+            // Asserted behind this block, because a failure in here takes the place of the one that led here.
+            removed = await PatientScheduler.Real.RemoveAsync(name);
         }
 
+        await Assert.That(removed.Change).IsEqualTo(TaskChange.Removed).Because(removed.Detail);
         await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
-        await Assert.That((await PatientScheduler.Real.RemoveAsync(name)).Change).IsEqualTo(TaskChange.Absent);
+
+        var absent = await PatientScheduler.Real.RemoveWhatIsNotThereAsync(name);
+
+        await Assert.That(absent.Change).IsEqualTo(TaskChange.Absent).Because(absent.Detail);
 
         // A task that is gone is made by a replacement only when that is asked for.
         var none = SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path);
@@ -888,6 +908,8 @@ internal sealed class SignInTaskTests
     [Test]
     public async Task ASchedulerThatDoesNotAnswerInTimeIsAskedAgainAndAnyOtherAnswerIsTheOneJudged()
     {
+        _ = Patience.KeepApart();
+
         var clock = new ManualClock();
         var late = ScheduledTasks.Failed("register 'x'", "the scheduler did not answer within 5 s");
         var refused = ScheduledTasks.Failed("register 'x'", "Access is denied.");
@@ -908,6 +930,10 @@ internal sealed class SignInTaskTests
 
         var absent = new SlowScheduler(clock, (TimeSpan.Zero, new TaskReport(TaskChange.Absent, "x")));
         await Assert.That((await new PatientScheduler(absent, clock).RemoveAsync("x")).Change).IsEqualTo(TaskChange.Absent);
+
+        // A test that expects no task gets the scheduler's own answer, also after a late one.
+        var absentLate = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Absent, "x")));
+        await Assert.That((await new PatientScheduler(absentLate, clock).RemoveWhatIsNotThereAsync("x")).Change).IsEqualTo(TaskChange.Absent);
 
         // A start that ran past the bound can still come: it is not asked for again, and counts as made.
         var startedLate = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Started, "x")));
@@ -932,6 +958,64 @@ internal sealed class SignInTaskTests
         var never = new SlowScheduler(clock, [.. Enumerable.Repeat((TimeSpan.FromMinutes(4), late), 9)]);
         await Assert.That(await new PatientScheduler(never, clock).RegisterAsync("x", "<Task />")).IsEqualTo(late);
         await Assert.That(never.Left).IsEqualTo(6);
+    }
+
+    /// <summary>
+    /// A call that ran past the bound can still do its work. The next ask waits for its end, so that a late first
+    /// registration never lands on what a test did after the second.
+    /// </summary>
+    [Test]
+    public async Task ASchedulerThatWasLateIsAskedAgainOnlyWhenItsLateCallHasEnded()
+    {
+        _ = Patience.KeepApart();
+
+        var clock = new ManualClock();
+        var late = ScheduledTasks.Failed("register 'x'", "the scheduler did not answer within 5 s");
+        var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waitedFor = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var slow = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Registered, "x")));
+        var patient = new PatientScheduler(slow, clock, () =>
+        {
+            waitedFor.SetResult();
+            return ended.Task;
+        });
+
+        var registering = patient.RegisterAsync("x", "<Task />");
+
+        await waitedFor.Task.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(slow.Left).IsEqualTo(1);
+        await Assert.That(registering.IsCompleted).IsFalse();
+
+        ended.SetResult(true);
+
+        await Assert.That((await registering.WaitAsync(TestDefaults.InProcessHang)).Change).IsEqualTo(TaskChange.Registered);
+        await Assert.That(slow.Left).IsEqualTo(0);
+
+        // One whose late call never ends is not asked again. Its last answer says why.
+        var stuck = new SlowScheduler(clock, (ScheduledTasks.CallBound, late), (TimeSpan.Zero, new TaskReport(TaskChange.Registered, "x")));
+
+        await Assert.That(await new PatientScheduler(stuck, clock, () => Task.FromResult(false)).RegisterAsync("x", "<Task />")).IsEqualTo(late);
+        await Assert.That(stuck.Left).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// The harness knows a call to the scheduler that still runs by the name of its thread. With another name it would
+    /// find none, and ask again too early.
+    /// </summary>
+    [Test]
+    public async Task ACallToTheSchedulerRunsOnAThreadThatTheHarnessKnowsByItsName()
+    {
+        IReadOnlyList<string> meanwhile = [];
+
+        _ = await PatientScheduler.ReadAsync(() => ScheduledTasks.CallAsync("look at the threads", folder =>
+        {
+            meanwhile = ThreadDescriptions.Of(Environment.ProcessId);
+
+            return new TaskReport(TaskChange.Absent, "looked");
+        }));
+
+        await Assert.That(meanwhile).Contains(PatientScheduler.CallThread);
     }
 
     /// <summary>
@@ -1081,6 +1165,10 @@ internal sealed class SignInTaskTests
     }
 
     /// <summary>Runs one hook against a scratch install, a scratch data root and a scratch PATH.</summary>
+    /// <remarks>
+    /// The hook reads the program and replaces or deletes the task's saved copy, and gives each a second at most. Both
+    /// were just written, so it starts once no virus scanner has them open.
+    /// </remarks>
     private static async Task<HookOutcome> HookAsync(
         RegistrationIntent intent,
         string image,
@@ -1089,8 +1177,20 @@ internal sealed class SignInTaskTests
         IRegisterAi? tool = null,
         InstallerSettings? settings = null,
         Func<RegistrationIntent, string, string>? toastActivator = null,
-        Func<RegistrationIntent, string, string>? linkScheme = null) =>
-        await HookRegistration.RunAsync(
+        Func<RegistrationIntent, string, string>? linkScheme = null,
+        bool theTestHoldsTheProgram = false)
+    {
+        var saved = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(image))!, SignInTask.SavedDefinitionFileName);
+
+        foreach (var file in theTestHoldsTheProgram ? [saved] : (string[])[image, saved])
+        {
+            if (File.Exists(file))
+            {
+                await (await TestFiles.OpenAloneAsync(file, FileAccess.Read)).DisposeAsync();
+            }
+        }
+
+        return await HookRegistration.RunAsync(
             intent,
             "9.9.9",
             image,
@@ -1104,11 +1204,16 @@ internal sealed class SignInTaskTests
             settings: settings,
             toastActivator: toastActivator,
             linkScheme: linkScheme);
+    }
 
     /// <summary>The command and arguments of the one registration that RegisterAI was asked for: all after <c>--</c>.</summary>
     private static string RegisteredCommand(FakeRegisterAi tool)
     {
-        var call = tool.Calls.Single(arguments => arguments[0] is "register");
+        // The calls that there were say more than a sequence with no element.
+        if (tool.Calls.Where(arguments => arguments[0] is "register").ToList() is not [var call])
+        {
+            throw new InvalidOperationException($"RegisterAI was not asked for one registration, but for: {string.Join("; ", tool.Calls.Select(arguments => string.Join(' ', arguments)).DefaultIfEmpty("nothing"))}");
+        }
 
         return string.Join(" | ", call.Skip(call.ToList().IndexOf("--") + 1));
     }

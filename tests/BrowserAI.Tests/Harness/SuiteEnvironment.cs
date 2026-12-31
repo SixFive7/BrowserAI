@@ -221,10 +221,10 @@ internal static class SuiteEnvironment
     private static readonly Lazy<Task<ClientsFound>> ClientsRegisterAiFinds = new(AskRegisterAiAsync);
 
     /// <summary>
-    /// RegisterAI's <c>--timeout</c> for a second ask: twice the product's own. The extra time is
-    /// for Codex's list, which is the one client that a status runs.
+    /// RegisterAI's <c>--timeout</c> for a second ask: one that only a hang runs past. It is one call at the end of a
+    /// run, and a run whose tests are all green is refused when this one does not answer.
     /// </summary>
-    internal static TimeSpan SecondAskTimeout { get; } = McpRegistrar.ToolTimeout * 2;
+    internal static TimeSpan SecondAskTimeout { get; } = TestDefaults.RegisterAiTimeout;
 
     /// <summary>
     /// How long the second ask is waited for: a whole product <c>--timeout</c> past RegisterAI's
@@ -235,7 +235,7 @@ internal static class SuiteEnvironment
     /// running and waits up to five seconds more for that client's output, read in its source. A
     /// wait that ends RegisterAI while it starts a client can leave that client suspended.
     /// </remarks>
-    internal static TimeSpan SecondAskWait { get; } = SecondAskTimeout + McpRegistrar.ToolTimeout;
+    internal static TimeSpan SecondAskWait { get; } = TestDefaults.RegisterAiWait;
 
     private static async Task<ClientsFound> AskRegisterAiAsync()
     {
@@ -247,10 +247,7 @@ internal static class SuiteEnvironment
             return new ClientsFound(missing, missing);
         }
 
-        // Beside the scratch folder and not in it, because the first test that asks for that folder
-        // sweeps it, also while this runs. No sweep here: a child test host comes here too, and it
-        // would delete its parent's live folders.
-        var homes = Path.Combine(Path.GetDirectoryName(ScratchRoot.PathAsComposed)!, $"client-search-{Guid.NewGuid():N}");
+        var homes = await ScratchRoot.CreateForAQuestionAsync("client-search");
 
         try
         {
@@ -258,7 +255,7 @@ internal static class SuiteEnvironment
         }
         finally
         {
-            _ = ScratchDirectory.RemoveTree(homes);
+            _ = ScratchRoot.RemoveOwned(homes);
         }
     }
 
@@ -281,6 +278,7 @@ internal static class SuiteEnvironment
 
         if (first.TimedOut)
         {
+            Patience.AskedAgain("RegisterAI, which clients are installed", ProcessBounds.RegisterAiBudget);
             run = await tool.RunAsync(StatusArguments(SecondAskTimeout), SecondAskWait);
             how = $"the first ask did not finish within {Seconds(ProcessBounds.RegisterAiBudget)} and was stopped, and the second, given {Seconds(SecondAskWait)}, answered";
         }

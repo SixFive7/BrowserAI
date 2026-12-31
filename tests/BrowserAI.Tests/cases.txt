@@ -77,6 +77,7 @@ FolderWeightTests 3
 ForbiddenDependencyTests 5
 ForegroundLockTests 3
 GateDriverTests 66
+HarnessHelperTests 7
 HeadedUserAgentTests 14
 HeadlessBinaryTests 2
 HigherPackTests 8
@@ -201,7 +202,7 @@ SessionTimeZoneTests 16
 SessionToolTests 10
 SettingsHoldBackTests 47
 SettingsRegistrationTests 51
-SignInTaskTests 37
+SignInTaskTests 39
 SlowCallTests 45
 SqliteStorageTests 29
 SqliteTargetsTests 1

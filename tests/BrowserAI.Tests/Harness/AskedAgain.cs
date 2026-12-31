@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -22,6 +23,13 @@ namespace BrowserAI.Tests.Harness;
 /// <param name="Said">What every answer said, in order, for a failure message.</param>
 internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
 {
+    /// <summary>
+    /// The result of the last answer. An answer with an error of the protocol has none, and then the failure says what
+    /// every answer said.
+    /// </summary>
+    public JsonObject Result => Envelope["result"] as JsonObject
+        ?? throw new InvalidOperationException($"The answer has no result.{Environment.NewLine}{Said}");
+
     /// <summary>
     /// Asks until the answer is not upstream's action timeout, or until the hang detector runs out.
     /// </summary>
@@ -44,6 +52,11 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
             // Written on every run and not only on a failure, so that a report shows how close this
             // call came to the limit.
             await (TestContext.Current?.OutputWriter.WriteLineAsync($"{tool} answered in {took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms{(timedOut ? ", with upstream's action timeout, so it is asked for again" : string.Empty)}") ?? Task.CompletedTask);
+
+            if (timedOut)
+            {
+                Patience.AskedAgain(tool, SessionTimes.ActionLimit);
+            }
 
             if (!timedOut || asking.Elapsed > TestDefaults.ProcessHang)
             {

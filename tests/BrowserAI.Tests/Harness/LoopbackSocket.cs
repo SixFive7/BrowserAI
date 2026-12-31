@@ -33,6 +33,7 @@ internal static class LoopbackSocket
             }
             catch (SocketException lost) when (lost.SocketErrorCode is SocketError.TimedOut)
             {
+                Patience.AskedAgain("a connection on this PC", "Windows' own limit");
                 socket.Dispose();
             }
             catch

@@ -90,21 +90,29 @@ internal static class KeptOnRed
     public static async Task MoveOnceReleasedAsync(string from, string to, Action? whenHeld = null)
     {
         var waited = Stopwatch.StartNew();
+        string? held = null;
 
         while (true)
         {
             try
             {
                 Directory.Move(from, to);
+
+                if (held is not null)
+                {
+                    Patience.WaitedFor(held, waited.Elapsed);
+                }
+
                 return;
             }
-            catch (Exception held) when (held is UnauthorizedAccessException or (IOException and not DirectoryNotFoundException))
+            catch (Exception refused) when (refused is UnauthorizedAccessException or (IOException and not DirectoryNotFoundException))
             {
+                // Once, because looking through a browser's profile takes a while.
+                held ??= WhatIsHeldIn(from);
+
                 if (waited.Elapsed > TestDefaults.ProcessHang)
                 {
-                    throw new TimeoutException(
-                        $"something still held '{from}' {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after the first try, so it could not be renamed",
-                        held);
+                    throw new TimeoutException($"'{from}' could not be renamed. {Patience.RanOut(held, waited.Elapsed, TestDefaults.ProcessHang)}.", refused);
                 }
 
                 whenHeld?.Invoke();
@@ -154,7 +162,17 @@ internal static class KeptOnRed
 
     /// <summary>The folder, or something in it, that this process has open.</summary>
     private static string? OpenInThisProcess(string folder) =>
+        OpenIn(folder).FirstOrDefault(static path => FileUsers.Of(path).Contains(Environment.ProcessId));
+
+    /// <summary>What in a folder somebody has open, and who, for a sentence about a wait.</summary>
+    private static string WhatIsHeldIn(string folder) =>
+        OpenIn(folder).FirstOrDefault() is { } path
+            ? $"'{Path.GetFileName(path)}' in '{Path.GetFileName(folder)}' held by {TestFiles.HoldersOf(path)}"
+            : $"'{Path.GetFileName(folder)}' held by somebody who had let go when it was asked who";
+
+    /// <summary>The folder and everything in it that somebody has open.</summary>
+    private static IEnumerable<string> OpenIn(string folder) =>
         Directory.GetFileSystemEntries(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
             .Append(folder)
-            .FirstOrDefault(static path => FileUsers.IsOpenElsewhere(path) && FileUsers.Of(path).Contains(Environment.ProcessId));
+            .Where(FileUsers.IsOpenElsewhere);
 }

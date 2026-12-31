@@ -232,7 +232,8 @@ internal sealed record SliceRun(
                 .Select(block => (string?)block!["text"] ?? string.Empty));
 
         // The answer has `- [Title](path)`. The path is absolute or relative to the output folder,
-        // and Path.Combine handles both. A target without an extension is no file.
+        // and Path.Combine handles both. A target without an extension is no file. It ends at the last
+        // parenthesis of its line, because a folder's name can hold one: Playwright escapes nothing.
         foreach (var line in text.Split('\n'))
         {
             var opened = line.IndexOf("](", StringComparison.Ordinal);
@@ -242,9 +243,9 @@ internal sealed record SliceRun(
                 continue;
             }
 
-            var closed = line.IndexOf(')', opened + 2, StringComparison.Ordinal);
+            var closed = line.LastIndexOf(')');
 
-            if (closed < 0)
+            if (closed < opened)
             {
                 continue;
             }
@@ -315,8 +316,15 @@ internal sealed record SliceRun(
                 .Where(process => ProcessIdentity.IsAlive(process.ProcessId, process.CreatedFileTime))
                 .ToList();
 
-            if (alive.Count is 0 || deadline.Elapsed > patience)
+            if (alive.Count is 0)
             {
+                Patience.WaitedFor("the end of node and the browser after BrowserAI was ended from outside", deadline.Elapsed);
+                return alive;
+            }
+
+            if (deadline.Elapsed > patience)
+            {
+                _ = Patience.RanOut("the end of node and the browser after BrowserAI was ended from outside", deadline.Elapsed, patience);
                 return alive;
             }
 

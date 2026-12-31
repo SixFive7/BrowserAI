@@ -15,13 +15,23 @@ namespace BrowserAI.Tests.Harness;
 internal static class ProbeReport
 {
     /// <summary>Waits for a probe's report and parses it.</summary>
-    public static async Task<JsonNode> ReadAsync(string path, TimeSpan patience)
+    /// <param name="path">The report.</param>
+    /// <param name="patience">How long to wait at most.</param>
+    /// <param name="ended">
+    /// What the probe left when it has ended, or <see langword="null"/> while it runs. With it the wait is over as
+    /// soon as nobody is left to write the report, and the failure has the probe's own words.
+    /// </param>
+    public static async Task<JsonNode> ReadAsync(string path, TimeSpan patience, Func<Task<string?>>? ended = null)
     {
         var clock = Stopwatch.StartNew();
         var lastFailure = "it never appeared";
+        string? last = null;
 
-        while (clock.Elapsed < patience)
+        while (true)
         {
+            // Asked before the read, because a probe can write its report and end in between.
+            var left = ended is null ? null : await ended();
+
             try
             {
                 await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous);
@@ -29,6 +39,7 @@ internal static class ProbeReport
 
                 if (JsonNode.Parse(await reader.ReadToEndAsync()) is { } parsed)
                 {
+                    Patience.WaitedFor($"the report {Path.GetFileName(path)} of a probe", clock.Elapsed);
                     return parsed;
                 }
 
@@ -40,10 +51,21 @@ internal static class ProbeReport
                 lastFailure = failure.Message;
             }
 
+            // Read once more after the probe was seen to have ended: something else can hold a new file for a moment.
+            if (left is not null && last is not null && !File.Exists(path))
+            {
+                throw new InvalidOperationException($"The probe ended without its report '{path}'. {left}");
+            }
+
+            last = left;
+
+            if (clock.Elapsed > patience)
+            {
+                throw new TimeoutException($"{Patience.RanOut($"the report {path} of a probe", clock.Elapsed, patience)}: {lastFailure}");
+            }
+
             await Task.Delay(10);
         }
-
-        throw new TimeoutException($"'{path}' was not readable within {patience}: {lastFailure}");
     }
 
     /// <summary>Reads a report's text once, or <see langword="null"/> while it is absent or held.</summary>

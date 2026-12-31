@@ -140,7 +140,8 @@ internal sealed class Patience
     private static string? RunningTest() =>
         TestContext.Current?.Metadata.TestDetails is { } test ? $"{test.ClassType.Name}.{test.TestName}" : null;
 
-    private static void Say(string line)
+    /// <summary>Says something in the running test's own output, where one runs.</summary>
+    public static void Say(string line)
     {
         if (TestContext.Current?.OutputWriter is not { } writer)
         {

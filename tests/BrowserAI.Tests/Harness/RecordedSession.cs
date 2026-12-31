@@ -36,11 +36,14 @@ internal static class RecordedSession
         {
             if ((await LogOfAsync(directory)).LastOrDefault(entry => entry.Tool == tool) is { Outcome: not SessionStore.InFlight } row)
             {
+                Patience.WaitedFor($"the outcome of '{tool}' in the session's log", waited.Elapsed);
                 return row;
             }
 
-            await Assert.That(waited.Elapsed).IsLessThan(TestDefaults.InProcessHang)
-                .Because($"the row for '{tool}' never settled, so its outcome would be about a call that never came back");
+            if (waited.Elapsed > TestDefaults.InProcessHang)
+            {
+                throw new TimeoutException($"The row for '{tool}' never settled, so its outcome would be about a call that never came back. {Patience.RanOut($"the outcome of '{tool}' in the session's log", waited.Elapsed, TestDefaults.InProcessHang)}.");
+            }
 
             await Task.Delay(10);
         }

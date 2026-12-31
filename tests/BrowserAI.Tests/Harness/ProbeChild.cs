@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using Microsoft.Extensions.Logging;
@@ -129,34 +127,7 @@ internal sealed class ProbeChild : IAsyncDisposable
 
     private static async Task<JsonObject> WaitForReportAsync(string reportPath)
     {
-        var deadline = Stopwatch.StartNew();
-
-        while (deadline.Elapsed < Patience)
-        {
-            if (File.Exists(reportPath))
-            {
-                try
-                {
-                    var text = await File.ReadAllTextAsync(reportPath).ConfigureAwait(false);
-
-                    if (JsonNode.Parse(text) is JsonObject report)
-                    {
-                        return report;
-                    }
-                }
-                catch (JsonException)
-                {
-                    // Read in the middle of the write. Read again.
-                }
-                catch (IOException)
-                {
-                    // The child still has the file open. Read again.
-                }
-            }
-
-            await Task.Delay(25).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException($"The probe child never wrote '{reportPath}'.");
+        // Through ProbeReport, which reads again while the child still writes or has the file open.
+        return (await ProbeReport.ReadAsync(reportPath, Patience).ConfigureAwait(false)).AsObject();
     }
 }

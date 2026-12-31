@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
+using BrowserAI.Relay;
 using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
@@ -48,6 +49,21 @@ internal static class StillRunning
         }
 
         return parameters;
+    }
+
+    /// <summary>Reports that a call's result is fetched after an answer that the call still runs.</summary>
+    /// <remarks>
+    /// A test can move the clock that the limit is counted on. Its call took less than the limit in fact, and says
+    /// nothing about the PC.
+    /// </remarks>
+    /// <param name="tool">The tool that was called.</param>
+    /// <param name="sinceItWasSent">How long ago in fact.</param>
+    public static void FollowedAgain(string tool, TimeSpan sinceItWasSent)
+    {
+        if (sinceItWasSent >= RelayConstants.AnswerWithin)
+        {
+            Patience.AskedAgain(tool, RelayConstants.AnswerWithin);
+        }
     }
 
     /// <summary>The text, or <see langword="null"/> for one that holds half a character, which a child may send and BrowserAI never writes.</summary>

@@ -33,9 +33,19 @@ internal static class LingeringOutputProbe
             ArgumentList = { "registerai-holder", holdSeconds },
         }) ?? throw new InvalidOperationException("The holder did not start.");
 
-        await File.WriteAllTextAsync(
-            reportPath,
-            string.Create(CultureInfo.InvariantCulture, $"{holder.Id} {holder.StartTime.ToUniversalTime().ToFileTimeUtc()}"));
+        try
+        {
+            await File.WriteAllTextAsync(
+                reportPath,
+                string.Create(CultureInfo.InvariantCulture, $"{holder.Id} {holder.StartTime.ToUniversalTime().ToFileTimeUtc()}"));
+        }
+        catch
+        {
+            // Without the report no test knows the holder, and it would hold the output for as long as it was told to.
+            // Ended through the handle of its start, so it is surely this one.
+            holder.Kill();
+            throw;
+        }
 
         return 0;
     }

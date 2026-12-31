@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 
@@ -53,7 +54,7 @@ internal static class PlantedProbe
         _ = Directory.CreateDirectory(workingDirectory);
         var report = Path.Combine(workingDirectory, $"window-{Guid.NewGuid():N}.json");
 
-        _ = await scope.LaunchAsync(
+        var probe = await scope.LaunchAsync(
             executablePath,
             workingDirectory,
             "window",
@@ -62,7 +63,7 @@ internal static class PlantedProbe
             report,
             suppress ? "suppress" : "answer");
 
-        var published = await ProbeReport.ReadAsync(report, TestDefaults.ProcessHang).ConfigureAwait(false);
+        var published = await scope.ReportOfAsync(probe, report, TestDefaults.ProcessHang).ConfigureAwait(false);
 
         return (string?)published["error"] is { } failure
             ? throw new InvalidOperationException($"The window probe could not publish '{title}': {failure}")
@@ -76,23 +77,29 @@ internal static class PlantedProbe
     /// </summary>
     public static async Task WaitUntilDetectableAsync(IReadOnlyCollection<string> images, int processId)
     {
-        var deadline = DateTime.UtcNow + TestDefaults.ProcessHang;
+        var waited = Stopwatch.StartNew();
 
-        while (DateTime.UtcNow < deadline)
+        while (true)
         {
             using (var scan = BrowserProcesses.ScanFor(images))
             {
                 if (scan.Candidates.Any(candidate => candidate.ProcessId == processId))
                 {
+                    Patience.WaitedFor("a planted process in the product's own scan", waited.Elapsed);
                     return;
                 }
+            }
+
+            if (waited.Elapsed > TestDefaults.ProcessHang)
+            {
+                break;
             }
 
             await Task.Delay(25).ConfigureAwait(false);
         }
 
         throw new InvalidOperationException(
-            $"Process {processId} never became visible to the product's own detection under {string.Join(", ", images)}. "
+            $"Process {processId} never became visible to the product's own detection under {string.Join(", ", images)}: {Patience.RanOut("a planted process in the product's own scan", waited.Elapsed, TestDefaults.ProcessHang)}. "
             + "Without it, a test about what the sweep does would be asserting against an empty answer.");
     }
 

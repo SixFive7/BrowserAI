@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 
@@ -21,6 +22,10 @@ internal static class LockFiles
     {
         await LockFile.WriteAsync(path, holder);
 
-        return await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path));
+        var waited = Stopwatch.StartNew();
+        var hold = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path));
+
+        Patience.WaitedFor($"'{Path.GetFileName(path)}', which somebody passing through held", waited.Elapsed);
+        return hold;
     }
 }

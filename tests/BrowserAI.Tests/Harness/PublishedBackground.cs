@@ -101,6 +101,8 @@ internal static class PublishedBackground
             await Task.Delay(25);
         }
 
+        Patience.WaitedFor("the start of a published background, up to its pipe and its record", waited.Elapsed);
+
         return (background, standardErrorPump);
     }
 

@@ -47,6 +47,7 @@ internal static class LauncherWait
         {
             if (File.Exists(donePath))
             {
+                Patience.WaitedFor("the done marker of the launcher", deadline.Elapsed);
                 return;
             }
 

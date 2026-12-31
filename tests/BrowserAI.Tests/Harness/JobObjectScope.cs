@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 using BrowserAI.Protocol;
 
@@ -104,6 +105,12 @@ internal sealed class JobObjectScope(bool isShared = false) : IDisposable
             // Not in time is said below, so that it does not look as if the child wrote nothing.
             _ = await Waits.WaitForAsync(() => ended.IsCompleted || (waited.Elapsed >= DrainPatience && saysItsLastLine()), limit);
             drained = ended.IsCompleted;
+
+            // A part of the text looks like all of it.
+            if (!drained)
+            {
+                Patience.Say($"process {processId.ToString(CultureInfo.InvariantCulture)} had not closed its two streams after {Patience.Seconds(waited.Elapsed)}, so what it said can be cut off");
+            }
         }
 
         lock (said)
@@ -126,6 +133,19 @@ internal sealed class JobObjectScope(bool isShared = false) : IDisposable
                 return lastLine is not null && said.ToString().Contains(lastLine, StringComparison.Ordinal);
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the report of a process of this scope. One that ended without it fails at once, with its exit code and
+    /// what it said.
+    /// </summary>
+    public Task<JsonNode> ReportOfAsync(LaunchedProcess process, string path, TimeSpan patience)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+
+        return ProbeReport.ReadAsync(path, patience, async () => process.HasExited
+            ? $"It ended with exit code {process.TryReadExitCode()?.ToString(CultureInfo.InvariantCulture) ?? "<not readable>"} and said: {await SaidByAsync(process.Id)}"
+            : null);
     }
 
     /// <summary>Every process that Windows says is in this job now.</summary>

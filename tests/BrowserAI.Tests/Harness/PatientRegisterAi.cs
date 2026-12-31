@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Registration;
 
@@ -20,7 +21,7 @@ internal sealed class PatientRegisterAi(IRegisterAi inner) : IRegisterAi
     public string Executable => inner.Executable;
 
     /// <inheritdoc />
-    public Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+    public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
     {
         string[] patient = [.. arguments];
         var timeout = Array.IndexOf(patient, "--timeout");
@@ -30,6 +31,15 @@ internal sealed class PatientRegisterAi(IRegisterAi inner) : IRegisterAi
             patient[timeout + 1] = TestDefaults.RegisterAiTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);
         }
 
-        return inner.RunAsync(patient, TestDefaults.RegisterAiWait);
+        var began = Stopwatch.StartNew();
+        var run = await inner.RunAsync(patient, TestDefaults.RegisterAiWait);
+
+        if (began.Elapsed > budget)
+        {
+            Patience.AskedAgain("RegisterAI, which was let go on", budget);
+        }
+
+        Patience.WaitedFor($"RegisterAI {arguments.FirstOrDefault()}", began.Elapsed);
+        return run;
     }
 }

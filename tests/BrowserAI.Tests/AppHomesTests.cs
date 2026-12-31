@@ -537,9 +537,9 @@ internal sealed class AppHomesTests
     /// <summary>What the payload's RegisterAI says about itself.</summary>
     private static async Task<string> DescribedAsync(ScratchHomes homes)
     {
-        var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], ProcessBounds.RegisterAiBudget);
+        var run = await homes.Tool(RepositoryPayload.RegisterAi).RunAsync(["describe"], TestDefaults.RegisterAiWait);
 
-        await Assert.That(run.Failure).IsNull();
+        await Assert.That(AppVariables.WhyNoAnswer(run)).IsNull();
 
         return run.Output;
     }

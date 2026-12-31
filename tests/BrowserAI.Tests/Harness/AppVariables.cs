@@ -60,7 +60,8 @@ internal static partial class AppVariables
     /// </summary>
     internal static IReadOnlyList<string> ProgramsKnownToday { get; } = ["claude.exe", "codex.exe", "dsh.cmd"];
 
-    private static readonly Lazy<Task<(IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)>> Asked = new(AskAsync);
+    private static readonly SemaphoreSlim Asking = new(1, 1);
+    private static (IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)? _answer;
 
     /// <summary>
     /// Throws when a process that is an app, or that starts one, would get an environment in which
@@ -101,10 +102,28 @@ internal static partial class AppVariables
     /// Every variable. RegisterAI is asked once in a run, and the answer is tried before it is
     /// handed out.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> AllAsync() => (await Asked.Value).Variables;
+    public static async Task<IReadOnlyList<string>> AllAsync() => (await AnswerAsync()).Variables;
 
     /// <summary>Every app the payload's RegisterAI knows, in its order.</summary>
-    public static async Task<IReadOnlyList<AiApp>> AppsAsync() => (await Asked.Value).Apps;
+    public static async Task<IReadOnlyList<AiApp>> AppsAsync() => (await AnswerAsync()).Apps;
+
+    /// <summary>
+    /// The one answer of this run. A failure is not kept, or one stall would turn every later test red that needs the
+    /// folders.
+    /// </summary>
+    private static async Task<(IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)> AnswerAsync()
+    {
+        await Asking.WaitAsync();
+
+        try
+        {
+            return _answer ??= await AskAsync();
+        }
+        finally
+        {
+            _ = Asking.Release();
+        }
+    }
 
     /// <summary>
     /// The variable of each app that a <c>describe</c> document names, by the app's id. It throws
@@ -155,9 +174,9 @@ internal static partial class AppVariables
             arguments.AddRange(["--harness-exe", $"{id}={Path.Combine(missing, id + ".exe")}"]);
         }
 
-        var run = await tool.RunAsync(arguments, ProcessBounds.RegisterAiBudget);
+        var run = await tool.RunAsync(arguments, TestDefaults.RegisterAiWait);
 
-        if (run.Failure is { } failure)
+        if (WhyNoAnswer(run) is { } failure)
         {
             throw new InvalidOperationException($"RegisterAI at '{tool.Executable}' could not be asked where the apps' settings are: {failure}");
         }
@@ -179,18 +198,19 @@ internal static partial class AppVariables
         }
     }
 
+    /// <summary>Why a run of RegisterAI gave no answer to read, or <see langword="null"/> when it gave one.</summary>
+    internal static string? WhyNoAnswer(ToolRun run) =>
+        run.Failure ?? (run.TimedOut ? $"it had not ended after {Patience.Seconds(TestDefaults.RegisterAiWait)} and was stopped" : null);
+
     private static async Task<(IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)> AskAsync()
     {
-        // Beside the scratch folder and not in it, because the first test that asks for that folder sweeps it, also
-        // while this runs. No sweep here, because this may be the first thing a child test host asks, and it would
-        // delete its parent's live folders.
-        var scratch = Path.Combine(Path.GetDirectoryName(ScratchRoot.PathAsComposed)!, $"harness-variables-{Guid.NewGuid():N}");
+        var scratch = await ScratchRoot.CreateForAQuestionAsync("harness-variables");
 
         try
         {
-            var described = await new RegisterAiTool(RepositoryPayload.RegisterAi, FoldersIn(scratch, KnownToday)).RunAsync(["describe"], ProcessBounds.RegisterAiBudget);
+            var described = await new RegisterAiTool(RepositoryPayload.RegisterAi, FoldersIn(scratch, KnownToday)).RunAsync(["describe"], TestDefaults.RegisterAiWait);
 
-            if (described.Failure is { } failure)
+            if (WhyNoAnswer(described) is { } failure)
             {
                 throw new InvalidOperationException($"The payload's RegisterAI could not be asked which apps it knows: {failure}. Run: pwsh -File build/payload/Get-RegisterAi.ps1 -FromLock");
             }
@@ -207,7 +227,7 @@ internal static partial class AppVariables
         }
         finally
         {
-            _ = ScratchDirectory.RemoveTree(scratch);
+            _ = ScratchRoot.RemoveOwned(scratch);
         }
     }
 

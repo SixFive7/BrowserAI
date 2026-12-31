@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+using System.Globalization;
 using System.Xml.Linq;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
@@ -71,21 +73,96 @@ internal static class TestFiles
     /// </summary>
     /// <remarks>
     /// A file that this process has open is refused at once. Most tests run BrowserAI in their own process, and the
-    /// garbage collector can close a handle that BrowserAI forgot while a test waits.
+    /// garbage collector can close a handle that BrowserAI forgot while a test waits. Any other program is waited for
+    /// until <see cref="TestDefaults.InProcessHang"/> is over, and then the failure names it.
     /// </remarks>
     /// <param name="path">The file.</param>
     /// <param name="access">What the caller asks for.</param>
-    public static Task<FileStream> OpenAloneAsync(string path, FileAccess access) => RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() =>
+    public static async Task<FileStream> OpenAloneAsync(string path, FileAccess access)
     {
-        try
+        var waited = Stopwatch.StartNew();
+        string? holder = null;
+
+        while (true)
         {
-            return new FileStream(path, FileMode.Open, access, FileShare.None, ReadBufferBytes, FileOptions.Asynchronous);
+            try
+            {
+                var opened = new FileStream(path, FileMode.Open, access, FileShare.None, ReadBufferBytes, FileOptions.Asynchronous);
+
+                if (holder is not null)
+                {
+                    Patience.WaitedFor($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed);
+                }
+
+                return opened;
+            }
+            catch (IOException refused) when (RenameWindow.IsSharingViolation(refused) && FileUsers.Of(path).Contains(Environment.ProcessId))
+            {
+                throw new IOException($"'{path}' could not be opened alone, because this process has it open", refused);
+            }
+            catch (Exception refused) when (refused is UnauthorizedAccessException || (refused is IOException sharing && RenameWindow.IsSharingViolation(sharing)))
+            {
+                holder ??= HoldersOf(path);
+
+                if (waited.Elapsed > TestDefaults.InProcessHang)
+                {
+                    throw new TimeoutException($"'{path}' could not be opened alone. {Patience.RanOut($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed, TestDefaults.InProcessHang)}.", refused);
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
         }
-        catch (IOException refused) when (RenameWindow.IsSharingViolation(refused) && FileUsers.Of(path).Contains(Environment.ProcessId))
+    }
+
+    /// <summary>
+    /// The programs that have a file open, by their names and process ids, for a sentence about a wait. A name is only
+    /// reported here.
+    /// </summary>
+    public static string HoldersOf(string path) =>
+        string.Join(" and ", FileUsers.Of(path)
+            .Select(static user => $"{Path.GetFileName(ProcessCommandLine.ImagePathOf(user)) ?? "a program without a name"} (pid {user.ToString(CultureInfo.InvariantCulture)})")
+            .DefaultIfEmpty("somebody whom Windows does not name"));
+
+    /// <summary>
+    /// Removes a file, once every program that has it open lets it go. It never fails, so that it can stand in a
+    /// <c>finally</c> without taking the place of what went wrong before it: a file that stays is only said.
+    /// </summary>
+    public static async Task RemoveAsync(string path)
+    {
+        var waited = Stopwatch.StartNew();
+        string? holder = null;
+
+        while (true)
         {
-            throw new IOException($"'{path}' could not be opened alone, because this process has it open", refused);
+            try
+            {
+                File.Delete(path);
+
+                if (holder is not null)
+                {
+                    Patience.WaitedFor($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed);
+                }
+
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+            {
+                holder ??= HoldersOf(path);
+
+                if (waited.Elapsed > TestDefaults.InProcessHang)
+                {
+                    Patience.Say($"'{path}' was left where it is, held by {holder}: {refused.Message}");
+                    return;
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
         }
-    });
+    }
 
     /// <summary>
     /// Waits until no other program has a file open that was just written, for what a test or BrowserAI does with it next

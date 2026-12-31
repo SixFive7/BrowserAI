@@ -116,6 +116,9 @@ internal static class ScratchRoot
     private static string RepositoryScratch =>
         Canonical(System.IO.Path.Combine(RepositoryLayout.Root.FullName, ".work", QuickCheck.IsOn ? "quick-scratch" : "test-scratch"));
 
+    /// <summary>The root of <see cref="CreateForAQuestionAsync"/>, which every test host of this checkout shares.</summary>
+    internal static string QuestionScratch => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(RepositoryScratch)!, "question-scratch");
+
     private static string ProfileAnchoredScratch =>
         Canonical(System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
@@ -256,7 +259,34 @@ internal static class ScratchRoot
     }
 
     /// <summary>
-    /// Removes a folder of <see cref="ProfileScratchAsync"/> and then its record, and returns
+    /// Creates a folder for a question that a test host asks before its first test, such as which apps RegisterAI knows.
+    /// <see cref="RemoveOwned"/> removes it.
+    /// </summary>
+    /// <remarks>
+    /// In a root of its own beside the scratch folder, because the first test that asks for the scratch folder sweeps
+    /// it, also while the question runs. A child test host asks too, so the sweep here takes only the folders of a host
+    /// that is gone. What a scanner held, or a host that was ended left, goes at the next question.
+    /// </remarks>
+    /// <param name="label">What the folder is for.</param>
+    public static async Task<string> CreateForAQuestionAsync(string label)
+    {
+        await Gate.WaitAsync();
+
+        try
+        {
+            _ = Directory.CreateDirectory(QuestionScratch);
+            _ = await ReclaimOwnedAsync(QuestionScratch);
+        }
+        finally
+        {
+            _ = Gate.Release();
+        }
+
+        return await CreateOwnedAsync(QuestionScratch, $"{label}-{Guid.NewGuid():N}");
+    }
+
+    /// <summary>
+    /// Removes a folder of a root that <see cref="ReclaimOwnedAsync"/> sweeps and then its record, and returns
     /// what would not go.
     /// </summary>
     public static IReadOnlyList<string> RemoveOwned(string folder)

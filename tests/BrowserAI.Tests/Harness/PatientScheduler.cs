@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using BrowserAI.Registration;
 
 namespace BrowserAI.Tests.Harness;
@@ -10,8 +11,21 @@ namespace BrowserAI.Tests.Harness;
 /// scheduler does not answer within <see cref="ScheduledTasks.CallBound"/>. Any other answer
 /// is returned on the first ask, also one that came late.
 /// </summary>
-internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : ILogonTasks
+/// <remarks>
+/// A call that ran past the bound can still do its work. So the next ask waits until that call has ended, or a
+/// first registration could land on top of what the test did after it.
+/// </remarks>
+/// <param name="inner">The scheduler that is asked.</param>
+/// <param name="clock">The clock that says when to give up.</param>
+/// <param name="lateCallEnded">
+/// Waits for the end of a call that ran past the bound, and says whether it came. Without one the threads of this
+/// process say it.
+/// </param>
+internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock, Func<Task<bool>>? lateCallEnded = null) : ILogonTasks
 {
+    /// <summary>The name of the thread that <see cref="ScheduledTasks"/> makes a call on. It lives as long as its call.</summary>
+    public const string CallThread = "BrowserAI task scheduler call";
+
     public static PatientScheduler Real { get; } = new(ScheduledTasks.Instance, TimeProvider.System);
 
     /// <inheritdoc />
@@ -24,8 +38,9 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
 
     /// <inheritdoc />
     /// <remarks>
-    /// A call that ran past the bound can still be made, so a removal that finds no task on a
-    /// second ask removed it on the first.
+    /// For a task that is there. A call that ran past the bound can still be made, so a removal that finds no task
+    /// on a second ask removed it on the first. A test that expects no task calls
+    /// <see cref="RemoveWhatIsNotThereAsync"/>.
     /// </remarks>
     public async Task<TaskReport> RemoveAsync(string name)
     {
@@ -33,6 +48,10 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
 
         return report.Change is TaskChange.Absent && asked > 1 ? report with { Change = TaskChange.Removed } : report;
     }
+
+    /// <summary>What a removal says of a task that is not there. The answer is the scheduler's own, also on a second ask.</summary>
+    public async Task<TaskReport> RemoveWhatIsNotThereAsync(string name) =>
+        (await AskAsync(() => inner.RemoveAsync(name))).Report;
 
     /// <inheritdoc />
     /// <remarks>
@@ -87,7 +106,37 @@ internal sealed class PatientScheduler(ILogonTasks inner, TimeProvider clock) : 
             {
                 return (report, asked);
             }
+
+            Patience.AskedAgain("the Task Scheduler", ScheduledTasks.CallBound);
+
+            if (!await (lateCallEnded ?? NoCallIsLeftAsync)())
+            {
+                return (report, asked);
+            }
         }
+    }
+
+    /// <summary>
+    /// Waits until no call to the scheduler runs in this process. It can wait for a call of another test too, which ends
+    /// by itself.
+    /// </summary>
+    private static async Task<bool> NoCallIsLeftAsync()
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (ThreadDescriptions.Of(Environment.ProcessId).Contains(CallThread))
+        {
+            if (waited.Elapsed > TestDefaults.ProcessHang)
+            {
+                _ = Patience.RanOut("the end of a late call to the Task Scheduler", waited.Elapsed, TestDefaults.ProcessHang);
+                return false;
+            }
+
+            await Task.Delay(50);
+        }
+
+        Patience.WaitedFor("the end of a late call to the Task Scheduler", waited.Elapsed);
+        return true;
     }
 
     /// <summary>By the sentence and not by the clock: a refusal can take longer than the bound on a busy PC, and is one all the same.</summary>

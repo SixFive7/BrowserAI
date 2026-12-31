@@ -65,8 +65,15 @@ internal sealed class ScratchDirectory : IDisposable
             survivors.Clear();
             TreeDelete.Walk(path, survivors, SuiteTreeCalls.Instance);
 
-            if (survivors.Count is 0 || waited.Elapsed > patience)
+            if (survivors.Count is 0)
             {
+                Patience.WaitedFor($"the end of the last hold on '{System.IO.Path.GetFileName(path)}', before it could be deleted", waited.Elapsed);
+                return survivors;
+            }
+
+            if (waited.Elapsed > patience)
+            {
+                _ = Patience.RanOut($"the end of the last hold on '{System.IO.Path.GetFileName(path)}', before it could be deleted", waited.Elapsed, patience);
                 return survivors;
             }
 

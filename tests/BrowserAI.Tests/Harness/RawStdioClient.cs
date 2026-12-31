@@ -279,6 +279,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
         }
 
         var began = _clock.GetTimestamp();
+        var sent = Stopwatch.StartNew();
         var envelope = await ExchangeAsync(method, parameters).ConfigureAwait(false);
 
         while (method is "tools/call" && StillRunning.Under(envelope) is { } call)
@@ -291,6 +292,7 @@ internal sealed class RawStdioClient : IAsyncDisposable
                     await DiagnosticsAsync($"'{method}' still ran {_perCall.TotalMinutes:F0} minutes after it was sent: {envelope.ToJsonString()}").ConfigureAwait(false));
             }
 
+            StillRunning.FollowedAgain((string?)parameters?["name"] ?? method, sent.Elapsed);
             envelope = await ExchangeAsync(method, StillRunning.Fetching(call, parameters)).ConfigureAwait(false);
         }
 
@@ -444,8 +446,18 @@ internal sealed class RawStdioClient : IAsyncDisposable
     /// <summary>Closes the peer's stdin and answers whether it exited in time.</summary>
     public async Task<bool> CloseAndWaitForExitAsync(TimeSpan timeout)
     {
+        var waited = Stopwatch.StartNew();
+
         _toChild.Close();
-        return await _process.WaitForExitAsync(timeout).ConfigureAwait(false);
+
+        if (await _process.WaitForExitAsync(timeout).ConfigureAwait(false))
+        {
+            Patience.WaitedFor("the end of a relay whose client closed its line", waited.Elapsed);
+            return true;
+        }
+
+        _ = Patience.RanOut("the end of a relay whose client closed its line", waited.Elapsed, timeout);
+        return false;
     }
 
     /// <inheritdoc />
@@ -459,13 +471,20 @@ internal sealed class RawStdioClient : IAsyncDisposable
         // The job first: closing its last handle ends the peer and everything it started.
         _job.Dispose();
 
+        var waited = Stopwatch.StartNew();
+
         try
         {
             // The job's close ends both pumps, so this returns at once.
             await _standardErrorPump.WaitAsync(TestDefaults.InProcessHang).ConfigureAwait(false);
             await _backgroundStandardErrorPump.WaitAsync(TestDefaults.InProcessHang).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A stderr reader that will not finish must not turn a teardown into a hang.
+        catch (TimeoutException)
+        {
+            // Said and not thrown: it would take the place of the test's own failure.
+            _ = Patience.RanOut("the end of the relay's and the background's standard error", waited.Elapsed, TestDefaults.InProcessHang);
+        }
+#pragma warning disable CA1031 // How a pump of a pipe that was closed under it ends is not the subject.
         catch (Exception)
 #pragma warning restore CA1031
         {

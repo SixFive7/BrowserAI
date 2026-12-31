@@ -405,6 +405,8 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(tool.Calls.Count).IsEqualTo(2).Because("the first ask ran out of time and the question is asked once more");
         await Assert.That(FakeRegisterAi.Option(tool.Calls[0].Arguments, "--timeout")).IsEqualTo(WholeSeconds(Registration.McpRegistrar.ToolTimeout));
         await Assert.That(tool.Calls[0].Budget).IsEqualTo(ProcessBounds.RegisterAiBudget);
+        _ = Patience.KeepApart();
+
         await Assert.That(FakeRegisterAi.Option(tool.Calls[1].Arguments, "--timeout")).IsEqualTo(WholeSeconds(SuiteEnvironment.SecondAskTimeout));
         await Assert.That(tool.Calls[1].Budget).IsEqualTo(SuiteEnvironment.SecondAskWait);
 
@@ -435,6 +437,8 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(outOfTime.Claude.State).IsEqualTo(CapabilityState.Unknown);
         await Assert.That(outOfTime.Codex.State).IsEqualTo(CapabilityState.Unknown);
         await Assert.That(outOfTime.Claude.Why).Contains("asked twice");
+
+        _ = Patience.KeepApart();
 
         // Not started at all: asked once, because a longer limit does not start it either.
         var unstarted = new ScriptedRegisterAi(new Registration.ToolRun(null, string.Empty, string.Empty, TimedOut: false, Failure: "Access is denied."));

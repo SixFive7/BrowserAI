@@ -59,6 +59,7 @@ internal static class AnotherAccountsPipe
 
             if (error is not NamedPipes.ErrorPipeBusy || waited.Elapsed > TestDefaults.InProcessHang)
             {
+                Patience.WaitedFor($"a free place on {Name}", waited.Elapsed);
                 return (handle, error, other);
             }
 
