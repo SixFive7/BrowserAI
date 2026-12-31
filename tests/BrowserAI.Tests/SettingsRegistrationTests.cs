@@ -2009,6 +2009,24 @@ internal sealed class SettingsRegistrationTests
         await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty();
         await Assert.That(pass.Stopped).IsTrue();
 
+        // While another program has BrowserAI's own open, so that the reading of it takes a while. The stop comes after
+        // the run was asked for and before that program lets go.
+        var mayRun = true;
+        Task<RegistrationPass> reading;
+
+        tool = new FakeRegisterAi();
+
+        await using (await TestFiles.OpenAloneAsync(server, FileAccess.Read))
+        {
+            reading = runAsync(tool, RegistrationSettings.Defaults, () => mayRun ? null : "stop");
+            mayRun = false;
+        }
+
+        pass = await reading;
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty().Because("the stop came while the program was read");
+        await Assert.That(pass.Stopped).IsTrue();
+
         Task<RegistrationPass> runAsync(FakeRegisterAi over, RegistrationSettings settings, Func<string?> stopped, Func<IReadOnlyList<string>, Task<bool>>? note = null) =>
             RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Start, image, over, [], NullLogger.Instance, within: null, stopped, note: note);
     }

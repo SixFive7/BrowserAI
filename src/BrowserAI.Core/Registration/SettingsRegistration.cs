@@ -124,13 +124,13 @@ internal static class SettingsRegistration
             // Before the look at a stop, because this read waits for a program that has the file open.
             var relay = await InstallerSettings.RelayArgumentsForAsync(imagePath, packId, clock).ConfigureAwait(false);
 
-            if (Stopped(target, stopping) is { } before)
+            if (Stopped(target.InstallRoot, stopping) is { } before)
             {
                 RegistrationLog.NotFollowed(logger, intent, before);
                 return NotFollowed(intent, at, before);
             }
 
-            var pass = await RegistrationRuns.RegisterAsync(settings, intent, imagePath, tool, relay, logger, within: null, () => Stopped(target, stopping), note: apps => NoteAsync(dataRoot, apps, logger)).ConfigureAwait(false);
+            var pass = await RegistrationRuns.RegisterAsync(settings, intent, imagePath, tool, relay, logger, within: null, () => Stopped(target.InstallRoot, stopping), note: apps => NoteAsync(dataRoot, apps, logger)).ConfigureAwait(false);
 
             // An uninstall that began while the apps were read is not undone by a pass that read them first.
             if (pass.Stopped)
@@ -232,15 +232,20 @@ internal static class SettingsRegistration
         }
     }
 
+    /// <summary>What a pass or a change concludes when the background is stopping.</summary>
+    internal const string StoppingSentence = "BrowserAI is stopping, so nothing was set up or removed.";
+
     /// <summary>What a pass concludes when it meets the marker of an uninstall under way.</summary>
     internal static string UninstallingSentence(string installRoot) => $"BrowserAI is being uninstalled from '{installRoot}', so nothing was set up or removed.";
 
-    /// <summary>Why a pass may not go on, or <see langword="null"/> when it may.</summary>
-    private static string? Stopped(RegistrationTarget target, CancellationToken stopping) =>
-        UninstallUnderWayIn(target.InstallRoot)
-            ? UninstallingSentence(target.InstallRoot)
+    /// <summary>Why nothing more may be set up or removed, or <see langword="null"/> when it may.</summary>
+    /// <param name="installRoot">The install, or <see langword="null"/> for a build that is not installed.</param>
+    /// <param name="stopping">Cancelled once the background stops.</param>
+    internal static string? Stopped(string? installRoot, CancellationToken stopping) =>
+        installRoot is not null && UninstallUnderWayIn(installRoot)
+            ? UninstallingSentence(installRoot)
             : stopping.IsCancellationRequested
-                ? "BrowserAI is stopping, so nothing was set up or removed."
+                ? StoppingSentence
                 : null;
 
     private static FollowOutcome NotFollowed(RegistrationIntent intent, DateTimeOffset at, string why) => new(intent, at, why, [], Wrote: false);

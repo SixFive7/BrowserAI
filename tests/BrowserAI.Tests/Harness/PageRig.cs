@@ -399,7 +399,24 @@ internal sealed class FakeRegistration : IPageRegistration
         Followed?.Invoke();
     }
 
-    public Task<RegistrationSettingsReading> ReadSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(Settings);
+    /// <summary>While it is set, a read of the settings waits on it.</summary>
+    public TaskCompletionSource? SettingsHeld { get; set; }
+
+    /// <summary>How many reads of the settings have begun to wait on <see cref="SettingsHeld"/>.</summary>
+    public int SettingsReadsHeld => Volatile.Read(ref _settingsReadsHeld);
+
+    private int _settingsReadsHeld;
+
+    public async Task<RegistrationSettingsReading> ReadSettingsAsync(CancellationToken cancellationToken)
+    {
+        if (SettingsHeld is { } held)
+        {
+            _ = Interlocked.Increment(ref _settingsReadsHeld);
+            await held.Task;
+        }
+
+        return Settings;
+    }
 
     public async Task<FollowOutcome> ChangeSettingsAsync(Func<RegistrationSettings, RegistrationSettings> change, CancellationToken cancellationToken)
     {

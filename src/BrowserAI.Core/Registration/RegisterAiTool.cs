@@ -91,7 +91,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
     /// <summary>The tool an install ships, beside the image that is running.</summary>
     /// <remarks>
-    /// An image without a folder gives a relative path, which <see cref="RunAsync"/> refuses as not
+    /// An image without a folder gives a relative path, which <see cref="RunAsync(IReadOnlyList{string}, TimeSpan)"/> refuses as not
     /// there, so nothing is looked for in the working directory or on PATH.
     /// </remarks>
     /// <param name="imagePath">The running image.</param>
@@ -153,9 +153,14 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     }
 
     /// <inheritdoc />
-    public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+    public Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget) => RunAsync(arguments, budget, static () => null);
+
+    /// <inheritdoc />
+    /// <remarks>Asked after the wait for the starts ahead of this one, which can take seconds on an overloaded PC.</remarks>
+    public async Task<ToolRun> RunAsync(IReadOnlyList<string> arguments, TimeSpan budget, Func<string?> stopped)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(stopped);
 
         // A path that is not fully qualified would be looked for in the working directory, so it is refused
         // the way a missing file is.
@@ -164,10 +169,10 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
             return new ToolRun(null, string.Empty, string.Empty, TimedOut: false, $"'{Executable}' is not there");
         }
 
-        return await RunAndReadAsync(arguments, budget).ConfigureAwait(false);
+        return await RunAndReadAsync(arguments, budget, stopped).ConfigureAwait(false);
     }
 
-    private async Task<ToolRun> RunAndReadAsync(IReadOnlyList<string> arguments, TimeSpan budget)
+    private async Task<ToolRun> RunAndReadAsync(IReadOnlyList<string> arguments, TimeSpan budget, Func<string?> stopped)
     {
         // This process's environment, with the run's own variables on top.
         var block = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -187,6 +192,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
         LaunchedProcess? process = null;
         long started;
+        string? stop = null;
         var listing = ListingOf(Executable);
 
         try
@@ -196,8 +202,12 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 // Outside any job, because what an AI app starts during the run, such as its own updater, has to
                 // keep running after RegisterAI has gone. Not through Process.Start, whose pipes are synchronous,
                 // so that each read would hold a thread for the whole run.
-                process = await StartListedAsync(arguments, block, listing).ConfigureAwait(false);
+                process = await StartListedAsync(() => (stop = stopped()) is null ? InTheTimeLeft(arguments) : throw new OperationCanceledException(stop), block, listing).ConfigureAwait(false);
                 started = Clock.GetTimestamp();
+            }
+            catch (OperationCanceledException) when (stop is not null)
+            {
+                return ToolRun.StoppedBy(stop);
             }
             catch (TimeoutException)
             {
@@ -268,16 +278,16 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <summary>
     /// Starts a run and puts it on the list of those under way, as one step to a pass that looks.
     /// </summary>
-    /// <param name="arguments">The command line.</param>
+    /// <param name="arguments">Gives the command line, right before the start. What it throws ends the start.</param>
     /// <param name="block">The run's environment.</param>
     /// <param name="listing">The gate of this RegisterAI's file.</param>
-    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, SemaphoreSlim listing)
+    private async Task<LaunchedProcess> StartListedAsync(Func<IReadOnlyList<string>> arguments, Dictionary<string, string> block, SemaphoreSlim listing)
     {
         await listing.WaitAsync().ConfigureAwait(false);
 
         try
         {
-            var process = await Start(Executable, () => InTheTimeLeft(arguments), Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
+            var process = await Start(Executable, arguments, Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
 
             if (BeforeListed is { } before)
             {

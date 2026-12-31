@@ -623,6 +623,32 @@ internal sealed class RegistrationBudgetTests
     }
 
     /// <summary>
+    /// A start waits for the starts ahead of it, and Windows can take long over each. A stop that comes meanwhile keeps
+    /// RegisterAI from starting, because the stop would wait for that run.
+    /// </summary>
+    [Test]
+    public async Task AStopThatComesWhileTheStartWaitsKeepsRegisterAiFromStarting()
+    {
+        var isStopping = false;
+        var tool = StandInOn(new ManualClock(), whenStarting: arguments =>
+        {
+            isStopping = true;
+            _ = arguments();
+        });
+
+        var run = await tool.RunAsync(["register"], TestDefaults.ProcessHang, () => isStopping ? "BrowserAI is stopping." : null);
+
+        await Assert.That(run.Stopped).IsEqualTo("BrowserAI is stopping.");
+        await Assert.That(run.ExitCode).IsNull();
+
+        // The control: without a stop the same start is made.
+        run = await tool.RunAsync(["register"], TestDefaults.ProcessHang, static () => null);
+
+        await Assert.That(run.Stopped).IsNull();
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+    }
+
+    /// <summary>
     /// A program that stands in for RegisterAI, its budget counted on a clock of the test. It gets all the time it needs to
     /// end, whatever the budget says.
     /// </summary>

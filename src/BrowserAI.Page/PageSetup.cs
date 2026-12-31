@@ -27,10 +27,10 @@ internal sealed class PageSetup : IDisposable
     private PageNote? _note;
 
     /// <summary>
-    /// For a note about something that failed: the pass that was the last one by then, and whether a pass shows that it
-    /// is as asked after all.
+    /// For a note about something that failed: the pass that was the last one by then, whether a pass shows that it is as
+    /// asked after all, and what the note says then, where something of it still has to be said.
     /// </summary>
-    private (FollowOutcome? Before, Func<FollowOutcome, bool> IsDone)? _failed;
+    private (FollowOutcome? Before, Func<FollowOutcome, bool> IsDone, Func<FollowOutcome, PageNote>? Then)? _failed;
     private bool _over;
 
     /// <param name="registrar">What reads and changes how the apps are set up.</param>
@@ -256,7 +256,7 @@ internal sealed class PageSetup : IDisposable
     private async Task ChangeSettingAsync(AiApp? who, bool on)
     {
         PageNote note;
-        Func<FollowOutcome, bool>? isDone = null;
+        (FollowOutcome? Before, Func<FollowOutcome, bool> IsDone, Func<FollowOutcome, PageNote>? Then)? failed = null;
 
         try
         {
@@ -267,7 +267,7 @@ internal sealed class PageSetup : IDisposable
             note = who is null ? RegistrationNotes.ForApproval(outcome, on) : RegistrationNotes.ForSwitch(outcome, who, on);
 
             // A change that was not saved is followed by no later pass.
-            isDone = (outcome.NotFollowed is null || outcome.TryAgain) && !isAsAsked(outcome) ? isAsAsked : null;
+            failed = (outcome.NotFollowed is null || outcome.TryAgain) && !isAsAsked(outcome) ? (outcome, isAsAsked, null) : null;
         }
 #pragma warning disable CA1031 // A change that threw is a sentence on the page; the background keeps running.
         catch (Exception failure)
@@ -276,11 +276,12 @@ internal sealed class PageSetup : IDisposable
             note = new PageNote("BrowserAI could not change its settings.", failure.Message);
         }
 
-        await SettingsChangedAsync(note, isDone).ConfigureAwait(false);
+        await SettingsChangedAsync(note, failed).ConfigureAwait(false);
 
-        bool isAsAsked(FollowOutcome pass) => pass.NotFollowed is null
-            && (who is null ? RegistrationPass.IsAsAsked(pass.Clients, pass.Problem) : pass.For(who.Key)?.Report.IsWhatWasAskedFor is true);
+        bool isAsAsked(FollowOutcome pass) => who is null ? EveryAppIsAsAsked(pass) : pass is { NotFollowed: null } && pass.For(who.Key)?.Report.IsWhatWasAskedFor is true;
     }
+
+    private static bool EveryAppIsAsAsked(FollowOutcome pass) => pass.NotFollowed is null && RegistrationPass.IsAsAsked(pass.Clients, pass.Problem);
 
     /// <summary>
     /// Resets settings that cannot be read, when the page offered it. The page's last read decides whether it was
@@ -309,10 +310,18 @@ internal sealed class PageSetup : IDisposable
     private async Task ResetSettingsAsync()
     {
         PageNote note;
+        (FollowOutcome? Before, Func<FollowOutcome, bool> IsDone, Func<FollowOutcome, PageNote>? Then)? failed = null;
 
         try
         {
-            note = RegistrationNotes.ForReset(await _registrar.ResetSettingsAsync(CancellationToken.None).ConfigureAwait(false));
+            var reset = await _registrar.ResetSettingsAsync(CancellationToken.None).ConfigureAwait(false);
+
+            note = RegistrationNotes.ForReset(reset);
+
+            // Where the old file is has to stay in sight, so the note is written anew and does not go.
+            failed = reset is { KeptAs: not null, Followed: { } followed } && !isDone(followed)
+                ? (followed, isDone, later => RegistrationNotes.ForReset(reset with { Followed = later }))
+                : null;
         }
 #pragma warning disable CA1031 // A reset that threw is a sentence on the page; the background keeps running.
         catch (Exception failure)
@@ -321,13 +330,15 @@ internal sealed class PageSetup : IDisposable
             note = new PageNote("BrowserAI could not reset its settings.", failure.Message);
         }
 
-        await SettingsChangedAsync(note).ConfigureAwait(false);
+        await SettingsChangedAsync(note, failed).ConfigureAwait(false);
+
+        static bool isDone(FollowOutcome pass) => pass.Clients.Count > 0 && EveryAppIsAsAsked(pass);
     }
 
     /// <summary>Shows what a change of the settings came to, with the settings as they are now, and reads the apps again.</summary>
     /// <param name="note">The sentence.</param>
-    /// <param name="isDone">For a change that was saved and that an app does not follow yet: whether a later pass shows that it does.</param>
-    private async Task SettingsChangedAsync(PageNote note, Func<FollowOutcome, bool>? isDone = null)
+    /// <param name="failed">For a change that was saved and that an app does not follow yet: its own pass, and when a later one shows that it does.</param>
+    private async Task SettingsChangedAsync(PageNote note, (FollowOutcome? Before, Func<FollowOutcome, bool> IsDone, Func<FollowOutcome, PageNote>? Then)? failed)
     {
         // The settings are read again here, so that the sentence and the switch it speaks of reach the page
         // in one state. The apps' entries follow in the read below.
@@ -338,7 +349,10 @@ internal sealed class PageSetup : IDisposable
         {
             _registering = null;
             _note = note;
-            _failed = isDone is null ? null : (_registrar.LastFollow, isDone);
+            _failed = failed;
+
+            // A later pass can have ended during the read above.
+            LookAtTheFailureAgain();
 
             if (_registration is { } shown)
             {
@@ -374,13 +388,16 @@ internal sealed class PageSetup : IDisposable
 
         lock (_gate)
         {
-            if (_registering is null && _failed is { } failed && _registrar.LastFollow is { } last && !ReferenceEquals(last, failed.Before) && failed.IsDone(last))
+            if (_registering is null)
             {
-                _note = null;
-                _failed = null;
+                LookAtTheFailureAgain();
             }
 
-            read = (_registration is not null || _reads.Runs) && _registrar.LastFollow is { Wrote: true };
+            // A pass that changed nothing still read the settings. A page that could not read them shows no switch, and
+            // offers a reset that is not needed.
+            read = _registrar.LastFollow is { Wrote: true }
+                ? _registration is not null || _reads.Runs
+                : _registrar.LastFollow is { NotFollowed: null } && _registration is { Settings: not { Settings: not null } };
         }
 
         if (read)
@@ -390,6 +407,19 @@ internal sealed class PageSetup : IDisposable
         else
         {
             _push();
+        }
+    }
+
+    /// <summary>
+    /// Takes the note about something that failed away, or writes it anew, once a pass after that shows that it is as
+    /// asked. Called under the lock.
+    /// </summary>
+    private void LookAtTheFailureAgain()
+    {
+        if (_failed is { } failed && _registrar.LastFollow is { } last && !ReferenceEquals(last, failed.Before) && failed.IsDone(last))
+        {
+            _note = failed.Then?.Invoke(last);
+            _failed = null;
         }
     }
 
@@ -428,7 +458,7 @@ internal sealed class PageSetup : IDisposable
             _note = note;
             _failed = said?.Report.IsWhatWasAskedFor is true
                 ? null
-                : (_registrar.LastFollow, later => later.For(who.Key)?.Report is { IsWhatWasAskedFor: true } report && (!stands || report.Status is RegistrationStatus.Registered));
+                : (_registrar.LastFollow, later => later.For(who.Key)?.Report is { IsWhatWasAskedFor: true } report && (!stands || report.Status is RegistrationStatus.Registered), null);
         }
 
         _push();

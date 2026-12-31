@@ -52,9 +52,6 @@ internal sealed record SettingsReset
 /// </remarks>
 internal sealed class SettingsFollower : IAsyncDisposable
 {
-    /// <summary>What a pass or a change concludes when the background is stopping.</summary>
-    private const string StoppingSentence = "BrowserAI is stopping, so nothing was set up or removed.";
-
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stopping = new();
 
@@ -302,6 +299,12 @@ internal sealed class SettingsFollower : IAsyncDisposable
             await LeaveAsync(entry).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Why a run of RegisterAI may not start any more, or <see langword="null"/>. A change that <see cref="RunAsync{T}"/> runs
+    /// asks this right before each start, because a stop waits for a run that has begun.
+    /// </summary>
+    public string? WhyStopped() => SettingsRegistration.Stopped(RegistrationTarget.NamedBy(_imagePath)?.InstallRoot, _stopped);
 
     /// <summary>
     /// Runs one change a person asked for on the page, through the gate every pass takes: the
@@ -565,7 +568,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
     {
         var outcome = new FollowOutcome(intent, _clock.GetLocalNow(), why, [], Wrote: false);
 
-        return string.Equals(why, StoppingSentence, StringComparison.Ordinal) ? outcome : Publish(outcome);
+        return string.Equals(why, SettingsRegistration.StoppingSentence, StringComparison.Ordinal) ? outcome : Publish(outcome);
     }
 
     private FollowOutcome Publish(FollowOutcome outcome)
@@ -583,6 +586,6 @@ internal sealed class SettingsFollower : IAsyncDisposable
     private readonly record struct Entry(RegistrationPassLock? Lock, string? InstallRoot, string? Refused, bool MayComeFree)
     {
         /// <summary>The background is stopping.</summary>
-        public static Entry Stopping => new(null, null, StoppingSentence, MayComeFree: false);
+        public static Entry Stopping => new(null, null, SettingsRegistration.StoppingSentence, MayComeFree: false);
     }
 }

@@ -268,7 +268,7 @@ internal static class SetupContent
 
         if (last.Intent is RegistrationIntent.Start && report.NeedsANewConversation)
         {
-            add("info", $"This start of BrowserAI changed its entry in {client.Client.DisplayName}. {RegistrationNotes.ConversationHint([client.Client.DisplayName])}", at);
+            add("info", $"BrowserAI changed its entry in {client.Client.DisplayName}. {RegistrationNotes.ConversationHint([client.Client.DisplayName])}", at);
         }
 
         return lines;

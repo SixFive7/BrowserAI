@@ -115,14 +115,15 @@ internal static partial class RegistrationLog
     /// <param name="app">The app's name.</param>
     /// <param name="said">What happened, in the app's own words where it had any.</param>
     /// <param name="missing">What leads to the end of the sentence.</param>
+    /// <param name="next">What BrowserAI does about it, and what the person does.</param>
     /// <param name="byHand">
     /// The sentence with the line that registers by hand, starting with a space, or nothing.
     /// </param>
     [LoggerMessage(
         EventId = 7,
         Level = LogLevel.Error,
-        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working{Missing} BrowserAI tries again by itself, at its next start at the latest.{ByHand}")]
-    public static partial void Failed(ILogger logger, string app, string said, string missing, string byHand);
+        Message = "BrowserAI could not register itself with {App}. {Said} BrowserAI is installed and working{Missing} {Next}{ByHand}")]
+    public static partial void Failed(ILogger logger, string app, string said, string missing, string next, string byHand);
 
     /// <summary>The pass threw.</summary>
     [LoggerMessage(

@@ -12,6 +12,7 @@ using BrowserAI.Registration;
 using BrowserAI.Relay;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
@@ -318,8 +319,10 @@ internal sealed partial class PageRegistrationTests
         tool.Register("codex", server);
         _ = tool.Failing.Add("codex");
 
+        using var log = new CapturingLoggerProvider();
+
         await using var following = FollowerFor(tool, image, data.Path);
-        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, StateFor(install.Path, server, [ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent)]), following));
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, StateFor(install.Path, server, [ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent)]), following, logger: log.CreateLogger("BrowserAI.Registration")));
 
         var address = await rig.HandOutAsync(PageKind.Setup);
 
@@ -333,6 +336,151 @@ internal sealed partial class PageRegistrationTests
 
         await Assert.That(html).Contains("press its button again if that is still needed");
         await Assert.That(html).DoesNotContain("tries again by itself");
+
+        // The log says the same.
+        await Assert.That(log.Logged("press its button again if that is still needed")).IsTrue();
+        await Assert.That(log.Logged("tries again by itself")).IsFalse();
+    }
+
+    /// <summary>
+    /// A stop waits for the run of RegisterAI that is under way. So the button on an app's card looks right before it
+    /// starts one whether BrowserAI is stopping, also after a wait for the arguments that the install saved.
+    /// </summary>
+    [Test]
+    public async Task AStopWhileTheButtonWaitsForTheSavedTaskStartsNoRun()
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-stop");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-stop-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+        var clock = new StandingClock();
+        var following = FollowerFor(tool, image, data.Path);
+        var registrar = RegistrarFor(tool, image, StateFor(install.Path, server, [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]), following, clock: clock);
+        var saved = Path.Combine(install.Path, SignInTask.SavedDefinitionFileName);
+        Task<RegistrationPass> setUp;
+        ValueTask stopping;
+
+        await File.WriteAllTextAsync(saved, "<Task />");
+
+        await using (await TestFiles.OpenAloneAsync(saved, FileAccess.Read))
+        {
+            setUp = registrar.RegisterAsync(TestApps.Codex, CancellationToken.None);
+
+            await WaitUntilAsync(() => clock.Waits > 0 || setUp.IsCompleted, "the set-up neither ended nor waited for the saved task");
+            stopping = following.DisposeAsync();
+        }
+
+        await stopping;
+
+        var pass = await setUp.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty();
+        await Assert.That(pass.Problem).Contains("is stopping");
+    }
+
+    /// <summary>
+    /// A later pass can set the apps up after all while the page still reads the settings that a failed click left. The
+    /// note of that click never gets on the page then, because no other pass would take it away.
+    /// </summary>
+    [Test]
+    public async Task AFailedClicksNoteDoesNotStayWhenALaterPassEndsBeforeItIsShown()
+    {
+        const string Root = @"C:\double";
+
+        var registration = new FakeRegistration
+        {
+            State = StateFor(Root, InstalledLayout.ServerIn(Root), [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]),
+
+            // Nothing was written, so the only read of the settings after it is the click's own.
+            Follow = static _ => Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.Failed, "It said no.", null, null, Error: "It said no."), TestApps.Codex) with { Wrote = false },
+        };
+
+        using var setup = new PageSetup(registration, TimeProvider.System, static () => { });
+
+        _ = setup.StartRead();
+        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were not read");
+
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        registration.SettingsHeld = held;
+        await Assert.That(setup.StartSettingChange(TestApps.Codex.Key, "true")).IsTrue();
+        await WaitUntilAsync(() => registration.SettingsReadsHeld > 0, "the settings were not read after the click");
+
+        registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.Registered, "Registered with Codex.", null, null), TestApps.Codex));
+        held.SetResult();
+
+        await WaitUntilAsync(() => setup.Last.Registering is null, "the click never ended");
+        await Assert.That(setup.Last.Note).IsNull();
+    }
+
+    /// <summary>
+    /// The note of a reset that an app did not follow can hold a command to run by hand. A later pass that shows every app
+    /// as asked takes that away, and the note still says where the old file is.
+    /// </summary>
+    [Test]
+    public async Task AResetsNoteSaysWhatALaterPassCameToAndStillWhereTheOldFileIs()
+    {
+        const string Root = @"C:\double";
+
+        var registration = new FakeRegistration
+        {
+            State = StateFor(Root, InstalledLayout.ServerIn(Root), [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]),
+            Settings = new RegistrationSettingsReading(null, "They could not be read."),
+            Follow = static _ => Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.Failed, "To do it by hand, run: codex mcp add browserai", null, null, Error: "It said no."), TestApps.Codex),
+        };
+
+        using var setup = new PageSetup(registration, TimeProvider.System, static () => { });
+
+        _ = setup.StartRead();
+        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were not read");
+
+        await Assert.That(setup.StartSettingsReset()).IsTrue();
+        await WaitUntilAsync(() => setup.Last is { Registering: null, Note: not null }, "the reset came to nothing");
+        await Assert.That(setup.Last.Note!.Sentence).Contains("Not everything is as asked in Codex");
+        await Assert.That(setup.Last.Note!.Details).Contains("codex mcp add browserai");
+
+        registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.Registered, "Registered with Codex.", null, null), TestApps.Codex));
+
+        await Assert.That(setup.Last.Note!.Sentence).IsEqualTo("BrowserAI's settings are back to their defaults. The file it could not read is kept as settings-unreadable.json. BrowserAI is set up in Codex.");
+        await Assert.That(setup.Last.Note!.Details).IsEqualTo("Registered with Codex.");
+    }
+
+    /// <summary>
+    /// Another program can have the settings open when BrowserAI starts and when the page is opened. A later pass that can
+    /// read them shows the switches again, also when it had nothing to change in an app.
+    /// </summary>
+    [Test]
+    public async Task ALaterPassThatReadsTheSettingsShowsTheSwitchesAgain()
+    {
+        const string Root = @"C:\double";
+
+        var registration = new FakeRegistration
+        {
+            State = StateFor(Root, InstalledLayout.ServerIn(Root), [ClientFor(TestApps.Codex, InstalledLayout.ServerIn(Root), RegistrationOwnership.OursAndPresent)]),
+            Settings = new RegistrationSettingsReading(null, "Another program has them open."),
+        };
+
+        using var setup = new PageSetup(registration, TimeProvider.System, static () => { });
+
+        _ = setup.StartRead();
+        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were not read");
+
+        // A pass that could not read them either changes nothing here.
+        registration.RaiseFollowed(new FollowOutcome(RegistrationIntent.Start, DateTimeOffset.UnixEpoch, "Another program has them open.", [], Wrote: false));
+
+        await Assert.That(registration.Reads).IsEqualTo(1);
+
+        registration.Settings = new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
+        registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.AlreadyRegistered, "It is there.", null, null), TestApps.Codex) with { Wrote = false });
+
+        await WaitUntilAsync(() => setup.Last.Registration!.Settings!.Value.Settings is not null, "the page still has settings that cannot be read");
+
+        // With settings that it could read, a pass that changed nothing makes no other read.
+        registration.RaiseFollowed(Followed(DateTimeOffset.UnixEpoch, new RegistrationReport(RegistrationStatus.AlreadyRegistered, "It is there.", null, null), TestApps.Codex) with { Wrote = false });
+
+        await Assert.That(registration.Reads).IsEqualTo(2);
     }
 
     /// <summary>
@@ -1270,11 +1418,11 @@ internal sealed partial class PageRegistrationTests
             // On another day the date stands before the time.
             await Assert.That(Lines(absent, settings, SaidAt(at, failed with { Advice = [], Manual = null }), at.AddDays(2)).Single()).Contains($" {clock}: It said no.");
 
-            // A start that changed an entry says so on the card. A click does not: its own note does.
+            // A pass that nobody asked for says on the card that it changed an entry, which a start or a later look can be. A click does not: its own note does.
             var written = new RegistrationReport(RegistrationStatus.Registered, "Registered.", null, null, ApprovalWords.Approve, [new ToolAdvice(AdviceCodes.RestartSession, "Start a new thread to use it.")]);
 
             await Assert.That(string.Join('\n', Lines(fine, settings, SaidAt(at, written, RegistrationIntent.Start), at)))
-                .IsEqualTo($"info At {clock}: This start of BrowserAI changed its entry in {app.DisplayName}. A conversation already open in {app.DisplayName} does not see this change. Start a new one.");
+                .IsEqualTo($"info At {clock}: BrowserAI changed its entry in {app.DisplayName}. A conversation already open in {app.DisplayName} does not see this change. Start a new one.");
             await Assert.That(Lines(fine, settings, SaidAt(at, written), at)).IsEmpty();
 
             // An app without a setting for asking says so while the switch is off, and it is no problem.
@@ -2119,7 +2267,7 @@ internal sealed partial class PageRegistrationTests
 
     /// <summary>The product's registrar over a fake RegisterAI, reading a state the test built, with every change through the follower.</summary>
     /// <remarks><c>onRead</c> is called at each read of the apps, which comes after the read of the settings.</remarks>
-    private static RegisterAiPageRegistration RegistrarFor(FakeRegisterAi tool, string image, AppState state, SettingsFollower following, Action? onRead = null) =>
+    private static RegisterAiPageRegistration RegistrarFor(FakeRegisterAi tool, string image, AppState state, SettingsFollower following, Action? onRead = null, ILogger? logger = null, TimeProvider? clock = null) =>
         new(
             tool,
             image,
@@ -2128,8 +2276,9 @@ internal sealed partial class PageRegistrationTests
                 onRead?.Invoke();
                 return Task.FromResult(state);
             },
-            NullLogger.Instance,
-            following);
+            logger ?? NullLogger.Instance,
+            following,
+            clock);
 
     /// <summary>What a pass concluded for one app.</summary>
     private static FollowOutcome Followed(DateTimeOffset at, RegistrationReport report, AiApp? who = null) =>

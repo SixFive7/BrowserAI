@@ -501,8 +501,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   On a busy PC an app can take too long to answer. It then had no browser until the next start of
   BrowserAI, which can be days away. BrowserAI now looks again after ten minutes, and then after longer
   pauses, until the app is set up. It does so too after you turned a switch on the page, and when another
-  program had BrowserAI's settings open. What a failed click left on the page goes once the app is as you
-  asked.
+  program had BrowserAI's settings open at a start. What a failed click left on the page goes once the app
+  is as you asked.
 
 - 🐛 **After an update, BrowserAI starts again by itself on a very busy PC too.**
   It asked Windows for that during one minute, and only after it had shown its notification, which could

@@ -31,6 +31,15 @@ internal static class McpRegistrar
     /// <summary>The option that tells RegisterAI how long the call of one app may take.</summary>
     public const string TimeoutOption = "--timeout";
 
+    /// <summary>What is said after a run that failed, which holds for every run but one.</summary>
+    private const string TriesAgain = "BrowserAI tries again by itself, at its next start at the latest.";
+
+    /// <summary>
+    /// What is said in its place after a run that writes an entry of ours anew, for the button on an app's card. No
+    /// other run does that, and none undoes what a person edited in one.
+    /// </summary>
+    private const string PressAgain = "BrowserAI's next start sets up an entry that is missing or out of date, but undoes no edit in one. Look at the app's card, and press its button again if that is still needed.";
+
     /// <summary>RegisterAI's <c>--timeout</c> where nothing outside BrowserAI limits the wait.</summary>
     public static TimeSpan ToolTimeout { get; } = ProcessBounds.RegisterAiTimeout;
 
@@ -65,8 +74,8 @@ internal static class McpRegistrar
     /// (<see cref="RegistrationSettings.ToTakeOut"/>), or <see langword="null"/>.
     /// </param>
     /// <param name="stopped">
-    /// Asked right before the run, because the read of the program ahead of it can take a second: why the run may not be
-    /// made any more, or <see langword="null"/> to go on.
+    /// Asked right before RegisterAI is started, because the read of the program and the starts ahead of this one can take
+    /// seconds: why the run may not be made any more, or <see langword="null"/> to go on.
     /// </param>
     public static async Task<RegistrationPass> ApplyAsync(
         IReadOnlyList<string>? apps,
@@ -109,25 +118,26 @@ internal static class McpRegistrar
                 return RegistrationPass.NotDone(resolution.Refusal, resolution.MayPass);
             }
 
-            if (stopped?.Invoke() is { } stop)
+            var verb = removing ? "unregister" : "register";
+            var run = await tool.RunAsync(
+                Arguments(verb, apps, target.InstallRoot, replace, target.Command, commandArguments ?? target.Arguments, limit.Timeout, removing ? null : toolApproval, removing ? null : leftOut),
+                limit.Wait,
+                stopped ?? (static () => null)).ConfigureAwait(false);
+
+            if (run.Stopped is { } stop)
             {
                 return RegistrationPass.StoppedBy(stop);
             }
 
-            var verb = removing ? "unregister" : "register";
-            var run = await tool.RunAsync(
-                Arguments(verb, apps, target.InstallRoot, replace, target.Command, commandArguments ?? target.Arguments, limit.Timeout, removing ? null : toolApproval, removing ? null : leftOut),
-                limit.Wait).ConfigureAwait(false);
-
             if (!ToolDocuments.TryRead(run, out var document, out var problem))
             {
-                return Unanswered(tool, problem, intent, removing, logger);
+                return Unanswered(tool, problem, intent, removing, replace, logger);
             }
 
             // Exit code 1 with a reason for the whole run and no result is a run that did nothing.
             if (document!.Results.Count is 0)
             {
-                return Unanswered(tool, document.Error is { Length: > 0 } error ? $"it said {error.TrimEnd('.')}" : "its answer named no app", intent, removing, logger);
+                return Unanswered(tool, document.Error is { Length: > 0 } error ? $"it said {error.TrimEnd('.')}" : "its answer named no app", intent, removing, replace, logger);
             }
 
             var quiet = ChangedNothing(document);
@@ -136,7 +146,7 @@ internal static class McpRegistrar
             var switchedOff = removing && apps is not null;
 
             return new RegistrationPass(
-                [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, switchedOff, isToTakeOut(result), target.Command, quiet && !switchedOff ? NullLogger.Instance : logger)))],
+                [.. document.Results.Select(result => new ClientRegistration(result.App.Key, result.App.DisplayName, ReportOn(result, removing, replace, switchedOff, isToTakeOut(result), target.Command, quiet && !switchedOff ? NullLogger.Instance : logger)))],
                 Problem: null,
                 quiet,
                 Removals: removing ? null : document.Results.Where(static result => result.Action is LeftOutAction).ToDictionary(static result => result.App.Key, isToTakeOut, StringComparer.Ordinal),
@@ -148,7 +158,7 @@ internal static class McpRegistrar
         {
             RegistrationLog.PassFailed(logger, failure);
 
-            return RegistrationPass.NotDone(NotDone($"The registration pass failed: {failure.Message.TrimEnd('.')}.", removing), tryAgain: true);
+            return RegistrationPass.NotDone(NotDone($"The registration pass failed: {failure.Message.TrimEnd('.')}.", removing, replace), tryAgain: true);
         }
 
         // RegisterAI refuses another program's entry and writes nothing beside it, an approval included.
@@ -297,7 +307,7 @@ internal static class McpRegistrar
     /// the entry afterwards: as asked and without an error is a change that was made, and anything else
     /// is one that was not.
     /// </remarks>
-    private static RegistrationReport ReportOn(ToolResult result, bool removing, bool switchedOff, bool toTakeOut, string command, ILogger logger)
+    private static RegistrationReport ReportOn(ToolResult result, bool removing, bool replace, bool switchedOff, bool toTakeOut, string command, ILogger logger)
     {
         var name = result.App.DisplayName;
         var where = result.Before.Command ?? "<an entry with no local command>";
@@ -382,7 +392,7 @@ internal static class McpRegistrar
                     result.After.Command ?? command);
 
             default:
-                return Failed(result, removing, command, logger);
+                return Failed(result, removing, replace, command, logger);
         }
 
         RegistrationReport done(RegistrationStatus status, string detail, string? at)
@@ -406,7 +416,7 @@ internal static class McpRegistrar
     /// <summary>
     /// A change that was not made, with RegisterAI's own line for doing it by hand where that helps.
     /// </summary>
-    private static RegistrationReport Failed(ToolResult result, bool removing, string command, ILogger logger)
+    private static RegistrationReport Failed(ToolResult result, bool removing, bool replace, string command, ILogger logger)
     {
         var name = result.App.DisplayName;
         var error = result.Error ?? "RegisterAI reported the change as not done.";
@@ -433,11 +443,13 @@ internal static class McpRegistrar
 
         var missing = isAbsent ? $"; what is missing is {name}'s pointer at it, and" : ", and";
 
-        RegistrationLog.Failed(logger, name, said, missing, byHand);
+        var next = replace ? PressAgain : TriesAgain;
+
+        RegistrationLog.Failed(logger, name, said, missing, next, byHand);
 
         return new RegistrationReport(
             RegistrationStatus.Failed,
-            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working{missing} BrowserAI tries again by itself, at its next start at the latest.{byHand}",
+            $"BrowserAI could not register itself with {name}. {said} BrowserAI is installed and working{missing} {next}{byHand}",
             result.ClientPath,
             command,
             Advice: result.Advice,
@@ -476,9 +488,9 @@ internal static class McpRegistrar
             : $"If this install is the one you want, take that entry out of {name}, and BrowserAI's next start registers this one.");
 
     /// <summary>A run of RegisterAI that gave no answer about any app.</summary>
-    private static RegistrationPass Unanswered(IRegisterAi tool, string problem, RegistrationIntent intent, bool removing, ILogger logger)
+    private static RegistrationPass Unanswered(IRegisterAi tool, string problem, RegistrationIntent intent, bool removing, bool replace, ILogger logger)
     {
-        var sentence = NotDone($"RegisterAI at '{tool.Executable}' gave no answer: {problem.TrimEnd('.')}.", removing);
+        var sentence = NotDone($"RegisterAI at '{tool.Executable}' gave no answer: {problem.TrimEnd('.')}.", removing, replace);
 
         RegistrationLog.NoAnswer(logger, intent, sentence);
         return RegistrationPass.NotDone(sentence, tryAgain: true);
@@ -488,8 +500,8 @@ internal static class McpRegistrar
     /// What a person is told after a run that says nothing about any app. No app is known here, so for
     /// a removal it names the entry and no command to run.
     /// </summary>
-    private static string NotDone(string why, bool removing) =>
+    private static string NotDone(string why, bool removing, bool replace) =>
         removing
             ? $"{why} BrowserAI may still be registered with an AI app: an entry named '{ServerName}' in that app's own settings is what to take out."
-            : $"{why} BrowserAI is installed and working; whether an AI app points at it is not known, and BrowserAI tries again by itself, at its next start at the latest.";
+            : $"{why} BrowserAI is installed and working; whether an AI app points at it is not known{(replace ? $". {PressAgain}" : $", and {TriesAgain}")}";
 }

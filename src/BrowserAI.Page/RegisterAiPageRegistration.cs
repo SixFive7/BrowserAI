@@ -16,7 +16,7 @@ namespace BrowserAI.Page;
 /// follows. A set-up rewrites an entry of ours that is already there, because a person who clicks it
 /// wants the product's version back.
 /// </remarks>
-internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? imagePath, Func<Task<AppState>> read, ILogger logger, SettingsFollower following) : IPageRegistration
+internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? imagePath, Func<Task<AppState>> read, ILogger logger, SettingsFollower following, TimeProvider? clock = null) : IPageRegistration
 {
     /// <inheritdoc />
     public event Action? Followed
@@ -64,7 +64,7 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
 
         return await following.RunAsync(
             settings => settings.With(who.Key, on: true),
-            async settings => await McpRegistrar.ApplyAsync([who.Key], RegistrationIntent.Install, imagePath, tool, logger, replace: true, await RelayArgumentsAsync().ConfigureAwait(false), toolApproval: settings.ApprovalWord).ConfigureAwait(false),
+            async settings => await McpRegistrar.ApplyAsync([who.Key], RegistrationIntent.Install, imagePath, tool, logger, replace: true, await RelayArgumentsAsync().ConfigureAwait(false), toolApproval: settings.ApprovalWord, stopped: following.WhyStopped).ConfigureAwait(false),
             RegistrationPass.NotDone).ConfigureAwait(false);
     }
 
@@ -73,5 +73,5 @@ internal sealed class RegisterAiPageRegistration(IRegisterAi tool, string? image
     /// <c>--mcp</c> alone, a repair would drop the entry's <c>--data-root</c>, and the app would start a
     /// relay that no background serves.
     /// </summary>
-    private Task<IReadOnlyList<string>> RelayArgumentsAsync() => InstallerSettings.RelayArgumentsForAsync(imagePath, InstallLocation.AppId);
+    private Task<IReadOnlyList<string>> RelayArgumentsAsync() => InstallerSettings.RelayArgumentsForAsync(imagePath, InstallLocation.AppId, clock);
 }
