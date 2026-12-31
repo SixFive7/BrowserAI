@@ -363,12 +363,12 @@ internal sealed class BackgroundRecordTests
 
         await HandWrittenRecord.WriteAsync(path, Gone, Created);
 
-        Task<bool> exiting;
-
-        // Open to a reader, so that the relay gets as far as the last step of its write and no further.
+        // Open to a reader, so that the relay gets as far as the last step of its write and no further. It stays open until
+        // the relay has given up: on a busy PC the rename of a try can come long after its look at the record, and one that
+        // looked before the new record was there still has to be refused.
         await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 1, FileOptions.Asynchronous))
         {
-            exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), Patient);
+            var exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), Patient);
 
             await WaitUntilAsync(() => exiting.IsCompleted || Beside(path).Contains(".tmp", StringComparison.Ordinal), "the relay never came to its write");
 
@@ -388,10 +388,10 @@ internal sealed class BackgroundRecordTests
                 },
                 "the next background's record could not be written");
 
+            await Assert.That(await exiting.WaitAsync(TestDefaults.InProcessHang)).IsFalse()
+                .Because("the end of one background was written over the record of the next one, which then has no record to end in");
         }
 
-        await Assert.That(await exiting.WaitAsync(TestDefaults.InProcessHang)).IsFalse()
-            .Because("the end of one background was written over the record of the next one, which then has no record to end in");
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ProcessId).IsEqualTo(Next);
         await Assert.That(Beside(path)).IsEqualTo(Path.GetFileName(path)).Because("a write that was not made left a file of its own beside the record");
     }
