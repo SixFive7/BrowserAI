@@ -42,7 +42,7 @@ internal sealed partial class PageOwnCode(OwnCodeSwitch setting, PagePatience pa
         private set;
     }
 
-    /// <summary>The change that was asked for last. A background that stops waits for it, or the click would be lost.</summary>
+    /// <summary>The change that was asked for last. A background that ends waits for it, or the click would be lost.</summary>
     public Task LastWork => _writes.Last;
 
     /// <summary>

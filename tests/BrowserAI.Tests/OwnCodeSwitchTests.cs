@@ -282,12 +282,14 @@ internal sealed class OwnCodeSwitchTests
         await Assert.That((await page.ActAsync("""{"action":"own-code"}""")).Status).IsEqualTo(404);
     }
 
-    /// <summary>A background that stops right after a click on the switch waits until that click is written or has failed.</summary>
+    /// <summary>
+    /// A background that stops right after a click on the switch waits until that click is written, for as long as the write
+    /// itself tries. The stop of the page does not wait for it, because the sessions close after that.
+    /// </summary>
     [Test]
     public async Task ABackgroundThatStopsWaitsForTheClickOnTheSwitch()
     {
-        using var logs = new CapturingLoggerProvider();
-        await using var page = await PageRig.CreateAsync(logs: logs);
+        await using var page = await PageRig.CreateAsync();
 
         _ = await page.HandOutAsync(PageKind.Setup);
 
@@ -295,26 +297,50 @@ internal sealed class OwnCodeSwitchTests
 
         await SwitchAsync(setting, on: true);
 
-        Task stopped;
+        await using (new FileStream(setting.Where, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
+        {
+            await Assert.That((await page.ActAsync(SwitchOff)).Status).IsEqualTo(204);
+
+            await page.Page.DisposeAsync().AsTask().WaitAsync(TestDefaults.InProcessHang);
+            page.Clock.Advance(ProcessBounds.PageSwitchStopBound - TimeSpan.FromTicks(ManualClock.OneTick));
+
+            await Assert.That(page.Page.SwitchWritten.IsCompleted).IsFalse().Because("the background would end before the click is written, and the next one would start with the old word");
+        }
+
+        await page.Page.SwitchWritten.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That((await setting.ReadAsync()).On).IsFalse();
+    }
+
+    /// <summary>A program that keeps the switch's file open keeps no background from ending, and that end fits every wait for it.</summary>
+    [Test]
+    public async Task ABackgroundThatStopsWaitsForTheClickNoLongerThanItsBound()
+    {
+        await using var page = await PageRig.CreateAsync();
+
+        _ = await page.HandOutAsync(PageKind.Setup);
+
+        var setting = OwnCodeSwitch.In(page.Facts.DataRoot);
+
+        await SwitchAsync(setting, on: true);
 
         await using (new FileStream(setting.Where, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
         {
             await Assert.That((await page.ActAsync(SwitchOff)).Status).IsEqualTo(204);
 
-            stopped = page.Page.DisposeAsync().AsTask();
-
-            // Long enough for a stop that waits for nothing. BrowserAI gives the write up after two seconds, and says so.
-            await Task.Delay(TimeSpan.FromMilliseconds(200));
-
-            var ended = stopped.IsCompleted;
-
-            await Assert.That(ended && !turned()).IsFalse().Because("the page ended before the click was written, and the next background would start with the old word");
+            await page.Page.DisposeAsync().AsTask().WaitAsync(TestDefaults.InProcessHang);
+            page.Clock.Advance(ProcessBounds.PageSwitchStopBound);
+            await page.Page.SwitchWritten.WaitAsync(TestDefaults.InProcessHang);
         }
 
-        await stopped.WaitAsync(TestDefaults.InProcessHang);
-        await Assert.That(turned()).IsTrue();
+        await Assert.That(ProcessBounds.PageSwitchStopBound).IsGreaterThan(SessionTimes.RenameBudget).Because("the write tries for so long");
+        await Assert.That(ProcessBounds.PageListenerStopBound + ProcessBounds.PageSwitchStopBound).IsLessThan(ProcessBounds.BackgroundStopBound);
 
-        bool turned() => logs.Records.Any(static record => record.EventId.Id is 7025);
+        // Only a run of the whole program shows the wait at its place, so its line is looked for: behind the close of the sessions.
+        var program = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "Program.Background.cs"));
+        var closed = program.IndexOf("await ending.EverySessionIsClosedAsync(", StringComparison.Ordinal);
+
+        await Assert.That(closed).IsGreaterThan(0);
+        await Assert.That(program.IndexOf("await (verbs.Page?.SwitchWritten ?? Task.CompletedTask)", StringComparison.Ordinal)).IsGreaterThan(closed);
     }
 
     /// <summary>

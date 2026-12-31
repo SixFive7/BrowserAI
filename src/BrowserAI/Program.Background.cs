@@ -160,6 +160,10 @@ internal static partial class Program
                 await host.DisposeAsync().ConfigureAwait(false);
 
                 await ending.EverySessionIsClosedAsync(stopped: server is not null && verbs.State is BackgroundState.Stopping).ConfigureAwait(false);
+
+                // Last, when every browser has saved: another program can have that file open, and the next background would
+                // start with the old word.
+                await (verbs.Page?.SwitchWritten ?? Task.CompletedTask).ConfigureAwait(false);
             }
         }
 #pragma warning disable CA1031 // The process boundary reports every failure the same way: a log record and a non-zero exit code.

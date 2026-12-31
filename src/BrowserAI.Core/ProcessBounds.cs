@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Sessions;
+
 namespace BrowserAI;
 
 /// <summary>
@@ -224,6 +226,13 @@ internal static class ProcessBounds
     /// end waits for the last of its own records to be written.
     /// </summary>
     public static TimeSpan PageListenerStopBound { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How long the background's end waits for the person's last click on the switch for agents' own code: as long as
+    /// that write itself tries, and the read after it. It runs beside the rest of the end, and stays below
+    /// <see cref="BackgroundStopBound"/> and below the minute that Velopack waits for this process.
+    /// </summary>
+    public static TimeSpan PageSwitchStopBound { get; } = SessionTimes.RenameBudget + SessionTimes.TextRecordPatience;
 
     /// <summary>
     /// How often at most the page's listener writes down a request that it refused. The others it

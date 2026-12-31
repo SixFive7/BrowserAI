@@ -124,7 +124,7 @@ NotAProgramTests 5
 NumbersIndexTests 9
 ObjectOwnerTests 16
 OutputFolderTests 2
-OwnCodeSwitchTests 20
+OwnCodeSwitchTests 21
 PackComparisonTests 6
 PageAssetsTests 2
 PageBoardTests 26

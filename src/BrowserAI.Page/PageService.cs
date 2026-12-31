@@ -435,6 +435,13 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Completes once the person's last click on the switch for agents' own code is written or has failed, or
+    /// <see cref="ProcessBounds.PageSwitchStopBound"/> after the page has stopped. A stop of the page does not wait for it,
+    /// because the sessions close after the page, and a file that another program holds must not keep a browser from saving.
+    /// </summary>
+    public Task SwitchWritten { get; private set; } = Task.CompletedTask;
+
     /// <inheritdoc />
     /// <remarks>It waits for a hand-out that is starting a listener, so that this listener is stopped too.</remarks>
     public async ValueTask DisposeAsync()
@@ -469,6 +476,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             await ending.DisposeAsync().ConfigureAwait(false);
         }
+
+        // No click comes any more.
+        SwitchWritten = _patience.EndsWithinAsync(_ownCode.LastWork, ProcessBounds.PageSwitchStopBound);
 
         await Traces.DisposeAsync().ConfigureAwait(false);
 
