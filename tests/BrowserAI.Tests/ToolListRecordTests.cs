@@ -292,7 +292,7 @@ internal sealed class ToolListRecordTests
             writing = record.WriteAsync(later);
 
             // Long enough for the first try. When that comes later, the write goes through and this shows nothing.
-            _ = await Task.WhenAny(writing, Task.Delay(TimeSpan.FromSeconds(1)));
+            await writing.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
         await writing;
