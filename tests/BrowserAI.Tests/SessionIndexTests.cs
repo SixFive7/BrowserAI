@@ -248,38 +248,27 @@ internal sealed class SessionIndexTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("index-let-go");
         var (index, path) = NewIndex(scratch, "let-go");
+        var clock = new ManualClock();
 
         await (await SessionLock.TryAcquireAsync(path, Request("the session whose holder dies"), NullLogger.Instance)).Acquired!.DisposeAsync();
         await index.RecordUntilKnownAsync(path);
 
-        // The walk waits from the moment that it was first refused, and a PC that comes to the release later than that has
-        // shown nothing. It walks again then, and says so.
-        await WaitUntilAsync(
-            async () =>
-            {
-                Task<IReadOnlyList<SessionIndexEntry>> walking;
-                bool waited;
+        Task<IReadOnlyList<SessionIndexEntry>> walking;
 
-                using (var whole = SqliteDatabase.OpenForWriting(path.DataFile))
-                {
-                    _ = whole.Query("PRAGMA locking_mode=EXCLUSIVE;");
-                    whole.Execute("BEGIN IMMEDIATE; INSERT INTO statements VALUES ('purpose', '2026-12-29T10:00:00.0000000Z', 'whoever has the file'); COMMIT;");
+        using (var whole = SqliteDatabase.OpenForWriting(path.DataFile))
+        {
+            _ = whole.Query("PRAGMA locking_mode=EXCLUSIVE;");
+            whole.Execute("BEGIN IMMEDIATE; INSERT INTO statements VALUES ('purpose', '2026-12-29T10:00:00.0000000Z', 'whoever has the file'); COMMIT;");
 
-                    walking = index.FollowAsync();
+            walking = NewIndex(scratch, clock).FollowAsync();
 
-                    await Task.Delay(SessionTimes.IndexRecordPatience / 4);
-                    waited = !walking.IsCompleted;
-                }
+            // The first timer on this clock is the wait after a read that was refused, so the record is let go after one.
+            await WaitUntilAsync(() => walking.IsCompleted || clock.TimersCreated > 0, "the walk never read the record that is held");
+            await Assert.That(walking.IsCompleted).IsFalse().Because("a walk that does not wait calls every session unreadable whose holder is just dying");
+        }
 
-                if (waited && (await walking).Single().State is SessionIndexEntryState.Session)
-                {
-                    return true;
-                }
-
-                Harness.Patience.AskedAgain("a walk over the index in which a record is let go", SessionTimes.IndexRecordPatience);
-                return false;
-            },
-            "no walk ever waited for a record that was let go, so it calls every session unreadable whose holder is just dying");
+        await clock.AdvanceUntilAsync(walking, TimeSpan.FromMilliseconds(SessionTimes.RecordReadRetryLongestDelayMilliseconds));
+        await Assert.That((await walking).Single().State).IsEqualTo(SessionIndexEntryState.Session);
     }
 
     /// <summary>
@@ -290,37 +279,30 @@ internal sealed class SessionIndexTests
     public async Task TheFirstEntryOfASessionWaitsOutAHolderOfItsNewFile()
     {
         using var scratch = await ScratchDirectory.CreateAsync("index-first-entry");
-        var (index, path) = NewIndex(scratch, "listed-late");
+        var clock = new ManualClock();
+        var index = NewIndex(scratch, clock);
+        var path = SessionPath.For(Path.Combine(scratch.Path, "listed-late"));
 
         _ = Directory.CreateDirectory(index.Root);
 
-        while (true)
+        Task recording;
+
+        // Windows refuses the rename, as it does while another program has the new file open.
+        using (DirectoryDenial.Apply(index.Root, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
+        using (DirectoryDenial.Apply(index.Root, FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.None, PropagationFlags.None))
         {
-            var held = Stopwatch.StartNew();
-            Task recording;
+            recording = index.RecordAsync(path);
 
-            // Windows refuses the rename, as it does while another program has the new file open.
-            using (DirectoryDenial.Apply(index.Root, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
-            using (DirectoryDenial.Apply(index.Root, FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.None, PropagationFlags.None))
-            {
-                recording = index.RecordAsync(path);
-
-                await WaitUntilAsync(() => recording.IsCompleted || Directory.EnumerateFiles(index.Root, $"{path.IndexKey}.new-*").Any(), "the new file of the entry was never written");
-                await Task.Delay(SessionTimes.IndexMoveBudget * 3);
-                await Assert.That(index.Knows(path)).IsFalse();
-            }
-
-            await recording.WaitAsync(TestDefaults.InProcessHang);
-
-            if (index.Knows(path))
-            {
-                break;
-            }
-
-            // Only a PC that held the file here for the whole wait may try once more.
-            await Assert.That(held.Elapsed).IsGreaterThan(SessionTimes.RenameBudget).Because("the session was left out of the index, although its new file was let go within the wait");
-            Harness.Patience.AskedAgain("the first entry of a session in the index", SessionTimes.RenameBudget);
+            // Each timer on this clock is the wait after a rename that was refused, so the second one shows that the index
+            // goes on after the time that it has for an entry that stands.
+            await WaitUntilAsync(() => recording.IsCompleted || clock.TimersCreated > 0, "the new file of the entry was never renamed");
+            clock.Advance(SessionTimes.IndexMoveBudget * 3);
+            await WaitUntilAsync(() => recording.IsCompleted || clock.TimersCreated > 1, "the rename that was refused was never tried again");
+            await Assert.That(recording.IsCompleted).IsFalse().Because("the session is left out of the index, although another program had its new file open for a moment only");
         }
+
+        await clock.AdvanceUntilAsync(recording, TimeSpan.FromMilliseconds(SessionTimes.IndexMoveRetryLongestDelayMilliseconds));
+        await Assert.That(index.Knows(path)).IsTrue();
     }
 
     /// <summary>Follows an index whose records are all held, and says how long that took.</summary>
@@ -1069,8 +1051,8 @@ internal sealed class SessionIndexTests
         await Assert.That(followed[0].Record).IsNotNull();
     }
 
-    private static SessionIndex NewIndex(ScratchDirectory scratch) =>
-        new(new LocalAppDataPaths(Path.Combine(scratch.Path, "appdata")), NullLogger.Instance);
+    private static SessionIndex NewIndex(ScratchDirectory scratch, TimeProvider? clock = null) =>
+        new(new LocalAppDataPaths(Path.Combine(scratch.Path, "appdata")), NullLogger.Instance, clock);
 
     private static (SessionIndex Index, SessionPath Path) NewIndex(ScratchDirectory scratch, string name)
     {

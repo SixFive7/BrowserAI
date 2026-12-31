@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using BrowserAI.Hosting;
@@ -42,15 +41,20 @@ internal sealed class SessionIndex
 
     private readonly IAppPaths _paths;
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
 
     /// <summary>Creates an index in the index directory of <paramref name="paths"/>.</summary>
-    public SessionIndex(IAppPaths paths, ILogger logger)
+    /// <param name="paths">Where it lies.</param>
+    /// <param name="logger">Its log.</param>
+    /// <param name="clock">What the waits for a held entry or record run on, or the PC's own clock.</param>
+    public SessionIndex(IAppPaths paths, ILogger logger, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(logger);
 
         _paths = paths;
         _logger = logger;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>The directory holding the entries.</summary>
@@ -239,7 +243,7 @@ internal sealed class SessionIndex
         ArgumentNullException.ThrowIfNull(entry);
 
         // With the record this time. A removable entry has no browserai.data, so this opens no store either.
-        return await FollowOneAsync(entry.EntryFile, entry.Key, under: null, SessionIndexDepth.Record, new SharedPatience()).ConfigureAwait(false);
+        return await FollowOneAsync(entry.EntryFile, entry.Key, under: null, SessionIndexDepth.Record, new SharedPatience(TimeProvider.System)).ConfigureAwait(false);
     }
 
     /// <summary>Deletes an entry that <see cref="SweepAsync"/> judged, unless it was written again since. Separate, so that a test can reach it.</summary>
@@ -269,7 +273,7 @@ internal sealed class SessionIndex
         }
 
         var entries = new List<SessionIndexEntry>();
-        var patience = new SharedPatience();
+        var patience = new SharedPatience(_clock);
 
         var listed = await FileSystemThread.RunAsync(() => FileSystemThread.Here.Files(Root)).ConfigureAwait(false);
 
@@ -385,8 +389,10 @@ internal sealed class SessionIndex
 
     /// <summary>What is left of <see cref="SessionTimes.IndexRecordPatience"/> for all the records of one walk together.</summary>
     /// <remarks>On a full volume every record is refused with the code of a holder that is just ending. A wait for each would make the list, which finds what to delete, take minutes.</remarks>
-    private sealed class SharedPatience
+    private sealed class SharedPatience(TimeProvider clock)
     {
+        public TimeProvider Clock => clock;
+
         public TimeSpan Left { get; private set; } = SessionTimes.IndexRecordPatience;
 
         public void Spend(TimeSpan waited) => Left = waited < Left ? Left - waited : TimeSpan.Zero;
@@ -499,17 +505,17 @@ internal sealed class SessionIndex
             return Path.Exists(session.DataFile) ? entry.As(SessionIndexEntryState.Session) : await AbsentAsync(entry).ConfigureAwait(false);
         }
 
-        var reading = Stopwatch.StartNew();
+        var began = patience.Clock.GetTimestamp();
 
         try
         {
-            var record = await SessionLock.ReadRecordAsync(session, patience.Left).ConfigureAwait(false);
+            var record = await SessionLock.ReadRecordAsync(session, patience.Left, patience.Clock).ConfigureAwait(false);
 
             return record is null ? await AbsentAsync(entry).ConfigureAwait(false) : entry.As(SessionIndexEntryState.Session, record: record);
         }
         catch (Exception failure) when (failure is SessionRecordException or IOException or UnauthorizedAccessException)
         {
-            patience.Spend(reading.Elapsed);
+            patience.Spend(patience.Clock.GetElapsedTime(began));
 
             // There is a record and it cannot be used. This entry is the only thing that can lead anyone to it.
             return entry.As(SessionIndexEntryState.LockUnreadable, failure.Message);
@@ -601,9 +607,9 @@ internal sealed class SessionIndex
             && name[(marker + 5)..].All(char.IsAsciiHexDigit);
     }
 
-    private static async Task ReplaceAsync(string temp, string entry)
+    private async Task ReplaceAsync(string temp, string entry)
     {
-        var clock = Stopwatch.StartNew();
+        var began = _clock.GetTimestamp();
         var delay = SessionTimes.IndexMoveRetryFirstDelayMilliseconds;
 
         while (true)
@@ -619,17 +625,17 @@ internal sealed class SessionIndex
                 // Windows refuses a rename over an open file with "access denied", which is not an IOException. An
                 // entry that stands was written before or by somebody else. Its content follows from its name, so it
                 // is the same.
-                if (clock.Elapsed >= MoveBudget && File.Exists(entry))
+                if (_clock.GetElapsedTime(began) >= MoveBudget && File.Exists(entry))
                 {
                     return;
                 }
 
-                if (clock.Elapsed >= FirstMoveBudget)
+                if (_clock.GetElapsedTime(began) >= FirstMoveBudget)
                 {
                     throw;
                 }
 
-                await Task.Delay(delay).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(delay), _clock).ConfigureAwait(false);
                 delay = Math.Min(delay * 2, SessionTimes.IndexMoveRetryLongestDelayMilliseconds);
             }
         }

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Hosting;
 using BrowserAI.Runtime;
@@ -615,17 +614,19 @@ internal sealed class SessionLock : IAsyncDisposable
     /// </remarks>
     /// <param name="location">The session directory.</param>
     /// <param name="patience">How long a refusal that passes is waited out. <see cref="TimeSpan.Zero"/> asks once.</param>
+    /// <param name="clock">What that wait runs on, or the PC's own clock.</param>
     /// <returns>The record, or <see langword="null"/>.</returns>
     /// <exception cref="SessionRecordException">There is a record and it cannot be used.</exception>
-    public static async Task<SessionRecord?> ReadRecordAsync(SessionPath location, TimeSpan? patience = null) =>
-        (await LookForRecordAsync(location, patience).ConfigureAwait(false)).Record;
+    public static async Task<SessionRecord?> ReadRecordAsync(SessionPath location, TimeSpan? patience = null, TimeProvider? clock = null) =>
+        (await LookForRecordAsync(location, patience, clock).ConfigureAwait(false)).Record;
 
     /// <summary>The same read, for a caller that has to say why there is no record.</summary>
     /// <param name="location">The session directory.</param>
     /// <param name="patience">How long a refusal that passes is waited out. <see cref="TimeSpan.Zero"/> asks once.</param>
+    /// <param name="clock">What that wait runs on, or the PC's own clock.</param>
     /// <returns>The record, or whether its file is there without one.</returns>
     /// <exception cref="SessionRecordException">There is a record and it cannot be used.</exception>
-    public static async Task<FoundRecord> LookForRecordAsync(SessionPath location, TimeSpan? patience = null)
+    public static async Task<FoundRecord> LookForRecordAsync(SessionPath location, TimeSpan? patience = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(location);
 
@@ -647,7 +648,7 @@ internal sealed class SessionLock : IAsyncDisposable
 
         try
         {
-            var record = await ReadStoreAsync(location, SessionRecordReader.Read, patience ?? RenameWindow.Budget).ConfigureAwait(false);
+            var record = await ReadStoreAsync(location, SessionRecordReader.Read, patience ?? RenameWindow.Budget, clock).ConfigureAwait(false);
 
             return new FoundRecord(record.IsEmpty ? null : record, FileIsThere: true);
         }
@@ -676,14 +677,17 @@ internal sealed class SessionLock : IAsyncDisposable
     /// <param name="location">The session directory.</param>
     /// <param name="read">The statements, made through the connection it is handed.</param>
     /// <param name="patience">How long a refusal that passes is waited out. <see cref="TimeSpan.Zero"/> asks once.</param>
+    /// <param name="clock">What that wait runs on, or the PC's own clock.</param>
     /// <returns>What <paramref name="read"/> returned.</returns>
     /// <exception cref="SqliteException">SQLite refused it. The store may have gone, which the caller has to check.</exception>
-    internal static async Task<T> ReadStoreAsync<T>(SessionPath location, Func<SessionStoreConnection, T> read, TimeSpan patience)
+    internal static async Task<T> ReadStoreAsync<T>(SessionPath location, Func<SessionStoreConnection, T> read, TimeSpan patience, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(read);
 
-        Stopwatch? sinceRefused = null;
+        clock ??= TimeProvider.System;
+
+        long? refusedAt = null;
         var delay = SessionTimes.RecordReadRetryFirstDelayMilliseconds;
 
         while (true)
@@ -702,13 +706,13 @@ internal sealed class SessionLock : IAsyncDisposable
             {
                 var allowed = PatienceWith(refused, patience);
 
-                if (allowed == TimeSpan.Zero || sinceRefused?.Elapsed >= allowed || !File.Exists(location.DataFile))
+                if (allowed == TimeSpan.Zero || (refusedAt is { } first && clock.GetElapsedTime(first) >= allowed) || !File.Exists(location.DataFile))
                 {
                     throw;
                 }
 
-                sinceRefused ??= Stopwatch.StartNew();
-                await Task.Delay(delay).ConfigureAwait(false);
+                refusedAt ??= clock.GetTimestamp();
+                await Task.Delay(TimeSpan.FromMilliseconds(delay), clock).ConfigureAwait(false);
                 delay = Math.Min(delay * 2, SessionTimes.RecordReadRetryLongestDelayMilliseconds);
             }
         }
