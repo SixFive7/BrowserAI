@@ -320,7 +320,7 @@ internal sealed partial class DeviceTests
             }
 
             // A screenshot has the page's size, without the phone's sharpness. It is asked for again while
-            // Playwright's five seconds for one run out, because that answer has no picture in it.
+            // Playwright's limit for one runs out, because that answer has no picture in it.
             var picture = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject { ["name"] = "browser_take_screenshot", ["arguments"] = In(directory, []) }));
 
             await Assert.That((bool?)picture.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(picture.Said);

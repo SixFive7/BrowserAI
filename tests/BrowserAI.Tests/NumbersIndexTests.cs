@@ -178,6 +178,25 @@ internal sealed partial class NumbersIndexTests
         await Assert.That(RelayConstants.SilentAfter).IsLessThan(RelayConstants.AnswerWithin);
     }
 
+    /// <summary>
+    /// What Playwright says about an action that did not work is the call's first answer, and about a page that did not
+    /// open the second. A limit that ends later would hide Playwright's reason behind <c>still_running</c>.
+    /// </summary>
+    [Test]
+    public async Task PlaywrightsOwnReasonComesWithRoomToSpareInTheAnswerThatIsDue()
+    {
+        await Assert.That(SessionTimes.ActionLimit + RelayConstants.AnswerMargin).IsLessThanOrEqualTo(RelayConstants.AnswerWithin);
+        await Assert.That(SessionTimes.NavigationLimit + RelayConstants.AnswerMargin).IsLessThanOrEqualTo(RelayConstants.AnswerWithin * 2);
+        await Assert.That(SessionTimes.NavigationLimit).IsGreaterThan(SessionTimes.ActionLimit);
+
+        // The wait for a resume's tabs is a part of the resume's answer in the same way. A launch that takes all of
+        // Playwright's three minutes, DEFAULT_PLAYWRIGHT_LAUNCH_TIMEOUT, still leaves room for it twice.
+        var launch = TimeSpan.FromMinutes(3);
+
+        await Assert.That(SessionTimes.TabRestoreWait + RelayConstants.AnswerMargin).IsLessThanOrEqualTo(RelayConstants.AnswerWithin);
+        await Assert.That(launch + (SessionTimes.TabRestoreWait * 2)).IsLessThan(SessionTimes.BrowserStartCap);
+    }
+
     [Test]
     public async Task NoLiteralDurationLivesOutsideTheNamedClasses()
     {

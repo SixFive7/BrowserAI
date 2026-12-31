@@ -41,6 +41,9 @@ internal sealed record CallAnswer
     /// <summary>Whether the window of the answer's session is up, or <see langword="null"/> for an answer that never carries the reminder.</summary>
     public Func<CallerConnection, bool>? WindowIsUp { get; init; }
 
+    /// <summary>What BrowserAI says behind the browser's own answer, or <see langword="null"/>. See <see cref="UnfinishedAction"/>.</summary>
+    public string? Note { get; init; }
+
     /// <summary>Whether it goes to a repeat that joined the call.</summary>
     public bool ForARepeat { get; init; }
 
@@ -94,7 +97,7 @@ internal sealed record CallAnswer
 
         var answer = new JsonRpcResponse { Id = id, Result = result };
 
-        IEnumerable<string> behind = [.. ForARepeat ? [OfTheCallBefore] : Array.Empty<string>(), .. remind ? [VisibleWindowReminder.Text] : Array.Empty<string>()];
+        IEnumerable<string> behind = [.. Note is { } note ? [note] : Array.Empty<string>(), .. ForARepeat ? [OfTheCallBefore] : Array.Empty<string>(), .. remind ? [VisibleWindowReminder.Text] : Array.Empty<string>()];
 
         if (Bytes is { } bytes)
         {

@@ -103,7 +103,7 @@ With the three `sessionstore` preferences the tabs come back after a clean close
 - The order can change, and which tab was in front is lost. A tab that was opened with `browser_tabs` is a window of its own.
 - A page that was the answer to a form is asked for again with a plain GET.
 
-The tabs arrive after the start has ended, so BrowserAI asks for the list until it stands still for three seconds, and for ten seconds at most.
+The tabs arrive after the start has ended, so BrowserAI asks for the list until it stands still for three seconds, or for as long as Firefox needed to start when that was longer, and for thirty seconds at most.
 
 - **Holds for:** Firefox 162.0
 - **Relied on by:** `BrowserConfiguration.FirefoxSessionRestorePreferences`, `TabRestore.StartFirefoxAsync`, `SessionTimes.TabRestoreQuiet`, `SessionTimes.TabRestoreWait`

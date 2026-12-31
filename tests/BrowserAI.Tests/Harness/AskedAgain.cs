@@ -13,7 +13,7 @@ namespace BrowserAI.Tests.Harness;
 /// timeout, and what every answer said.
 /// </summary>
 /// <remarks>
-/// Upstream gives a screenshot 5 seconds, which BrowserAI does not set and a busy machine can use
+/// Upstream gives a screenshot <c>SessionTimes.ActionLimit</c>, which a very busy machine can still use
 /// up. The answer is then upstream's <c>TimeoutError</c>, and the next screenshot is whole. Any
 /// other error counts on the first ask. How to check it again is in
 /// <c>internals/facts/playwright.md</c>.

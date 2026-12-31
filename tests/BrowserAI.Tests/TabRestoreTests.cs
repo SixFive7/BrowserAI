@@ -131,14 +131,35 @@ internal sealed partial class TabRestoreTests
     }
 
     /// <summary>
+    /// Tabs come up one by one, and on a busy PC the next one takes as much longer as the browser itself did. A browser
+    /// that started at once is not waited for that long.
+    /// </summary>
+    /// <param name="slow">Whether the browser needed long to start.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ATabThatComesUpLateIsWaitedForAsLongAsTheBrowserNeededToStart(bool slow)
+    {
+        var late = SessionTimes.TabRestoreQuiet * 3;
+        var tabs = new FakeFirefoxTabs([Reopened, Unreachable], listsBeforeTheLastTab: (int)(late / SessionTimes.TabRestorePoll));
+        var text = await ResumedByTheClockAsync(tabs, $"restore-late-{slow}", start: slow ? late * 2 : null);
+
+        await Assert.That(text).Contains($"Firefox's session restore reopened {(slow ? "2 tabs" : "1 tab")}.");
+        await Assert.That(text.Contains(Unreachable.Url, StringComparison.Ordinal)).IsEqualTo(slow).Because(text);
+    }
+
+    /// <summary>
     /// Resumes a closed session while the session's clock is moved one poll at a time, and returns
     /// the text of the answer, which is no refusal.
     /// </summary>
-    private static async Task<string> ResumedByTheClockAsync(FakeFirefoxTabs tabs, string name)
+    /// <param name="tabs">The tabs of its Firefox.</param>
+    /// <param name="name">The session's folder.</param>
+    /// <param name="start">How long the browser takes to start, or nothing.</param>
+    private static async Task<string> ResumedByTheClockAsync(FakeFirefoxTabs tabs, string name, TimeSpan? start = null)
     {
         var clock = new ManualClock();
 
-        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), tabs.DocumentRead(), clock);
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(start is { } needed ? Task.Delay(needed, clock) : null), tabs.DocumentRead(), clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, name, holdsASession: true);

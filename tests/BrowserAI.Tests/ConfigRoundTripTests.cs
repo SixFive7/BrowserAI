@@ -143,6 +143,14 @@ internal sealed class ConfigRoundTripTests
         await Assert.That((int?)chromium["timeouts"]!["idle"]).IsEqualTo(0);
         await Assert.That((int?)firefox["timeouts"]!["idle"]).IsEqualTo(0);
         await Assert.That((int?)headed["timeouts"]!["idle"]).IsEqualTo(0);
+
+        // Playwright's own limits on an action and on opening a page run out on a busy PC. Every launch gets
+        // BrowserAI's.
+        foreach (var launch in new[] { chromium, firefox, headed })
+        {
+            await Assert.That((int?)launch["timeouts"]!["action"]).IsEqualTo((int)SessionTimes.ActionLimit.TotalMilliseconds);
+            await Assert.That((int?)launch["timeouts"]!["navigation"]).IsEqualTo((int)SessionTimes.NavigationLimit.TotalMilliseconds);
+        }
     }
 
     [Test]

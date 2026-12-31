@@ -164,7 +164,7 @@ internal sealed record SliceRun(
                 .Select(block => (string?)block!["text"] ?? string.Empty));
 
         // No filename, on purpose: Playwright puts the image into the answer only when none is
-        // given. Asked again while Playwright's five seconds for a screenshot run out.
+        // given. Asked again while Playwright's limit on a screenshot runs out.
         var screenshot = (await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
             ["name"] = "browser_take_screenshot",

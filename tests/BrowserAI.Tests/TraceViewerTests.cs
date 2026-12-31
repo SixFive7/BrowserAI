@@ -521,7 +521,7 @@ internal sealed class TraceViewerTests
 
         Task<string> tabsAsync() => callAsync("browser_tabs", new JsonObject { ["action"] = "list" });
 
-        // Clicks, and again while Playwright's five seconds for a click run out. Such a click can have opened its tab all
+        // Clicks, and again while Playwright's limit on a click runs out. Such a click can have opened its tab all
         // the same, and another would open one more, so there is none once it is open.
         async Task clickAsync(string target, Func<Task<bool>> isOpenAsync)
         {

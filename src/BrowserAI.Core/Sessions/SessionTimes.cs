@@ -135,6 +135,22 @@ internal static class SessionTimes
     /// </remarks>
     public static TimeSpan RecordReopenPatience { get; } = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>How long Playwright tries one action on a page, such as a click, some text or a screenshot, before it says why it could not.</summary>
+    /// <remarks>
+    /// Playwright's own five seconds run out on a busy PC while nothing is wrong. A longer time costs something only
+    /// when the page is the cause, a button that something covers for example: the agent is told so this much later.
+    /// It ends <c>RelayConstants.AnswerMargin</c> before a call has to be answered, so that Playwright's own words are
+    /// the call's first answer and not <c>still_running</c>.
+    /// </remarks>
+    public static TimeSpan ActionLimit { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long Playwright waits for a page to open.</summary>
+    /// <remarks>
+    /// A call that opens a page may outlast its first answer, so this ends as far before the second one, which the
+    /// agent gets from <c>browserai_wait_for_result</c>. Playwright's own limit is a minute.
+    /// </remarks>
+    public static TimeSpan NavigationLimit { get; } = TimeSpan.FromSeconds(75);
+
     /// <summary>How long BrowserAI waits for a page's own tool to answer. <c>SessionToolSurface.PageToolBudget</c> says why.</summary>
     public static TimeSpan PageToolBudget { get; } = TimeSpan.FromSeconds(20);
 
@@ -149,18 +165,20 @@ internal static class SessionTimes
     public static TimeSpan TabRestorePoll { get; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
-    /// How long a Firefox session's tab list must stay the same, once a reopened tab is up, before its
+    /// The least time that a Firefox session's tab list must stay the same, once a reopened tab is up, before its
     /// resume says what came back. Tabs come up one by one, and one whose server is gone comes up about
-    /// 1.8 s after the others, so a shorter quiet misses it.
+    /// 1.8 s after the others, so a shorter quiet misses it. A browser that needed longer to start is given as
+    /// long as that start took, because its tabs are slower by as much.
     /// </summary>
     public static TimeSpan TabRestoreQuiet { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// The longest a Firefox session's resume waits for the restore, counted from the first tab list's
-    /// answer, so that a slow launch does not eat it. A tab whose server is gone takes about 1.8 s. A
-    /// profile that holds a session file and reopens nothing costs the whole wait.
+    /// answer, so that a slow launch does not eat it. A tab whose server is gone takes about 1.8 s, and
+    /// much longer on a PC that is very busy. A profile that holds a session file and reopens nothing
+    /// costs the whole wait, so it stays inside the call's first answer.
     /// </summary>
-    public static TimeSpan TabRestoreWait { get; } = TimeSpan.FromSeconds(10);
+    public static TimeSpan TabRestoreWait { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long an opening waits for the browser servers it starts altogether, with the start of the

@@ -111,6 +111,10 @@ internal static class TabRestore
         // the restore.
         var up = clock.GetTimestamp();
 
+        // A browser that was slow to start brings its tabs back as slowly.
+        var start = clock.GetElapsedTime(began, up);
+        var quiet = start > SessionTimes.TabRestoreQuiet ? start : SessionTimes.TabRestoreQuiet;
+
         var tabs = first.Tabs;
 
         if (!mayReopen)
@@ -154,7 +158,7 @@ internal static class TabRestore
                 break;
             }
 
-            if ((closed || AReopenedTabIsUp(tabs)) && EveryTabHasAnAddress(tabs) && clock.GetElapsedTime(changed) >= SessionTimes.TabRestoreQuiet)
+            if ((closed || AReopenedTabIsUp(tabs)) && EveryTabHasAnAddress(tabs) && clock.GetElapsedTime(changed) >= quiet)
             {
                 break;
             }

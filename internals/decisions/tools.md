@@ -60,6 +60,25 @@ These two rules are shared word for word with another program that serves the sa
 - **When the background itself does not answer, the relay does**, a few seconds later, and says whether the call was carried out.
 - *Not taken:* MCP's progress messages, which do not extend the limit of every app, and MCP's tasks, which the apps do not speak.
 
+### Which limit ends first
+
+- **The one that can say why.** When something takes too long, several programs are counting. The innermost knows the reason, and an app knows nothing. So each limit ends with room to spare before the one around it.
+- **A limit is long enough for a PC that is very busy**, because then everything takes many times as long while nothing is wrong. It is as long as the one around it allows, and no longer than an agent can use: a button that something covers is reported only when the time is over.
+
+| From the inside out | Ends after | So that |
+|---|---|---|
+| Playwright tries an action, `SessionTimes.ActionLimit` | 30 s | its reason is the call's first answer |
+| Playwright opens a page, `SessionTimes.NavigationLimit` | 75 s | its reason is the second answer |
+| BrowserAI waits for a page's own tool, `SessionTimes.PageToolBudget` | 20 s | it can explain what Playwright's own 30 s would not |
+| A call is answered, `RelayConstants.AnswerWithin` | 45 s | the agent gets `still_running` and no app gives up |
+| The relay answers for a background that does not, with `RelayConstants.AnswerGrace` | 50 s | the agent hears whether the call was carried out |
+| The strictest app gives up, `ClientLimits.DeepSeekHarnessToolCall` | 60 s | |
+
+`NumbersIndexTests` holds this order.
+
+- **When an action ran out of time and may have been done, the answer says so** (`UnfinishedAction`). A model that repeats a click without a look would press "Pay" twice.
+- *Not taken:* no limit at all for an action, because then only `still_running` would come back for a button that never becomes free. And a try of BrowserAI's own after Playwright's limit, because nobody knows what the first one did.
+
 ### A call held back
 
 - **Only a valid call that a person could regret is held back**, once, before anything is changed. It steers an agent that did not think of something, and stops nobody.

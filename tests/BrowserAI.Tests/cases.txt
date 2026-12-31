@@ -1,3 +1,4 @@
+ActionLimitTests 10
 AfterUpdateAskTests 5
 AfterUpdateTests 4
 AnswerBytesNotKeptTests 7
@@ -117,7 +118,7 @@ NestedSessionTests 22
 NeverByImageNameTests 4
 NoAppIsNamedTests 2
 NotAProgramTests 5
-NumbersIndexTests 8
+NumbersIndexTests 9
 ObjectOwnerTests 16
 OutputFolderTests 2
 OwnCodeSwitchTests 19
@@ -217,7 +218,7 @@ StraySweepLockTests 1
 StraySweepTests 34
 SuiteCasesTests 11
 SuiteCoverageTests 44
-TabRestoreTests 40
+TabRestoreTests 42
 ThirdPartyNoticeTests 10
 ToastActivationTests 12
 ToastCallsTests 3

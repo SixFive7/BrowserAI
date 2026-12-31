@@ -80,9 +80,11 @@ internal static class RelayConstants
     /// <summary>How long the first call of a client that has not listed waits for the record of the list it was last answered.</summary>
     /// <remarks>
     /// The relay starts to read the record before it reads the client's first message, so only a disk that
-    /// hangs gets here. A client whose record is not there in time is refused once, as one without a record.
+    /// hangs or is very busy gets here. A client whose record is not there in time is refused once, as one
+    /// without a record. The relay answers nothing else meanwhile, and the call still has most of
+    /// <see cref="AnswerWithin"/> left.
     /// </remarks>
-    public static TimeSpan RecordedListBound { get; } = TimeSpan.FromSeconds(2);
+    public static TimeSpan RecordedListBound { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>The least time between two activity reports to the background.</summary>
     /// <remarks>

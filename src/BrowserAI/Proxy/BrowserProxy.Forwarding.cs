@@ -250,7 +250,7 @@ internal sealed partial class BrowserProxy
 
                 // While the session's window is on the person's screen, a line of BrowserAI's follows in a text block of
                 // its own. See VisibleWindowReminder.
-                await AnswerChildResultAsync(live, call, request.Id, response, answer.Payload).ConfigureAwait(false);
+                await AnswerChildResultAsync(live, call, tool, request.Id, response, answer.Payload).ConfigureAwait(false);
                 return;
             }
 
@@ -433,18 +433,19 @@ internal sealed partial class BrowserProxy
     /// <remarks>When the bytes were not captured, the answer is right but escaped by BrowserAI, and that is logged.</remarks>
     /// <param name="live">The session the call was made in.</param>
     /// <param name="call">The call to answer.</param>
+    /// <param name="tool">The tool it named.</param>
     /// <param name="callerId">The caller's own request id.</param>
     /// <param name="response">The child's response.</param>
     /// <param name="payload">The child's frame as captured bytes, when the transport kept it.</param>
     /// <returns>The send task.</returns>
-    private Task AnswerChildResultAsync(LiveSession live, CallInHand call, RequestId callerId, JsonRpcResponse response, VerbatimPayload? payload)
+    private Task AnswerChildResultAsync(LiveSession live, CallInHand call, string tool, RequestId callerId, JsonRpcResponse response, VerbatimPayload? payload)
     {
         if (payload is null)
         {
             ProxyLog.VerbatimPayloadMissing(live.Logger, callerId.ToString(), exception: null);
         }
 
-        return call.AnswerAsync(new CallAnswer { Result = response.Result, Bytes = payload?.Json, WindowIsUp = WindowOf(live) });
+        return call.AnswerAsync(new CallAnswer { Result = response.Result, Bytes = payload?.Json, Note = UnfinishedAction.NoteBehind(tool, response.Result), WindowIsUp = WindowOf(live) });
     }
 
     /// <summary>Answers a caller with the child's own JSON-RPC error, in its own bytes when they were captured.</summary>

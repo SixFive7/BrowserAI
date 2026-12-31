@@ -161,7 +161,7 @@ internal sealed partial class FirefoxSessionTests
         await Assert.That(File.Exists(FirefoxProfile.LockFileIn(Path.Combine(session, SessionLayout.ProfileFolderName)))).IsTrue();
 
         // Without `filename`, upstream returns the image in the answer as well as writing it.
-        // Upstream gives a screenshot 5 seconds, which a busy machine can use up, so its own
+        // Upstream gives a screenshot a time that a very busy machine can use up, so its own
         // timeout is asked again and any other answer counts.
         var asked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
@@ -203,7 +203,7 @@ internal sealed partial class FirefoxSessionTests
 
     /// <summary>
     /// Every process of the session's Firefox is suspended while the screenshot is asked for, so
-    /// upstream's own timeout of 5 seconds answers on every run. That holds
+    /// upstream's own timeout answers on every run. That holds
     /// <see cref="AskedAgain.IsUpstreamsActionTimeout"/> to upstream's text.
     /// </summary>
     [Test]
@@ -288,7 +288,7 @@ internal sealed partial class FirefoxSessionTests
             .Because($"a screenshot of a browser that does not run should be answered with upstream's own action timeout, which the front-door arm asks again after; it was {AskedAgain.SaidIn(timedOut, heldFor)}");
 
         // Asked for again with the browser running: whole. A browser that has just been let go can need longer than
-        // upstream's 5 seconds on a busy PC, so only another answer than upstream's own timeout counts.
+        // upstream's limit on a busy PC, so only another answer than upstream's own timeout counts.
         var again = await AskedAgain.WhileUpstreamsTimeRunsOutAsync(
             "browser_take_screenshot",
             () => client.EnvelopeAsync("tools/call", screenshot.DeepClone()));

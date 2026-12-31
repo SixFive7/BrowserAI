@@ -66,8 +66,8 @@ internal sealed partial class FileAccessRootTests
             .IsNotEqualTo(true)
             .Because($"the page never came up, so nothing below measures containment. The answer was: {TextOf(navigated)}");
 
-        // The write that must land. It is asked for again when upstream's five seconds for a
-        // screenshot run out on a busy machine, because that answer says nothing about the name.
+        // The write that must land. It is asked for again when upstream's limit on a
+        // screenshot runs out on a busy machine, because that answer says nothing about the name.
         var inside = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
         {
             ["name"] = "browser_take_screenshot",
@@ -98,7 +98,7 @@ internal sealed partial class FileAccessRootTests
 
         foreach (var (filename, lands) in targets)
         {
-            // Playwright takes the picture before it looks at the name, so its five seconds can run out here too.
+            // Playwright takes the picture before it looks at the name, so its limit can run out here too.
             var asked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
             {
                 ["name"] = "browser_take_screenshot",
@@ -174,7 +174,7 @@ internal sealed partial class FileAccessRootTests
 
     /// <summary>
     /// <see cref="ToolCalls"/> asks for a screenshot again by itself, so that a test which needs one does not have to
-    /// know of upstream's five seconds. Any other tool is asked once: a click may have done its work all the same.
+    /// know of upstream's limit. Any other tool is asked once: a click may have done its work all the same.
     /// </summary>
     [Test]
     [Arguments("browser_take_screenshot", 3)]

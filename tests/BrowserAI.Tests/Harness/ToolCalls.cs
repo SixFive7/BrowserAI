@@ -27,7 +27,7 @@ internal static class ToolCalls
 
     /// <summary>Makes a call that has to succeed. A refusal is thrown, with its text.</summary>
     /// <remarks>
-    /// A screenshot is asked for again while Playwright's own five seconds run out (<see cref="AskedAgain"/>). A click
+    /// A screenshot is asked for again while Playwright's limit runs out (<see cref="AskedAgain"/>). A click
     /// is not, because it may have done its work: a test that clicks on a real page looks at the page first.
     /// </remarks>
     public static Task<JsonObject> CallOkAsync(McpTestHarness rig, string tool, JsonObject arguments) =>

@@ -54,7 +54,10 @@ internal sealed class FakeFirefoxTabs
     /// Whether the restored tabs are listed after the blank page, as a real Firefox lists them, or
     /// before it.
     /// </param>
-    public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, int listsWithoutAnAddress = 0, bool blankPageFirst = true)
+    /// <param name="listsBeforeTheLastTab">
+    /// How many lists hold the other restored tabs before the last one comes up too.
+    /// </param>
+    public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, int listsWithoutAnAddress = 0, bool blankPageFirst = true, int listsBeforeTheLastTab = 0)
     {
         ArgumentNullException.ThrowIfNull(reopened);
 
@@ -63,7 +66,12 @@ internal sealed class FakeFirefoxTabs
         _listsWithoutAnAddress = listsWithoutAnAddress;
         _errorPages = [.. errorPages ?? []];
         _blankPageFirst = blankPageFirst;
+        _listsBeforeTheLastTab = listsBeforeTheLastTab;
     }
+
+    private readonly int _listsBeforeTheLastTab;
+
+    private bool _lastIsUp;
 
     private readonly bool _blankPageFirst;
 
@@ -159,7 +167,7 @@ internal sealed class FakeFirefoxTabs
                     {
                         if (_blankPageFirst)
                         {
-                            _tabs.AddRange(_reopened);
+                            _tabs.AddRange(_listsBeforeTheLastTab > 0 ? _reopened[..^1] : _reopened);
                         }
                         else
                         {
@@ -169,6 +177,11 @@ internal sealed class FakeFirefoxTabs
                         }
 
                         _restored = true;
+                    }
+                    else if (_restored && _listsBeforeTheLastTab > 0 && !_lastIsUp && _lists > _listsBeforeTheRestore + _listsBeforeTheLastTab)
+                    {
+                        _tabs.Add(_reopened[^1]);
+                        _lastIsUp = true;
                     }
 
                     break;

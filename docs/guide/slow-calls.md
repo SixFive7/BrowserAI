@@ -45,6 +45,7 @@ A result can be fetched once, and for an hour after it is ready. It stays until 
 
 ## Other waits
 
+- A click, some text, a screenshot or another action on a page is tried for 30 seconds, and a page gets 75 seconds to open. That is long enough for a PC that is very busy. When the time is over, the agent hears what was in the way, for example that something covers the button. When the action may have been done all the same, the answer says so, and the agent has to look at the page before it does it again.
 - A tool that [a web page offers itself](../reference/page-tools.md) gets 20 seconds.
 - If BrowserAI is not running or does not answer, the agent hears that within 50 seconds. The answer says that the call was not run, or that it may have been. In that second case the agent has to look at the page and in the session's log before it does the same thing again.
 

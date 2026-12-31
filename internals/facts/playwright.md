@@ -195,13 +195,26 @@ Upstream ends such a call after 30 seconds, and nothing BrowserAI passes changes
 - **Relied on by:** `SessionToolSurface.PageToolBudget`, `PageToolTests.APageToolThatNeverAnswersIsAbandonedOnBrowserAiSOwnClockAndTheSessionSurvivesIt`
 - **Check again:** register a page tool whose handler never returns, call it straight at the server and time the answer.
 
-### An action gets five seconds, a screenshot too
+### An action gets five seconds unless the file gives it more
 
-`timeouts.action` is 5,000 ms unless the file says otherwise, and BrowserAI leaves it. A screenshot counts as an action, and on a busy PC it can answer `isError: true` with `TimeoutError: browserBackend.callTool: Timeout 5000ms exceeded.` The next one is whole. The picture is taken before the file name is looked at, so a name that is refused can get this answer too. So can a click, which may have done its work all the same. A navigation gets 60 seconds, and after every action the server waits 500 ms for the page to settle.
+`timeouts.action` is 5,000 ms by itself and `timeouts.navigation` 60,000. Clicks, drags, drops, hovers, choices, text, screenshots and a wait for a text count as actions; the mouse and key tools have no limit. On a busy PC five seconds run out while nothing is wrong, so BrowserAI writes [longer ones](numbers.md#sessions-and-browsers-sessiontimes).
+
+The answer is then `isError: true` with `TimeoutError: browserBackend.callTool: Timeout 30000ms exceeded.` and, for an action on an element, a log of what was tried. The next call can work. A click can have done its work all the same, and the log then has a line `performing click action`. For a click that something covers it has `intercepts pointer events` and no such line. The same error without a log comes from the read of the page after the action. A screenshot is taken before its file name is looked at, so a name that is refused can get this answer too.
+
+No setting changes these limits:
+
+| What | Limit |
+|---|---|
+| A snapshot, a step of a script without a time of its own, a tool of the page | 30 s |
+| A browser that closes, before it is ended | 30 s |
+| `browser_wait_for` with a time | 30 s at most |
+| After an action: the page that it opened, or the requests that it began | 10 s, or 5 s; the answer comes without them |
+| A page that opened, until everything on it is there | 5 s; the answer comes without it |
+| [The tools of a page](#a-page-can-add-tools-of-its-own-to-the-list) in a snapshot | 5 s; they are left out |
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `ToolCalls.CallOkAsync`, `SuspendedBrowser`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`
-- **Check again:** `defaultConfig` in the bundle. The test suspends a real Firefox and reads the answer.
+- **Relied on by:** `SessionTimes.ActionLimit`, `SessionTimes.NavigationLimit`, `UnfinishedAction`, `ActionLimitTests`, `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `ToolCalls.CallOkAsync`, `SuspendedBrowser`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`
+- **Check again:** `defaultConfig`, `waitForCompletion`, `closeOrKill` and `navigate` in the bundle. `ActionLimitTests` meets the limit in both browsers.
 
 ### A page that goes on to another address while it is asked gives an error
 

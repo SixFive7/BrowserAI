@@ -291,8 +291,10 @@ internal static class BrowserConfiguration
         "snapshot.boxes",
         "codegen",
 
-        // Named, because nothing else would fail when the key is left out.
+        // Named, because nothing else would fail when one of these is left out.
         "timeouts.idle",
+        "timeouts.action",
+        "timeouts.navigation",
 
         // Named, because without the key the child answers with relative paths and nothing else would fail.
         "filePaths",
@@ -668,9 +670,12 @@ internal static class BrowserConfiguration
             // See FilePaths. The one key here that upstream's config.d.ts does not declare.
             writer.WriteString("filePaths", FilePaths);
 
-            // Zero, so that BrowserAI's own countdown is the only one; see NoIdleTimeout.
+            // Zero, so that BrowserAI's own countdown is the only one; see NoIdleTimeout. The two others are longer
+            // than Playwright's own, for a PC that is very busy; SessionTimes says how long and why.
             writer.WriteStartObject("timeouts");
             writer.WriteNumber("idle", NoIdleTimeout);
+            writer.WriteNumber("action", (int)SessionTimes.ActionLimit.TotalMilliseconds);
+            writer.WriteNumber("navigation", (int)SessionTimes.NavigationLimit.TotalMilliseconds);
             writer.WriteEndObject();
 
             // Lets a page add its own tools to the child's list, and their names and descriptions to every

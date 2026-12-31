@@ -373,6 +373,16 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   second tab while BrowserAI is still busy with another change now gets the answer that BrowserAI did not
   take it. Before, nothing happened and nothing was said.
 
+- 🐛 **On a PC that is very busy, clicks, typing and screenshots no longer fail after five seconds.**
+  They are tried for 30 seconds now, and a page gets 75 seconds to open in place of 60. When an action ran
+  out of time and may have been done all the same, the agent is told to look at the page before it does it
+  again. When the page is the cause, a button that something covers for example, the agent hears that after
+  30 seconds. [Calls that take long](docs/guide/slow-calls.md#other-waits) has all the limits.
+
+- 🐛 **A Firefox session, and one that acts as a phone, comes back with all its tabs on a busy PC too.**
+  When the browser was slow to start, the answer could leave out a tab that came up late, or keep a blank
+  page beside them. BrowserAI waits longer for the tabs then.
+
 - 🐛 **A switch on the page about your AI apps no longer turns back for a moment.**
   Very rarely it showed its old position right after you turned it, until BrowserAI had read the
   apps again.

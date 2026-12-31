@@ -133,7 +133,7 @@ internal sealed partial class LinkGuardTests
             return link;
         }
 
-        // Playwright's five seconds for a screenshot can run out on a busy PC, and that says nothing about the links.
+        // Playwright's limit on a screenshot can run out on a busy PC, and that says nothing about the links.
         async Task<string?> failureOfAsync(string tool, JsonObject arguments)
         {
             string? failure = null;
