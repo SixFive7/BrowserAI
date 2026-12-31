@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
-using System.Globalization;
 using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
@@ -523,19 +521,9 @@ internal sealed class SessionListTests
         await Assert.That(sizesOf(stale)).IsEqualTo(sizesOf(first));
 
         // The measurement that the stale answer started finishes, and the next answer has the file.
-        var waited = Stopwatch.StartNew();
-        var fresh = await listAsync();
+        var fresh = first;
 
-        while (sizesOf(fresh) == sizesOf(first))
-        {
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"no measurement after the stale answer reached the listing -- after {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-            fresh = await listAsync();
-        }
+        await WaitUntilAsync(async () => sizesOf(fresh = await listAsync()) != sizesOf(first), "no measurement after the stale answer reached the listing");
 
         await Assert.That(fresh).Contains("output: 3.0 MiB in 1 file(s)");
         await Assert.That(fresh).DoesNotContain("Sizes were measured");

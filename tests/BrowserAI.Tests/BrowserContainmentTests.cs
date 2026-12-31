@@ -314,13 +314,17 @@ internal sealed class BrowserContainmentTests
         ProcessIdentity.Terminate(launcherId, launcherCreated);
         recorded.Add((launcherId, launcherCreated));
 
+        var killed = Stopwatch.StartNew();
         var survivors = await WaitForNoneAliveAsync(recorded, TeardownPatience);
+        var goneAfter = killed.Elapsed;
 
         await Assert.That(string.Join(", ", survivors)).IsEmpty();
 
         // A process that is gone from the table and still holds a mapped file leaves a folder that Windows will not
         // remove, which a count of survivors does not see.
         var failures = await ScratchDirectory.RemoveTreeWhenReleasedAsync(profile, TeardownPatience);
+
+        var profileGoneAfter = killed.Elapsed;
 
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
         await Assert.That(Directory.Exists(profile)).IsFalse();
@@ -338,7 +342,9 @@ internal sealed class BrowserContainmentTests
             (double)report["readyPatienceMilliseconds"]!,
             (int)report["membersHeld"]!,
             report["joinsNotHeld"]!.AsArray().Count,
-            walk.Count(row => (string?)row!["verdict"] is nameof(ProcessQueryVerdict.Verdict.Exited)));
+            walk.Count(row => (string?)row!["verdict"] is nameof(ProcessQueryVerdict.Verdict.Exited)),
+            goneAfter,
+            profileGoneAfter);
     }
 
     /// <summary>
@@ -356,7 +362,9 @@ internal sealed class BrowserContainmentTests
         double readyPatienceMilliseconds,
         int membersHeld,
         int joinsNotHeld,
-        int rowsExited)
+        int rowsExited,
+        TimeSpan goneAfter,
+        TimeSpan profileGoneAfter)
     {
         var summary = new JsonObject
         {
@@ -372,6 +380,8 @@ internal sealed class BrowserContainmentTests
             ["membersHeldWhenTheWalkBegan"] = membersHeld,
             ["joinMessagesThatHeldNothing"] = joinsNotHeld,
             ["rowsGoneByTheirQuery"] = rowsExited,
+            ["millisecondsFromTheKillToTheLastProcessGone"] = goneAfter.TotalMilliseconds,
+            ["millisecondsFromTheKillToTheProfileDeleted"] = profileGoneAfter.TotalMilliseconds,
             ["utc"] = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
         };
 
@@ -575,22 +585,17 @@ internal sealed class BrowserContainmentTests
 
     private static async Task<List<int>> WaitForNoneAliveAsync(List<(int ProcessId, long CreatedFileTime)> recorded, TimeSpan patience)
     {
-        var deadline = Stopwatch.StartNew();
+        var survivors = new List<int>();
 
-        while (true)
-        {
-            var survivors = recorded
-                .Where(entry => ProcessIdentity.IsAlive(entry.ProcessId, entry.CreatedFileTime))
-                .Select(entry => entry.ProcessId)
-                .ToList();
-
-            if (survivors.Count is 0 || deadline.Elapsed > patience)
+        _ = await WaitForAsync(
+            () =>
             {
-                return survivors;
-            }
+                survivors = [.. recorded.Where(entry => ProcessIdentity.IsAlive(entry.ProcessId, entry.CreatedFileTime)).Select(entry => entry.ProcessId)];
+                return survivors.Count is 0;
+            },
+            patience);
 
-            await Task.Delay(100);
-        }
+        return survivors;
     }
 
 }

@@ -144,7 +144,7 @@ internal sealed class SandboxFlagTests
             ["arguments"] = new JsonObject { ["url"] = SliceRun.TargetUrl },
         });
 
-        await Assert.That((bool?)navigate["result"]?["isError"] is true).IsFalse();
+        await Assert.That((bool?)navigate["result"]?["isError"] is true).IsFalse().Because(navigate.ToJsonString());
 
         var browserProcesses = client.JobProcessIds()
             .Where(processId => ProcessCommandLine.ImagePathOf(processId) is { } path

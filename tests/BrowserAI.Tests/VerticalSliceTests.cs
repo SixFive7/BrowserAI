@@ -229,10 +229,10 @@ internal sealed class VerticalSliceTests
         var run = await SliceRun.SharedAsync();
 
         // A JSON-RPC error would mean the call never reached the child.
-        await Assert.That(run.NavigateEnvelope.ContainsKey("error")).IsFalse();
+        await Assert.That(run.NavigateEnvelope.ContainsKey("error")).IsFalse().Because(run.NavigateEnvelope.ToJsonString());
 
         // A tool that fails still sends a valid result, with isError in it.
-        await Assert.That((bool?)run.NavigateEnvelope["result"]!["isError"] is true).IsFalse();
+        await Assert.That((bool?)run.NavigateEnvelope["result"]!["isError"] is true).IsFalse().Because(run.NavigateText);
 
         // A page was really loaded.
         await Assert.That(run.NavigateText).Contains("Page URL: data:text/html");
@@ -252,8 +252,8 @@ internal sealed class VerticalSliceTests
         var run = await SliceRun.SharedAsync();
         var content = run.ScreenshotEnvelope["result"]?["content"]?.AsArray() ?? [];
 
-        await Assert.That(run.ScreenshotEnvelope.ContainsKey("error")).IsFalse();
-        await Assert.That((bool?)run.ScreenshotEnvelope["result"]!["isError"] is true).IsFalse();
+        await Assert.That(run.ScreenshotEnvelope.ContainsKey("error")).IsFalse().Because(run.ScreenshotEnvelope["error"]?.ToJsonString() ?? string.Empty);
+        await Assert.That((bool?)run.ScreenshotEnvelope["result"]!["isError"] is true).IsFalse().Because(LinesOf(run.ScreenshotEnvelope["result"]!.AsObject()));
 
         // Upstream names the file and writes it straight into the output folder. The answer has the path it is at.
         await Assert.That(run.ScreenshotFile).EndsWith(".png");

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
@@ -446,15 +445,9 @@ internal sealed class SessionLogTests
         try
         {
             // The child has the call, so it really is outstanding.
-            var arrived = Stopwatch.StartNew();
-
-            while (!sessions.SessionChildren.Any(child => child.ToolCallsReceived.Contains("browser_navigate")))
-            {
-                await Assert.That(arrived.Elapsed).IsLessThan(TestDefaults.InProcessHang)
-                    .Because("the held call never reached the child, so nothing below is about an outstanding call");
-
-                await Task.Delay(10);
-            }
+            await WaitUntilAsync(
+                () => sessions.SessionChildren.Any(child => child.ToolCallsReceived.Contains("browser_navigate")),
+                "the held call never reached the child, so nothing below is about an outstanding call");
 
             var pending = (await RecordedSession.LogOfAsync(directory)).Single(row => row.Tool is "browser_navigate");
 
@@ -486,21 +479,16 @@ internal sealed class SessionLogTests
     /// </remarks>
     private static async Task<IReadOnlyList<SessionLogRow>> SettledLogOf(string directory)
     {
-        var waited = Stopwatch.StartNew();
+        IReadOnlyList<SessionLogRow> log = [];
 
-        while (true)
-        {
-            var log = await RecordedSession.LogOfAsync(directory);
-
-            if (log.Count > 0 && log.All(row => row.Outcome is not SessionStore.InFlight))
+        await WaitUntilAsync(
+            async () =>
             {
-                return log;
-            }
+                log = await RecordedSession.LogOfAsync(directory);
+                return log.Count > 0 && log.All(row => row.Outcome is not SessionStore.InFlight);
+            },
+            "a row this session logged never settled, so every outcome below would be about a call that never came back");
 
-            await Assert.That(waited.Elapsed).IsLessThan(TestDefaults.InProcessHang)
-                .Because($"a row this session logged never settled, so every outcome below would be about a call that never came back ({log.Count} rows)");
-
-            await Task.Delay(10);
-        }
+        return log;
     }
 }

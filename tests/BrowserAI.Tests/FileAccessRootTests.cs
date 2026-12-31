@@ -53,7 +53,7 @@ internal sealed partial class FileAccessRootTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(TextOf(created));
 
         var navigated = await CallAsync(client, "browser_navigate", new JsonObject
         {
@@ -248,7 +248,7 @@ internal sealed partial class FileAccessRootTests
             ["idleMinutes"] = 10,
         });
 
-        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)created["isError"]).IsNotEqualTo(true).Because(TextOf(created));
 
         // Twenty-four entries in one go, so that the first pointer is a range and not a single
         // line.

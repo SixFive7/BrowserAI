@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
@@ -129,17 +128,10 @@ internal sealed class RestoredTabLanguageTests
                 ["action"] = "list",
             });
 
-            var waited = Stopwatch.StartNew();
-
-            while (LanguagesOf(site).Count == before)
-            {
-                if (waited.Elapsed > TestDefaults.BrowserHang)
-                {
-                    throw new TimeoutException($"the tab that resume {resume.ToString(CultureInfo.InvariantCulture)} should have brought back never asked for its page");
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(20));
-            }
+            await WaitUntilAsync(
+                () => LanguagesOf(site).Count != before,
+                $"the tab that resume {resume.ToString(CultureInfo.InvariantCulture)} should have brought back never asked for its page",
+                TestDefaults.BrowserHang);
         }
 
         sent = LanguagesOf(site);

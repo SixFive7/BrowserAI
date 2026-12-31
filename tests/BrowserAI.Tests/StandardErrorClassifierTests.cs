@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using BrowserAI.Protocol;
 using BrowserAI.Proxy;
@@ -124,7 +124,7 @@ internal sealed class StandardErrorClassifierTests
 
         try
         {
-            await WaitForAsync(capture, DiagnosticEventId);
+            await LoggedAsync(capture, DiagnosticEventId);
         }
         finally
         {
@@ -179,9 +179,9 @@ internal sealed class StandardErrorClassifierTests
             // If the navigation failed, this was no healthy start.
             await Assert.That(answer.TransportFailure?.ToString()).IsNull();
             await Assert.That(answer.ProtocolFailure?.Message).IsNull();
-            await Assert.That((bool?)answer.Response?.Result?["isError"]).IsNotEqualTo(true);
+            await Assert.That((bool?)answer.Response?.Result?["isError"]).IsNotEqualTo(true).Because(answer.Response?.Result?.ToJsonString() ?? string.Empty);
 
-            await WaitForAsync(capture, BenignEventId, record => record.Message.Contains("Session: ", StringComparison.Ordinal));
+            await LoggedAsync(capture, BenignEventId, record => record.Message.Contains("Session: ", StringComparison.Ordinal));
         }
 
         var session = Records(capture, BenignEventId)
@@ -230,23 +230,18 @@ internal sealed class StandardErrorClassifierTests
     private static List<LogRecord> Records(CapturingLoggerProvider capture, int eventId) =>
         [.. capture.Records.Where(record => record.EventId.Id == eventId)];
 
-    private static async Task WaitForAsync(
+    /// <summary>Waits for a line of the child's standard error in the log. It has its own reader, so an answer can come before the line.</summary>
+    private static Task LoggedAsync(
         CapturingLoggerProvider capture,
         int eventId,
-        Func<LogRecord, bool>? predicate = null)
-    {
-        // stderr has its own reader, so the answer can come before the line. Running out of time is no failure
-        // here; the checks after it say what was missing.
-        var deadline = Stopwatch.StartNew();
-
-        while (deadline.Elapsed < TestDefaults.ProcessHang)
-        {
-            if (Records(capture, eventId).Any(predicate ?? (_ => true)))
-            {
-                return;
-            }
-
-            await Task.Delay(25);
-        }
-    }
+        Func<LogRecord, bool>? predicate = null,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        WaitUntilAsync(
+            () => Records(capture, eventId).Any(predicate ?? (_ => true)),
+            $"the child's standard error never gave the line that is logged with event {eventId}",
+            TestDefaults.ProcessHang,
+            $"a line of the child's standard error with event {eventId}",
+            file,
+            line);
 }

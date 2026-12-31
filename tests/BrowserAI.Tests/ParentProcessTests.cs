@@ -32,12 +32,7 @@ internal sealed class ParentProcessTests
             await transient.WaitForExitAsync();
         }
 
-        var deadline = Stopwatch.StartNew();
-
-        while (ProcessIdentity.OpenProcessErrorFor(gonePid) is 0 && deadline.Elapsed < TestDefaults.ProcessHang)
-        {
-            await Task.Delay(25);
-        }
+        _ = await WaitForAsync(() => ProcessIdentity.OpenProcessErrorFor(gonePid) is not 0, TestDefaults.ProcessHang);
 
         await Assert.That(ParentProcess.IdOfUnlessGone(gonePid)).IsNull()
             .Because("a process that has exited and been let go of has no parent left to read");

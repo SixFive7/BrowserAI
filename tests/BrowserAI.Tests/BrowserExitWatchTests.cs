@@ -60,7 +60,10 @@ internal sealed class BrowserExitWatchTests
         _ = started.StandardOutput.CopyToAsync(Stream.Null);
         _ = started.StandardError.CopyToAsync(Stream.Null);
 
+        var shown = Stopwatch.StartNew();
         var owner = await OwnerOfTheWindowAsync(desktop, job, firefox ? "MozillaWindowClass" : "Chrome_WidgetWin_1");
+
+        shown.Stop();
 
         // The process that started the browser is the test host here, and the session's Node in the product.
         using var watch = BrowserExitWatch.Start(job, Environment.ProcessId, executable, _ => { });
@@ -68,7 +71,7 @@ internal sealed class BrowserExitWatchTests
         await Assert.That(watch).IsNotNull();
 
         await (TestContext.Current?.OutputWriter.WriteLineAsync(
-            $"{browser}: started pid {started.Id}, watched pid {watch!.Browser.ProcessId}, and the window belongs to pid {owner}") ?? Task.CompletedTask);
+            $"{browser}: started pid {started.Id}, watched pid {watch!.Browser.ProcessId}, and the window belongs to pid {owner}, which showed it after {shown.Elapsed.TotalSeconds:F1} s") ?? Task.CompletedTask);
 
         await Assert.That(watch!.HasAWindowOf(owner)).IsTrue();
 
@@ -145,25 +148,23 @@ internal sealed class BrowserExitWatchTests
     /// <summary>The process in the job that owns a visible window of this class on the desktop.</summary>
     private static async Task<int> OwnerOfTheWindowAsync(PrivateDesktop desktop, JobObject job, string className)
     {
-        var waited = Stopwatch.StartNew();
+        int? found = null;
 
-        while (waited.Elapsed < TestDefaults.ProcessHang)
-        {
-            var members = job.ProcessIds();
-
-            foreach (var window in desktop.TopLevelWindows())
+        await WaitUntilAsync(
+            () =>
             {
-                var owner = TopLevelWindows.ProcessIdOf(window);
+                var members = job.ProcessIds();
 
-                if (members.Contains(owner) && TopLevelWindows.IsVisible(window) && TopLevelWindows.ClassNameOf(window) == className)
-                {
-                    return owner;
-                }
-            }
+                found = desktop.TopLevelWindows()
+                    .Where(window => members.Contains(TopLevelWindows.ProcessIdOf(window)) && TopLevelWindows.IsVisible(window) && TopLevelWindows.ClassNameOf(window) == className)
+                    .Select(static window => (int?)TopLevelWindows.ProcessIdOf(window))
+                    .FirstOrDefault();
 
-            await Task.Delay(100);
-        }
+                return found is not null;
+            },
+            $"the browser showed no window of the class '{className}'",
+            TestDefaults.ProcessHang);
 
-        throw new InvalidOperationException($"The browser showed no window of the class '{className}' in {waited.Elapsed}.");
+        return found!.Value;
     }
 }

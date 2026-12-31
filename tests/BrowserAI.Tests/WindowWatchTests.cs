@@ -295,14 +295,7 @@ internal sealed class WindowWatchTests
         // The event arrives a little later. The wait is shorter than the parent's wait for this child, which is
         // ProcessHang: with the same length, a watch that sees nothing would show as a hang of the child and not as this
         // failure.
-        var deadline = DateTime.UtcNow + TestDefaults.InProcessHang;
-
-        while (!WindowWatch.SawClass(className) && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50);
-        }
-
-        await Assert.That(WindowWatch.SawClass(className)).IsTrue();
+        await Assert.That(await WaitForAsync(() => WindowWatch.SawClass(className))).IsTrue();
     }
 
     private static async Task<string> ReadToEndAsync(Stream stream)
