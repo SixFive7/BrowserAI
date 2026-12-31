@@ -535,9 +535,7 @@ internal sealed class PageToolRun : IAsyncDisposable
             ["idleMinutes"] = 10,
         }).ConfigureAwait(false);
 
-        _ = await NavigateAsync("alpha").ConfigureAwait(false);
-
-        _answers["snapshotAlpha"] = await SnapshotAsync().ConfigureAwait(false);
+        _answers["snapshotAlpha"] = await OpenAsync("alpha", "ALPHA-DESC-A", "ALPHA-DESC-B").ConfigureAwait(false);
 
         // Read out of the browser's own answer, because `page` is compared with what the tab reports.
         AlphaUrl = PageUrlIn(Text("snapshotAlpha"));
@@ -553,24 +551,22 @@ internal sealed class PageToolRun : IAsyncDisposable
             ["why"] = "the suite exercising this call",
         }).ConfigureAwait(false);
 
-        _ = await NavigateAsync("beta").ConfigureAwait(false);
-
-        BetaUrl = PageUrlIn(LinesOf(await SnapshotAsync().ConfigureAwait(false)));
+        BetaUrl = PageUrlIn(LinesOf(await OpenAsync("beta", "BETA-DESC").ConfigureAwait(false)));
 
         _answers["navigatedAway"] = await PageToolAsync("plain_tool", []).ConfigureAwait(false);
         _answers["pageMoved"] = await PageToolAsync("do.the.thing", [], AlphaUrl).ConfigureAwait(false);
 
-        _ = await NavigateAsync("twin").ConfigureAwait(false);
+        _ = await OpenAsync("twin", "TWIN-FIRST", "TWIN-SECOND").ConfigureAwait(false);
         _answers["ambiguous"] = await PageToolAsync("twin", []).ConfigureAwait(false);
 
-        _ = await NavigateAsync("titled").ConfigureAwait(false);
+        _ = await OpenAsync("titled", "TITLED-DESC").ConfigureAwait(false);
         _answers["byTitle"] = await PageToolAsync("Human Title", []).ConfigureAwait(false);
         _answers["byName"] = await PageToolAsync("raw_name_here", []).ConfigureAwait(false);
     }
 
     private async Task<PageToolHang> CaptureTheHangAsync()
     {
-        _ = await NavigateAsync("hang").ConfigureAwait(false);
+        _ = await OpenAsync("hang", "HANG-DESC").ConfigureAwait(false);
 
         var clock = Stopwatch.StartNew();
 
@@ -607,6 +603,35 @@ internal sealed class PageToolRun : IAsyncDisposable
             ?? throw new InvalidOperationException("No Playwright server runs beside a session that has just answered.");
 
         return Path.GetFullPath(Path.Combine(node, "..", ".."));
+    }
+
+    /// <summary>Opens a page, and gives the first snapshot that names its tools.</summary>
+    /// <remarks>
+    /// Playwright answers a navigation after five seconds also when the page is not loaded yet, a frame of it
+    /// included, and leaves the tools out of a snapshot when a frame does not give them within five seconds. Each
+    /// snapshot asks the page for them again.
+    /// </remarks>
+    /// <param name="page">The page's name in its URL.</param>
+    /// <param name="descriptions">The descriptions of the tools that it has.</param>
+    private async Task<JsonObject> OpenAsync(string page, params string[] descriptions)
+    {
+        _ = await NavigateAsync(page).ConfigureAwait(false);
+
+        var seen = new JsonObject();
+
+        await WaitUntilAsync(
+            async () =>
+            {
+                seen = await SnapshotAsync().ConfigureAwait(false);
+
+                var text = LinesOf(seen);
+
+                return descriptions.All(description => text.Contains(description, StringComparison.Ordinal));
+            },
+            $"no snapshot of the page '{page}' named its tools",
+            TestDefaults.BrowserHang).ConfigureAwait(false);
+
+        return seen;
     }
 
     private Task<JsonObject> NavigateAsync(string page) =>

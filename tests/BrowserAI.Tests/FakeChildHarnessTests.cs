@@ -139,7 +139,9 @@ internal sealed class FakeChildHarnessTests
         var call = await rig.Client.RoundTripAsync("tools/call", Call(rig, "browser_navigate"));
         stopwatch.Stop();
 
-        await Assert.That(stopwatch.Elapsed).IsGreaterThanOrEqualTo(delay);
+        // The two milliseconds of slack are there because .NET's timer and Stopwatch read different clocks, and a
+        // delay can be seen to end a fraction of a millisecond early.
+        await Assert.That(stopwatch.Elapsed).IsGreaterThanOrEqualTo(delay - TimeSpan.FromMilliseconds(2));
         await Assert.That(TextOf(call)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
     }
 

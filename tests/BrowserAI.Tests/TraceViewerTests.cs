@@ -505,6 +505,28 @@ internal sealed class TraceViewerTests
 
         Task<string> readAsync(string function) => callAsync("browser_evaluate", new JsonObject { ["function"] = function });
 
+        Task<string> tabsAsync() => callAsync("browser_tabs", new JsonObject { ["action"] = "list" });
+
+        // Clicks, and again while Playwright's five seconds for a click run out. Such a click can have opened its tab all
+        // the same, and another would open one more, so there is none once it is open.
+        async Task clickAsync(string target, Func<Task<bool>> isOpenAsync)
+        {
+            var clicked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_click", async () => await isOpenAsync()
+                ? new JsonObject { ["result"] = new JsonObject() }
+                : await client.EnvelopeAsync("tools/call", new JsonObject
+                {
+                    ["name"] = "browser_click",
+                    ["arguments"] = new JsonObject
+                    {
+                        ["target"] = target,
+                        [SessionToolSurface.SessionParameter] = session,
+                        [SessionToolSurface.WhyParameter] = "the suite opening a trace from BrowserAI's own page",
+                    },
+                }));
+
+            await Assert.That((bool?)clicked.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(clicked.Said);
+        }
+
         _ = await callAsync(SessionToolSurface.Init, new JsonObject
         {
             ["purpose"] = "the suite recording a trace and opening it from BrowserAI's own page",
@@ -519,7 +541,7 @@ internal sealed class TraceViewerTests
         {
             _ = await callAsync("browser_start_tracing", []);
             _ = await callAsync("browser_navigate", new JsonObject { ["url"] = "data:text/html,<title>Shop</title><h1>Shop</h1><button onclick=\"this.textContent='Paid'\">Pay</button>" });
-            _ = await callAsync("browser_click", new JsonObject { ["target"] = "button" });
+            await clickAsync("button", () => Task.FromResult(false));
             _ = await callAsync("browser_stop_tracing", []);
 
             await rig.ShowAsync(session);
@@ -543,7 +565,7 @@ internal sealed class TraceViewerTests
                 const string Viewer = "/index.html?localServer=&trace=";
 
                 var opened = string.Empty;
-                var clicked = callAsync("browser_click", new JsonObject { ["target"] = $"a[href='trace?id={trace.Id}']:visible" });
+                var clicked = clickAsync($"a[href='trace?id={trace.Id}']:visible", async () => (await tabsAsync()).Contains($"\n- {tab}: ", StringComparison.Ordinal));
 
                 // The first time BrowserAI is busy: the tab says so and goes on to the viewer by itself afterwards. The
                 // clock stands still until the tab has asked, because a page whose clock runs is drawn again under the
@@ -555,22 +577,22 @@ internal sealed class TraceViewerTests
                     {
                         if (clicked.IsFaulted)
                         {
-                            _ = await clicked;
+                            await clicked;
                         }
 
                         rig.Page.Clock.Advance(ProcessBounds.PageReadPatience);
 
                         return clicked.IsCompleted
-                            && (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Contains("Opening the trace", StringComparison.Ordinal);
+                            && (await tabsAsync()).Contains("Opening the trace", StringComparison.Ordinal);
                     })).IsTrue();
 
                     busy.SetResult();
                 }
 
-                _ = await clicked;
+                await clicked;
                 await Assert.That(await WaitForAsync(async () =>
                 {
-                    opened = (await callAsync("browser_tabs", new JsonObject { ["action"] = "list" })).Split('\n').FirstOrDefault(line => line.StartsWith($"- {tab}: ", StringComparison.Ordinal)) ?? string.Empty;
+                    opened = (await tabsAsync()).Split('\n').FirstOrDefault(line => line.StartsWith($"- {tab}: ", StringComparison.Ordinal)) ?? string.Empty;
                     return opened.Contains(Viewer, StringComparison.Ordinal) || opened.Contains("chrome-error:", StringComparison.Ordinal);
                 })).IsTrue();
                 await Assert.That(opened).Contains(Viewer);

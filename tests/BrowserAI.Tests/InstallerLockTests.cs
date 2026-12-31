@@ -136,7 +136,8 @@ internal sealed class InstallerLockTests
     /// <remarks>
     /// A full disk is the ordinary cause. Here the folder of the lock is a junction to a folder that is gone,
     /// which fails in the same place: there is no lock file, and none can be made. A function that the script
-    /// finds before the cmdlet is the clock, and another counts how often it slept between two looks.
+    /// finds before the cmdlet is the clock, and another counts how often it slept between two looks. How long the
+    /// whole wait took is read beside it, on a clock that nobody sets.
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
@@ -157,8 +158,9 @@ internal sealed class InstallerLockTests
                 $did = @{ Readings = 0; Sleeps = 0 }
                 function Get-Date { $did.Readings++; (Microsoft.PowerShell.Utility\Get-Date).AddSeconds($(if ($did.Readings -gt 1) { $jump } else { 0 })) }
                 function Start-Sleep { $did.Sleeps++; Microsoft.PowerShell.Utility\Start-Sleep @args }
+                $waited = [System.Diagnostics.Stopwatch]::StartNew()
                 $token = & $Script -Take -HolderPid $HolderPid -Path $Path -WaitSeconds 2
-                "$LASTEXITCODE $($did.Sleeps) $token"
+                "$LASTEXITCODE $($did.Sleeps) $($waited.Elapsed.TotalSeconds -ge 2) $token"
             }
             """);
 
@@ -179,13 +181,14 @@ internal sealed class InstallerLockTests
 
         // An exit code of 1 and no token, whichever way the clock went.
         await Assert.That(jumps.Count).IsEqualTo(2).Because(said);
-        await Assert.That(jumps.TrueForAll(static jump => jump is ["1", _])).IsTrue().Because(said);
+        await Assert.That(jumps.TrueForAll(static jump => jump is ["1", _, _])).IsTrue().Because(said);
         await Assert.That(refusals.Count(static line => line.Contains("could not be taken (", StringComparison.Ordinal) && line.Contains("for the whole wait of 2 s", StringComparison.Ordinal))).IsEqualTo(2).Because(said);
 
         // It sleeps half a second between two looks. Twenty seconds back would make that forty times and
-        // more, and twenty seconds forward not once.
+        // more. Twenty seconds forward would end the wait at its first look, which on a busy PC can take the two
+        // seconds by itself, so there the time counts and not the sleeps.
         await Assert.That(int.Parse(jumps[0][1], CultureInfo.InvariantCulture)).IsLessThan(10).Because(said);
-        await Assert.That(int.Parse(jumps[1][1], CultureInfo.InvariantCulture)).IsGreaterThan(0).Because(said);
+        await Assert.That(jumps[1][2]).IsEqualTo("True").Because(said);
     }
 
     /// <summary>

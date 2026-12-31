@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using BrowserAI.Interop;
@@ -24,8 +25,8 @@ namespace BrowserAI.Tests.Harness;
 internal sealed class JobObjectScope(bool isShared = false) : IDisposable
 {
     /// <summary>
-    /// How long <see cref="SaidByAsync"/> waits for the streams to end. It can run out for good
-    /// reason: a grandchild that inherited the pipe keeps it open.
+    /// How long <see cref="SaidByAsync"/> waits for the streams to end when its caller does not say. It can
+    /// run out for good reason: a grandchild that inherited the pipe keeps it open.
     /// </summary>
     private static readonly TimeSpan DrainPatience = TimeSpan.FromSeconds(10);
 
@@ -71,10 +72,19 @@ internal sealed class JobObjectScope(bool isShared = false) : IDisposable
 
     /// <summary>
     /// Everything that a process of this scope has written to its two streams, or a note that there
-    /// was nothing. It is for failure messages only: what a browser writes to stderr changes
-    /// between versions.
+    /// was nothing. Assert only on what a program of this repository says: what a browser writes to stderr
+    /// changes between versions.
     /// </summary>
-    public async Task<string> SaidByAsync(int processId)
+    /// <param name="processId">The process.</param>
+    /// <param name="patience">
+    /// How long to wait for both streams to end. A test that asserts on what comes back gives a limit that finds a
+    /// hang, because without one a slow read gives a part of the text and does not say so.
+    /// </param>
+    /// <param name="lastLine">
+    /// What the process says last, or <see langword="null"/>. With it the wait also ends once that is there and the
+    /// streams have had the ordinary time to end, for a process whose pipe a child of its own can keep open.
+    /// </param>
+    public async Task<string> SaidByAsync(int processId, TimeSpan? patience = null, string? lastLine = null)
     {
         if (!_said.TryGetValue(processId, out var said))
         {
@@ -84,18 +94,16 @@ internal sealed class JobObjectScope(bool isShared = false) : IDisposable
         // A pipe keeps what was written after the writer has gone, so a child that died can still
         // be read here.
         var drained = false;
+        var limit = patience ?? DrainPatience;
 
         if (_drains.TryGetValue(processId, out var drains))
         {
-            try
-            {
-                await Task.WhenAll(drains).WaitAsync(DrainPatience);
-                drained = true;
-            }
-            catch (TimeoutException)
-            {
-                // Said below, so that it does not look as if the child wrote nothing.
-            }
+            var waited = Stopwatch.StartNew();
+            var ended = Task.WhenAll(drains);
+
+            // Not in time is said below, so that it does not look as if the child wrote nothing.
+            _ = await Waits.WaitForAsync(() => ended.IsCompleted || (waited.Elapsed >= DrainPatience && saysItsLastLine()), limit);
+            drained = ended.IsCompleted;
         }
 
         lock (said)
@@ -108,7 +116,15 @@ internal sealed class JobObjectScope(bool isShared = false) : IDisposable
             // Two kinds of nothing: a child that wrote nothing, and a read that has not finished.
             return drained
                 ? "<it wrote nothing to either stream, and both pipes reached end-of-file>"
-                : $"<nothing captured, and the drains had NOT reached end-of-file after {DrainPatience.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}s: this is the harness's reading, not the child's silence>";
+                : $"<nothing captured, and the drains had NOT reached end-of-file after {limit.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}s: this is the harness's reading, not the child's silence>";
+        }
+
+        bool saysItsLastLine()
+        {
+            lock (said)
+            {
+                return lastLine is not null && said.ToString().Contains(lastLine, StringComparison.Ordinal);
+            }
         }
     }
 

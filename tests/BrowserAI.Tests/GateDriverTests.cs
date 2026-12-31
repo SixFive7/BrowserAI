@@ -838,7 +838,8 @@ internal sealed class GateDriverTests
             var running = await _scope.LaunchWithAsync(_shell, _scratch.Path, ChildEnvironment.Build([standIns, .. Inherited]), arguments);
             var finished = await running.WaitForExitAsync(TestDefaults.ProcessHang);
 
-            return (finished, running.TryReadExitCode(), await _scope.SaidByAsync(running.Id));
+            // The driver's last line, because what its run left behind can keep the driver's own output open.
+            return (finished, running.TryReadExitCode(), await _scope.SaidByAsync(running.Id, TestDefaults.ProcessHang, Outcome));
         }
 
         /// <summary>

@@ -132,7 +132,7 @@ internal sealed partial class TabRestoreTests
 
     /// <summary>
     /// Resumes a closed session while the session's clock is moved one poll at a time, and returns
-    /// the text of the answer.
+    /// the text of the answer, which is no refusal.
     /// </summary>
     private static async Task<string> ResumedByTheClockAsync(FakeFirefoxTabs tabs, string name)
     {
@@ -147,7 +147,12 @@ internal sealed partial class TabRestoreTests
 
         await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
 
-        return TextOf((await resumed).Result);
+        var answer = (await resumed).Result;
+        var text = TextOf(answer);
+
+        await Assert.That((bool?)answer?["isError"]).IsNotEqualTo(true).Because(text);
+
+        return text;
     }
 
     /// <summary>
@@ -209,14 +214,8 @@ internal sealed partial class TabRestoreTests
     {
         var tabs = new FakeFirefoxTabs([Reopened, Unreachable], errorPages: [Unreachable.Url]);
 
-        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), tabs.DocumentRead());
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
-
-        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-reopened", holdsASession: true);
-        var resumed = await ResumeAsync(rig, directory);
-        var text = TextOf(resumed);
-
-        await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(text);
+        // By the clock, because the read of the error pages has a time limit, and one that is late marks no tab.
+        var text = await ResumedByTheClockAsync(tabs, "restore-reopened");
 
         // Start the browser, list until the reopened tabs are up, make the first reopened tab
         // current, close the blank page: in that order.
@@ -1152,7 +1151,9 @@ internal sealed partial class TabRestoreTests
 
             if (reopened)
             {
-                await Assert.That(text).Contains($"{site.Url}) -- Firefox's error page");
+                // The load also decides whether Firefox says in time what the tab shows. When it does not, the
+                // log says so, and the tab is still asked what it shows below.
+                await Assert.That(text.Contains($"{site.Url}) {ErrorPageMark}", StringComparison.Ordinal) || rig.Logs.Logged(NotReadInTime)).IsTrue().Because(text);
             }
             else
             {

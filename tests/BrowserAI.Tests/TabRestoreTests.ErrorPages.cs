@@ -20,6 +20,9 @@ internal sealed partial class TabRestoreTests
     /// <summary>What the log says before the reason why the read gave nothing.</summary>
     private const string UnreadSentence = "could not read which reopened tabs show Firefox's error page: ";
 
+    /// <summary>What the log says when the read is not answered within the wait.</summary>
+    private static string NotReadInTime { get; } = $"{UnreadSentence}no answer within {SessionErrors.Duration(SessionTimes.TabRestoreWait)}";
+
     /// <summary>
     /// The read never comes back. The resume waits for it no longer than for the restore itself, on the
     /// session's clock.
@@ -49,7 +52,7 @@ internal sealed partial class TabRestoreTests
         clock.Advance(SessionTimes.TabRestoreWait);
 
         await TheTabsAreListedAndNoneIsMarkedAsync((await resumed.WaitAsync(TestDefaults.InProcessHang)).Result);
-        await Assert.That(rig.Logs.Logged($"{UnreadSentence}no answer within {SessionErrors.Duration(SessionTimes.TabRestoreWait)}")).IsTrue();
+        await Assert.That(rig.Logs.Logged(NotReadInTime)).IsTrue();
     }
 
     /// <summary>The read fails, as an error of the protocol and as an error of the tool.</summary>
@@ -65,12 +68,19 @@ internal sealed partial class TabRestoreTests
             ? new FakeToolBehaviour { RawResult = FakeFirefoxTabs.Error(Said) }
             : new FakeToolBehaviour { ErrorCode = -32603, ErrorMessage = Said };
 
-        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), read);
+        // A clock that stands still, because a read that is late is logged with another reason.
+        var clock = new ManualClock();
+
+        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(), read, clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-unread", holdsASession: true);
 
-        await TheTabsAreListedAndNoneIsMarkedAsync(await ResumeAsync(rig, directory));
+        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+        var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
+
+        await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
+        await TheTabsAreListedAndNoneIsMarkedAsync((await resumed).Result);
 
         var logged = rig.Logs.Records.Where(static record => record.Message.Contains(UnreadSentence, StringComparison.Ordinal)).ToList();
 

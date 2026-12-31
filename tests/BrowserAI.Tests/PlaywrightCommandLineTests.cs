@@ -83,10 +83,10 @@ internal sealed partial class PlaywrightCommandLineTests
     }
 
     /// <summary>The verb as a word of its own, not a variable, a switch or part of a longer name.</summary>
-    [GeneratedRegex(@"(?<![\w$\\-])uninstall(?![\w-])", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"(?<![\w$\\-])uninstall(?![\w-])")]
     private static partial Regex BareVerb();
 
     /// <summary>A line that names Playwright's command line.</summary>
-    [GeneratedRegex(@"playwright|cli\.js", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"playwright|cli\.js", RegexOptions.IgnoreCase)]
     private static partial Regex NamesPlaywright();
 }

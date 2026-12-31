@@ -13,6 +13,7 @@ using BrowserAI.Updates;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 
 namespace BrowserAI.Tests;
 
@@ -362,11 +363,17 @@ internal sealed class PageBrowserTests
             // With nothing said to the tab first, as when the background was ended.
             await rig.Page.DisposeAsync();
 
+            // Windows gave the rig this port and can give it to another program now, so it is taken again at once.
+            // Nothing listens on it before the stand-in does, and Windows refuses the tab until then.
+            using var kept = SocketTransportOptions.CreateDefaultBoundListenSocket(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
+
             await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("BrowserAI is not answering this page.", StringComparison.Ordinal))).IsTrue();
 
             var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
-            _ = builder.WebHost.UseKestrelCore().ConfigureKestrel(options => options.Listen(System.Net.IPAddress.Loopback, port));
+            _ = builder.WebHost.UseKestrelCore()
+                .UseSockets(options => options.CreateBoundListenSocket = _ => kept)
+                .ConfigureKestrel(options => options.Listen(System.Net.IPAddress.Loopback, port));
 
             await using var back = builder.Build();
 
@@ -1180,6 +1187,10 @@ internal sealed class PageBrowserTests
 
         await using var rig = await PageRig.CreateAsync(holds: holds);
         using var scratch = await ScratchDirectory.CreateAsync($"page-selection-{browser}");
+
+        // The first measurement of the folders sends every tab a state of its own, at a moment that nothing here
+        // waits for, and the page is drawn again with it. So there is none.
+        rig.Folders.Hold = new TaskCompletionSource();
 
         var address = await rig.HandOutAsync(PageKind.Update);
         var session = Path.Combine(scratch.Path, "selection-session");

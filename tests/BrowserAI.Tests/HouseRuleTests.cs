@@ -1383,8 +1383,8 @@ internal sealed partial class HouseRuleTests
     /// <summary>The struct's own name.</summary>
     private const string Struct = "Startup" + "Info";
 
-    /// <summary>How long the regex of a scan may run before the scan itself is at fault.</summary>
-    private static readonly TimeSpan ScanPatience = TimeSpan.FromSeconds(5);
+    /// <summary>How long the regex of a scan may run before the scan itself is at fault. It counts the time that its thread stands still too.</summary>
+    private static readonly TimeSpan ScanPatience = TestDefaults.InProcessHang;
 
     /// <summary>
     /// The <c>STARTUPINFO</c> fields that Windows reads only when a flag says so, with the bit that says

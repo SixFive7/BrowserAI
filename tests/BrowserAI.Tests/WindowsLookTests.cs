@@ -229,8 +229,11 @@ internal sealed partial class WindowsLookTests
         // Firefox has no such header.
         await Assert.That(sent).IsEqualTo(browser is ProvisionedBrowsers.Chromium ? look.ColorScheme : null);
 
-        // What the AI does opens a window, and the site is asked for each.
-        _ = await CallOkAsync(client, "browser_click", In(directory, new JsonObject { ["element"] = "open", ["target"] = "#opens" }));
+        // What the AI does opens a window, and the site is asked for each. The click is made again while Playwright's
+        // five seconds for one run out.
+        var clicked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_click", () => client.EnvelopeAsync("tools/call", new JsonObject { ["name"] = "browser_click", ["arguments"] = In(directory, new JsonObject { ["element"] = "open", ["target"] = "#opens" }) }));
+
+        await Assert.That((bool?)clicked.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(clicked.Said);
         await Assert.That(LinesOf(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => window.open('/by-evaluate') ? 'opened' : 'stopped'" })))).Contains("\"opened\"", StringComparison.Ordinal);
 
         // Each session starts in the user's theme, and an AI that wants the other one sets it.
@@ -243,6 +246,12 @@ internal sealed partial class WindowsLookTests
         _ = await CallOkAsync(client, "browser_emulate_media", In(directory, new JsonObject { ["colorScheme"] = null }));
         await Assert.That(LinesOf(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'" })))).Contains($"\"{look.ColorScheme}\"", StringComparison.Ordinal);
 
+        // A window asks for its page by itself, and no call above waits for that. The destroy closes the browser.
+        await WaitUntilAsync(
+            () => site.Requests.Any(request => request.Name == "by-a-click") && site.Requests.Any(request => request.Name == "by-evaluate"),
+            "the site was never asked for the two windows that the AI opened",
+            TestDefaults.BrowserHang);
+
         _ = await CallOkAsync(client, SessionToolSurface.Destroy, new JsonObject
         {
             ["directory"] = directory,
@@ -250,8 +259,9 @@ internal sealed partial class WindowsLookTests
         });
 
         // The window that code of an AI's own opens is tried in OwnCodeSwitchTests: that tool waits for the person's
-        // switch, and the program started here reads the switch of the person at this PC.
-        await Assert.That(site.Requests.Select(request => request.Name).Where(name => name.StartsWith("by-", StringComparison.Ordinal)))
+        // switch, and the program started here reads the switch of the person at this PC. Each window counts once: a
+        // click whose time ran out can have opened its window all the same.
+        await Assert.That(site.Requests.Select(request => request.Name).Where(name => name.StartsWith("by-", StringComparison.Ordinal)).Distinct())
             .IsEquivalentTo((string[])["by-a-click", "by-evaluate"]);
     }
 

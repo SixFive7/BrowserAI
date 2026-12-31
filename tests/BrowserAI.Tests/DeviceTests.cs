@@ -318,9 +318,13 @@ internal sealed partial class DeviceTests
                 await Assert.That(int.Parse(read[name]["history"], System.Globalization.CultureInfo.InvariantCulture)).IsGreaterThan(1).Because($"round {round}, tab {name}");
             }
 
-            // A screenshot has the page's size, without the phone's sharpness.
-            var picture = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = "browser_take_screenshot", ["arguments"] = In(directory, []) });
-            var png = Convert.FromBase64String((string)picture["content"]!.AsArray().Single(part => (string?)part!["type"] is "image")!["data"]!);
+            // A screenshot has the page's size, without the phone's sharpness. It is asked for again while
+            // Playwright's five seconds for one run out, because that answer has no picture in it.
+            var picture = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject { ["name"] = "browser_take_screenshot", ["arguments"] = In(directory, []) }));
+
+            await Assert.That((bool?)picture.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(picture.Said);
+
+            var png = Convert.FromBase64String((string)picture.Envelope["result"]!["content"]!.AsArray().Single(part => (string?)part!["type"] is "image")!["data"]!);
 
             await Assert.That($"{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16))}x{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))}").IsEqualTo("412x839");
 

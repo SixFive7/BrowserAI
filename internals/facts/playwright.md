@@ -179,9 +179,11 @@ With WebMCP on, a page can register tools with the browser, and the server puts 
 
 The name on the wire is `webmcp_` and the page's name, with every character outside `A-Z a-z 0-9 _ -` replaced by `_` and cut at 64 characters; `tool` when nothing is left; and `_2`, `_3` behind it for a second tool of the same name. `annotations.title` holds the name as the page gave it. The page can cut that name in the middle of a character, which .NET parses and cannot hand over; `PageTools.In` then counts it as no title. A display title that the page sets is nowhere in the list.
 
+Each snapshot asks every frame for its tools again, and leaves out a frame that does not give them within five seconds. A navigation is answered five seconds after the page itself is there, also when a frame of it is still loading. Neither is said in the answer.
+
 - **Holds for:** `@playwright/mcp` 0.0.88
 - **Relied on by:** `PageTools.WireNameFor`, `PageTools.WirePrefix`, `PageTools.SanitisedMaximumLength`, `PageToolTests`
-- **Check again:** `toMcpToolDefinition` and `sanitizeToolName` in the bundle.
+- **Check again:** `toMcpToolDefinition`, `sanitizeToolName`, `kListTimeout` and `navigate` in the bundle.
 
 ### A page's tool may never answer, and upstream waits 30 seconds
 
@@ -193,10 +195,10 @@ Upstream ends such a call after 30 seconds, and nothing BrowserAI passes changes
 
 ### An action gets five seconds, a screenshot too
 
-`timeouts.action` is 5,000 ms unless the file says otherwise, and BrowserAI leaves it. A screenshot counts as an action, and on a busy PC it can answer `isError: true` with `TimeoutError: browserBackend.callTool: Timeout 5000ms exceeded.` The next one is whole. A navigation gets 60 seconds, and after every action the server waits 500 ms for the page to settle.
+`timeouts.action` is 5,000 ms unless the file says otherwise, and BrowserAI leaves it. A screenshot counts as an action, and on a busy PC it can answer `isError: true` with `TimeoutError: browserBackend.callTool: Timeout 5000ms exceeded.` The next one is whole. The picture is taken before the file name is looked at, so a name that is refused can get this answer too. So can a click, which may have done its work all the same. A navigation gets 60 seconds, and after every action the server waits 500 ms for the page to settle.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `SuspendedBrowser`
+- **Relied on by:** `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `SuspendedBrowser`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`
 - **Check again:** `defaultConfig` in the bundle. The test suspends a real Firefox and reads the answer.
 
 ### A failed call can still carry the page's own words

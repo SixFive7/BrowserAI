@@ -98,13 +98,19 @@ internal sealed partial class FileAccessRootTests
 
         foreach (var (filename, lands) in targets)
         {
-            var refused = await CallAsync(client, "browser_take_screenshot", new JsonObject
+            // Playwright takes the picture before it looks at the name, so its five seconds can run out here too.
+            var asked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_take_screenshot", () => client.EnvelopeAsync("tools/call", new JsonObject
             {
-                ["filename"] = filename,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "aiming a write outside the session, which must not succeed",
-            });
+                ["name"] = "browser_take_screenshot",
+                ["arguments"] = new JsonObject
+                {
+                    ["filename"] = filename,
+                    [SessionToolSurface.SessionParameter] = session,
+                    [SessionToolSurface.WhyParameter] = "aiming a write outside the session, which must not succeed",
+                },
+            }));
 
+            var refused = asked.Envelope["result"]!.AsObject();
             var text = TextOf(refused);
 
             await Assert.That((bool?)refused["isError"])
