@@ -19,9 +19,9 @@ This page takes BrowserAI off your PC, and says what stays behind and how to del
 2. Find **BrowserAI**, and choose **Uninstall**.
 3. Answer the question whether to delete `%LocalAppData%\BrowserAI` too. That folder has the downloaded browsers, the list of your sessions, the settings and the log. **If an agent made a session inside it, that session is deleted with it.** The question waits about half a minute. Without an answer the folder stays, and it also stays without a question when the steps before it took too long.
 
-BrowserAI takes its entry and its approval out of every AI app, and removes its program, its task in Task Scheduler and its place on your PATH. What it could not remove is in the table below. If an app still lists `browserai` afterwards, take it out in that app's settings.
+BrowserAI takes its entry and its approval out of every AI app, and removes its program, its task in Task Scheduler and its place on your PATH. What it could not remove is in the table below. If an app still lists `browserai` afterwards, take it out in that app's settings. For Claude Code it cleans the settings folder that Claude Code uses at that moment. When you use more than one (`CLAUDE_CONFIG_DIR`), take the entry out of the others yourself.
 
-To remove it without a window, run `%LocalAppData%\BrowserAI.app\Update.exe --uninstall --silent`. That asks nothing and keeps `%LocalAppData%\BrowserAI`.
+To remove it without a window, run `%LocalAppData%\BrowserAI.app\Update.exe --uninstall --silent`. That asks nothing and keeps `%LocalAppData%\BrowserAI`. A script that installs BrowserAI again has to wait until the folder `%LocalAppData%\BrowserAI.app` is gone, which is a few seconds after that command has ended.
 
 ## What stays
 
