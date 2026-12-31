@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using BrowserAI.Interop;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -388,13 +389,20 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// The shipped timer fires once an interval, never sooner than its tolerance allows, and not at all once it is
-    /// disposed.
+    /// The shipped timer fires once an interval, never sooner than its tolerance allows and not at a longer interval, and
+    /// not at all once it is disposed.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A real timer. Made with <c>CREATE_WAITABLE_TIMER_MANUAL_RESET</c> it would stay signalled after its first due
     /// time and fire without a pause. The time is taken from before the start, because a busy PC can only make that
     /// longer: between two firings it is short when the thread pool runs the first one late.
+    /// </para>
+    /// <para>
+    /// A busy PC can run any firing late, so no single one says that the timer is too slow. The test waits for three in a
+    /// row that lie as close together as the interval and its tolerance have them. A timer that Windows was given twice
+    /// the interval for never has such three: they lie seven seconds apart at the least, and five is the most here.
+    /// </para>
     /// </remarks>
     [Test]
     public async Task TheShippedTimerFiresOnceAnIntervalAndStopsWhenDisposed()
@@ -413,14 +421,24 @@ internal sealed class VisibleInputWatchTests
                 }
             });
 
+        var threeInARow = (SessionTimes.VisibleInputCheckInterval * 2) + SessionTimes.VisibleInputCheckTolerance;
+        bool cameOnTime;
+
         try
         {
-            await WaitUntilAsync(() => firings() >= 3, "the timer did not fire three times");
+            cameOnTime = await WaitForAsync(() => closestThree() <= threeInARow);
         }
         finally
         {
             timer.Dispose();
         }
+
+        var fired = $"it fired {string.Join(", ", firedAfter())} s after the start";
+
+        await (TestContext.Current?.OutputWriter.WriteLineAsync($"The shipped timer: {fired}") ?? Task.CompletedTask);
+
+        await Assert.That(cameOnTime).IsTrue()
+            .Because($"no three firings in a row came within {threeInARow.TotalSeconds} s, so Windows was given a longer interval than {SessionTimes.VisibleInputCheckInterval.TotalSeconds} s; {fired}");
 
         // How often it can have fired by now. A firing that the thread pool runs late is written down when it gets there,
         // so the list can still grow after the disposal.
@@ -437,13 +455,24 @@ internal sealed class VisibleInputWatchTests
 
         await Task.Delay(SessionTimes.VisibleInputCheckInterval + SessionTimes.VisibleInputCheckTolerance);
 
-        await Assert.That((double)firings()).IsLessThanOrEqualTo(due).Because("a disposed timer still fired");
+        await Assert.That((double)firedAfter().Count).IsLessThanOrEqualTo(due).Because("a disposed timer still fired");
 
-        int firings()
+        TimeSpan closestThree()
         {
             lock (stamps)
             {
-                return stamps.Count;
+                return Enumerable.Range(0, Math.Max(0, stamps.Count - 2))
+                    .Select(first => Stopwatch.GetElapsedTime(stamps[first], stamps[first + 2]))
+                    .DefaultIfEmpty(TimeSpan.MaxValue)
+                    .Min();
+            }
+        }
+
+        List<string> firedAfter()
+        {
+            lock (stamps)
+            {
+                return [.. stamps.Select(stamp => Stopwatch.GetElapsedTime(started, stamp).TotalSeconds.ToString("F1", CultureInfo.InvariantCulture))];
             }
         }
     }
