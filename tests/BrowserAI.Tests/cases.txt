@@ -84,7 +84,7 @@ HeadedUserAgentTests 14
 HeadlessBinaryTests 2
 HigherPackTests 8
 HomeBrowserTests 2
-HomeTests 14
+HomeTests 15
 HostEnvironmentTests 7
 HouseRuleTests 73
 IdleCountdownTests 9

@@ -218,6 +218,42 @@ internal sealed class HomeTests
     }
 
     /// <summary>
+    /// Figures that are read while a state is drawn with the ones before them reach the tab after that state, or the tab would
+    /// show the older ones until the next reading.
+    /// </summary>
+    [Test]
+    public async Task FiguresThatAreReadWhileAStateIsDrawnReachTheTabAfterIt()
+    {
+        var registration = new FakeRegistration();
+        await using var rig = await PageRig.CreateAsync(registration: registration);
+
+        rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * 1024 * 1024, 0), [], [], 4);
+        _ = await rig.HandOutAsync();
+
+        registration.AtLastFollow = () =>
+        {
+            registration.AtLastFollow = null;
+            rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 61 * 1024 * 1024, 0), [], [], 4);
+            rig.Clock.Advance(PageService.UsageInterval);
+        };
+
+        using var home = await rig.StreamAsync(rig.Gate.Root, 1);
+
+        var (older, newer) = (false, false);
+
+        while (!older || !newer)
+        {
+            var sent = (await home.NextAsync())?.Data ?? throw new InvalidOperationException($"The tab was not sent both figures: older {older}, newer {newer}.");
+            var isOlder = sent.Contains("46 MB", StringComparison.Ordinal);
+
+            await Assert.That(isOlder && newer).IsFalse().Because("the tab was sent the older figures after the newer ones");
+
+            older |= isOlder;
+            newer |= sent.Contains("61 MB", StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// With no tab open that shows the figures nothing is read, so the last ones can be hours old. While the reading
     /// that a page asks for is not in, the page says that it measures, and so does every other that is opened.
     /// </summary>

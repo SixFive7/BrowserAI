@@ -126,7 +126,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     internal required IPageUsage Usage
     {
         [MemberNotNull(nameof(_figures))]
-        init => _figures = new ShownFigures(value, _clock, _logger, figures => Tabs?.Broadcast(stream => ShownFigures.AreOn(stream.Page) ? figures : null));
+        init => _figures = new ShownFigures(value, _clock, _logger, figures => _ = DrawInTurnAsync(() => Tabs?.Broadcast(stream => ShownFigures.AreOn(stream.Page) ? figures : null)));
     }
 
     /// <summary>The person's switch for code of an agent's own.</summary>
@@ -482,8 +482,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
         await Traces.DisposeAsync().ConfigureAwait(false);
 
-        // The next background reads what was written last: the port, the tab, the notice and the switch.
-        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.LastWork, _ownCode.LastWork, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
+        // The next background reads what was written last: the port, the tab and the notice.
+        _ = await _patience.EndsWithinAsync(Task.WhenAll(_notice.LastWork, _writes.Last), ProcessBounds.PageListenerStopBound).ConfigureAwait(false);
 
         _figures.Dispose();
         _starting.Dispose();

@@ -377,8 +377,20 @@ internal sealed class FakeRegistration : IPageRegistration
     /// <inheritdoc />
     public event Action? Followed;
 
+    /// <summary>What happens when a page that is drawn asks for <see cref="LastFollow"/>. It has taken its figures by then.</summary>
+    public Action? AtLastFollow { get; set; }
+
     /// <inheritdoc />
-    public FollowOutcome? LastFollow { get; set; }
+    public FollowOutcome? LastFollow
+    {
+        get
+        {
+            AtLastFollow?.Invoke();
+            return field;
+        }
+
+        set;
+    }
 
     /// <summary>Raises <see cref="Followed"/>, as a start's pass does when it ends.</summary>
     public void RaiseFollowed(FollowOutcome outcome)

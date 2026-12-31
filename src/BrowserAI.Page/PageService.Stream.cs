@@ -11,7 +11,10 @@ namespace BrowserAI.Page;
 /// <summary>The stream to each tab, and the states that go over it.</summary>
 internal sealed partial class PageService
 {
-    /// <summary>Held by a push while it draws and sends, so that the tabs get their states in the order they were drawn.</summary>
+    /// <summary>
+    /// Held by a push while it draws and sends, so that the tabs get their states in the order they were drawn. Figures that
+    /// are sent by themselves take a turn as well, or a state that was drawn before them could put older ones in their place.
+    /// </summary>
     private readonly SemaphoreSlim _pushing = new(1, 1);
 
     private static string Json(Action<Utf8JsonWriter> members)
