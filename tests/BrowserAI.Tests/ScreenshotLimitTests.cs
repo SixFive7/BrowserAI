@@ -115,9 +115,9 @@ internal sealed class ScreenshotLimitTests
     }
 
     /// <summary>
-    /// The check that the tests of a real Firefox make on a screenshot takes a whole PNG, and none of three that are not:
-    /// the signature with nothing behind it, a file cut inside its image, and one whose parts are complete and whose
-    /// image stops halfway.
+    /// The check that the tests of a real Firefox make on a screenshot takes a whole PNG, and none of four that are not:
+    /// the signature with nothing behind it, a file cut inside its image, one whose parts are complete and whose image
+    /// stops halfway, and one that says it has no rows.
     /// </summary>
     [Test]
     public async Task OnlyAWholePngPassesForAScreenshot()
@@ -136,6 +136,9 @@ internal sealed class ScreenshotLimitTests
         await Assert.That(await WhatIsWrongWithAsync(whole[..9])).IsNotNull();
         await Assert.That(await WhatIsWrongWithAsync(whole[..(image + (length / 2))])).IsNotNull();
         await Assert.That(await WhatIsWrongWithAsync(halfAnImage)).IsNotNull().And.Contains("last row");
+
+        // The height is behind the signature, the length and the name of the first chunk, and the width.
+        await Assert.That(await WhatIsWrongWithAsync([.. whole[..20], 0, 0, 0, 0, .. whole[24..]])).IsNotNull();
     }
 
     [Test]
@@ -149,6 +152,12 @@ internal sealed class ScreenshotLimitTests
         await Assert.That(ScreenshotLimit.SizeOf(JpegHead(1920, 16385).AsSpan(0, 30))).IsNull();
         await Assert.That(ScreenshotLimit.SizeOf("RIFF\0\0\0\0WEBPVP8 "u8)).IsNull();
         await Assert.That(ScreenshotLimit.SizeOf([])).IsNull();
+
+        // Without a width or a height it is no picture.
+        await Assert.That(ScreenshotLimit.SizeOf(PngHead(1920, 0))).IsNull();
+        await Assert.That(ScreenshotLimit.SizeOf(PngHead(0, 1080))).IsNull();
+        await Assert.That(ScreenshotLimit.SizeOf(JpegHead(1920, 0))).IsNull();
+        await Assert.That(ScreenshotLimit.SizeOf(JpegHead(0, 1080))).IsNull();
     }
 
     /// <summary>A block that is no image, or whose image is no text, is passed over.</summary>

@@ -54,8 +54,15 @@ internal static class ScreenshotLimit
             : null;
     }
 
-    /// <summary>The size a PNG or a JPEG says it has, or <see langword="null"/> when the bytes are neither or too few.</summary>
-    public static ImageSize? SizeOf(ReadOnlySpan<byte> head)
+    /// <summary>
+    /// The size a PNG or a JPEG says it has, or <see langword="null"/> when the bytes are neither or too few. An image
+    /// without a width or a height is no picture and has none.
+    /// </summary>
+    public static ImageSize? SizeOf(ReadOnlySpan<byte> head) =>
+        NamedSizeOf(head) is { Width: > 0, Height: > 0 } size ? size : null;
+
+    /// <summary>The two numbers that a PNG or a JPEG has for its size, whatever they are.</summary>
+    private static ImageSize? NamedSizeOf(ReadOnlySpan<byte> head)
     {
         // PNG: a signature of eight bytes, then the IHDR chunk, whose data starts with the width and the height
         // as big-endian 32-bit integers.
