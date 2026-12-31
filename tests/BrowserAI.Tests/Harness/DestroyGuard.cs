@@ -25,17 +25,21 @@ internal static class DestroyGuard
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        if (!frame.Contains(SessionToolSurface.Destroy, StringComparison.Ordinal))
+        // Any letter of the name can be written as an escape, so a frame with a backslash is read too.
+        if (!frame.Contains(SessionToolSurface.Destroy, StringComparison.Ordinal) && !frame.Contains('\\', StringComparison.Ordinal))
         {
             return null;
         }
+
+        List<string> folders;
 
         try
         {
             using var parsed = JsonDocument.Parse(frame);
 
-            return parsed.RootElement is { ValueKind: JsonValueKind.Object } message
+            folders = parsed.RootElement is { ValueKind: JsonValueKind.Object } message
                 && message.TryGetProperty("method", out var method)
+                && method.ValueKind is JsonValueKind.String
                 && method.ValueEquals("tools/call")
                 && message.TryGetProperty("params", out var parameters)
                 && parameters.ValueKind is JsonValueKind.Object
@@ -44,16 +48,18 @@ internal static class DestroyGuard
                 && name.ValueEquals(SessionToolSurface.Destroy)
                 && parameters.TryGetProperty("arguments", out var arguments)
                 && arguments.ValueKind is JsonValueKind.Object
-                    ? arguments.EnumerateObject()
+                    ? [.. arguments.EnumerateObject()
                         .Where(static argument => argument.NameEquals("directory") && argument.Value.ValueKind is JsonValueKind.String)
-                        .Select(static argument => RefusalForFolder(argument.Value.GetString()!))
-                        .FirstOrDefault(static refusal => refusal is not null)
-                    : null;
+                        .Select(static argument => argument.Value.GetString()!)]
+                    : [];
         }
-        catch (JsonException)
+        catch (Exception unread) when (unread is JsonException or InvalidOperationException)
         {
+            // The second is half of a surrogate pair, which .NET gives to no reader and so not to the program.
             return null;
         }
+
+        return folders.Select(RefusalForFolder).FirstOrDefault(static refusal => refusal is not null);
     }
 
     /// <summary>Throws when a frame may not be sent.</summary>

@@ -45,6 +45,7 @@ internal sealed class DestroyGuardTests
             foreach (var folder in theirs)
             {
                 await Assert.That(DestroyGuard.RefusalFor(Destroying(folder)) ?? "it would be sent").Contains("nothing was sent").Because($"'{folder}'");
+                await Assert.That(DestroyGuard.RefusalFor(WithAnEscape(Destroying(folder))) ?? "it would be sent").Contains("nothing was sent").Because($"'{folder}', with an escape in the tool's name");
             }
 
             // The suite's own folders, also under another name, and a share where nothing answers.
@@ -75,6 +76,9 @@ internal sealed class DestroyGuardTests
         await Assert.That(DestroyGuard.RefusalFor(Calling(SessionToolSurface.CatchUp, "session", RepositoryLayout.Root.FullName))).IsNull();
         await Assert.That(DestroyGuard.RefusalFor($$$"""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{{{SessionToolSurface.Destroy}}}"}]}}""")).IsNull();
         await Assert.That(DestroyGuard.RefusalFor($"{SessionToolSurface.Destroy} in a line that is no JSON")).IsNull();
+
+        // Half of a surrogate pair is no text to the program either, and a test sends one.
+        await Assert.That(DestroyGuard.RefusalFor("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\ud83d","arguments":{}}}""")).IsNull();
     }
 
     /// <summary>A request that is refused leaves nothing on the way to the program.</summary>
@@ -94,6 +98,11 @@ internal sealed class DestroyGuardTests
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => channel.WriteFrameAsync(Destroying(theirs), CancellationToken.None));
 
         await Assert.That(refused!.Message).Contains("nothing was sent");
+
+        // The background's rig sends text as a test wrote it, and the program reads this name as the same one.
+        refused = await Assert.ThrowsAsync<InvalidOperationException>(() => channel.WriteFrameAsync(WithAnEscape(Destroying(theirs)), CancellationToken.None));
+
+        await Assert.That(refused!.Message).Contains("nothing was sent");
         await Assert.That(written.Length).IsEqualTo(0);
         await Assert.That(channel.Sent).IsEmpty();
 
@@ -109,6 +118,10 @@ internal sealed class DestroyGuardTests
     }
 
     private static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
+
+    /// <summary>The same request with one character of the tool's name as a JSON escape.</summary>
+    private static string WithAnEscape(string frame) =>
+        frame.Replace(SessionToolSurface.Destroy, SessionToolSurface.Destroy.Replace("_", "\\u005f", StringComparison.Ordinal), StringComparison.Ordinal);
 
     private static string Destroying(string folder) => Calling(SessionToolSurface.Destroy, "directory", folder);
 
