@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Interop;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
@@ -1446,31 +1447,38 @@ internal sealed class SessionCloseTests
         var child = sessions.RealSessionChildren.Single();
         var node = child.ProcessId!.Value;
 
-        var members = child.JobProcessIds()
-            .Select(pid => (Pid: pid, Created: TryCreationTimeOf(pid)))
-            .Where(member => member.Created is not null)
-            .Select(member => (member.Pid, Created: member.Created!.Value))
-            .OrderBy(member => member.Pid == node ? 1 : 0)
-            .ToList();
+        // Held, and the job is asked about each one that is held. A helper of the browser can end at any moment, and its pid
+        // can then go to a program that is none of the suite's.
+        var members = BrowserProcesses.HoldMembersOf(child.Job!);
 
-        await Assert.That(members.Count(member => member.Pid != node)).IsGreaterThan(0)
-            .Because("a browser has to be up in the job for a kill to take it");
-
-        foreach (var (pid, created) in members)
+        try
         {
-            try
+            await Assert.That(members.Count(member => member.ProcessId != node)).IsGreaterThan(0)
+                .Because("a browser has to be up in the job for a kill to take it");
+
+            foreach (var member in members.OrderBy(member => member.ProcessId == node ? 1 : 0))
             {
-                ProcessIdentity.Terminate(pid, created);
+                try
+                {
+                    ProcessIdentity.Terminate(member.ProcessId, member.CreatedFileTime);
+                }
+                catch (Exception failure) when (failure is Win32Exception or InvalidOperationException)
+                {
+                    // Gone already: a browser's child processes end with the browser.
+                }
             }
-            catch (Exception failure) when (failure is Win32Exception or InvalidOperationException)
+
+            await WaitUntilAsync(
+                () => members.All(member => !ProcessIdentity.IsAlive(member.ProcessId, member.CreatedFileTime)) && child.ChildHasGone,
+                "a process the suite terminated in the session's job was still running");
+        }
+        finally
+        {
+            foreach (var member in members)
             {
-                // Gone already: a browser's child processes end with the browser.
+                member.Dispose();
             }
         }
-
-        await WaitUntilAsync(
-            () => members.All(member => !ProcessIdentity.IsAlive(member.Pid, member.Created)) && child.ChildHasGone,
-            "a process the suite terminated in the session's job was still running");
 
         // Asked again for as long as a file can be held: one that cannot be read is passed over.
         await Assert.That(await WaitForAsync(async () => await SessionFilesNameAsync(sessionFiles, site.Url("first")) && await SessionFilesNameAsync(sessionFiles, site.Url("second")))).IsTrue()
@@ -1583,19 +1591,6 @@ internal sealed class SessionCloseTests
         await Assert.That(SessionAnswers.ClosedByTheAgent).Contains($"The tabs reopen when the browser starts again: at that resume{Rest}");
         await Assert.That(SessionErrors.SessionWasClosed("browser_snapshot", @"C:\a", new SessionClosure(SessionCloseCause.Idle, DateTimeOffset.Now, null)))
             .Contains($"The tabs reopen when the browser starts again: at the resume{Rest}");
-    }
-
-    /// <summary>A process's creation time, or <see langword="null"/> once it has gone.</summary>
-    private static long? TryCreationTimeOf(int processId)
-    {
-        try
-        {
-            return ProcessIdentity.CreationTimeOf(processId);
-        }
-        catch (Exception failure) when (failure is Win32Exception or InvalidOperationException or ArgumentException)
-        {
-            return null;
-        }
     }
 
     /// <summary>
