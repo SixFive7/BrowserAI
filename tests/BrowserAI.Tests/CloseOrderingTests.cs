@@ -798,7 +798,7 @@ internal sealed class CloseOrderingTests
             await Assert.That(TextOf(answer)).IsEqualTo(SessionErrors.NotOpenedForAnUpdate(SessionToolSurface.Resume, opening));
             await Assert.That((bool?)answer["isError"]).IsTrue();
             await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
-            await Assert.That(sessions.SessionChildren[^1].HasStopped).IsTrue().Because("the installer replaces the program it runs from");
+            await WaitUntilAsync(() => sessions.SessionChildren[^1].HasStopped, StoppedLate);
             await Assert.That((await RecordedSession.SettledRowAsync(opening, tool)).Outcome).IsEqualTo(SessionStore.Failed);
 
             if (!closesFirst)
@@ -811,6 +811,10 @@ internal sealed class CloseOrderingTests
 
             // The install was called off.
             background.OpenAgain();
+
+            var listed = await client.CallAsync(SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root });
+
+            await Assert.That(TextOf(listed)).Contains(opening).Because("the folder holds a session, and an agent has to find it");
 
             var opened = await client.CallAsync(SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, opening));
 

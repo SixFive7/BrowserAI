@@ -391,7 +391,7 @@ internal sealed class SessionIndex
     /// <remarks>On a full volume every record is refused with the code of a holder that is just ending. A wait for each would make the list, which finds what to delete, take minutes.</remarks>
     private sealed class SharedPatience(TimeProvider clock)
     {
-        public TimeProvider Clock => clock;
+        public TimeProvider Time => clock;
 
         public TimeSpan Left { get; private set; } = SessionTimes.IndexRecordPatience;
 
@@ -505,17 +505,17 @@ internal sealed class SessionIndex
             return Path.Exists(session.DataFile) ? entry.As(SessionIndexEntryState.Session) : await AbsentAsync(entry).ConfigureAwait(false);
         }
 
-        var began = patience.Clock.GetTimestamp();
+        var began = patience.Time.GetTimestamp();
 
         try
         {
-            var record = await SessionLock.ReadRecordAsync(session, patience.Left, patience.Clock).ConfigureAwait(false);
+            var record = await SessionLock.ReadRecordAsync(session, patience.Left, patience.Time).ConfigureAwait(false);
 
             return record is null ? await AbsentAsync(entry).ConfigureAwait(false) : entry.As(SessionIndexEntryState.Session, record: record);
         }
         catch (Exception failure) when (failure is SessionRecordException or IOException or UnauthorizedAccessException)
         {
-            patience.Spend(patience.Clock.GetElapsedTime(began));
+            patience.Spend(patience.Time.GetElapsedTime(began));
 
             // There is a record and it cannot be used. This entry is the only thing that can lead anyone to it.
             return entry.As(SessionIndexEntryState.LockUnreadable, failure.Message);

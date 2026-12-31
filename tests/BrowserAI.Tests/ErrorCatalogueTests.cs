@@ -2795,6 +2795,39 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
+    /// While the person's <i>Install now</i> closes the sessions, no call opens another. The rest of this is in
+    /// <see cref="CloseOrderingTests"/>.
+    /// </summary>
+    [Test]
+    public async Task TheUpdateThatInstallsRowIsEmittedByAnInitThatComesDuringIt()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var host = await SessionHostRig.StartAsync(sessions);
+
+        var client = await host.ConnectAsync("a client whose session is not opened");
+        var directory = Path.Combine(sessions.Root, "not-opened-for-an-update");
+
+        await host.Host.Sessions.CloseEverySessionAsync(SessionCloseCause.Updating, opensNoOther: true);
+
+        var refused = await client.CallAsync(SessionToolSurface.Init, new JsonObject
+        {
+            ["directory"] = directory,
+            ["purpose"] = "the catalogue's update arm",
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+
+        Match(
+            TextOf(refused),
+            nameof(SessionErrors.NotOpenedForAnUpdate),
+            SessionErrors.NotOpenedForAnUpdate(SessionToolSurface.Init, SessionPath.For(directory).FullPath));
+    }
+
+    /// <summary>
     /// The background holds the sessions of every conversation, and one of them drives a session at a time. The rest of
     /// this is in <c>SessionHostTests</c>.
     /// </summary>
@@ -2890,6 +2923,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ARefusalEchoesNoControlCharacterAndNamesNoCSharpParameter))]
     [DependsOn(nameof(ADirectoryWithNoRoomLeftForItsOutputFolderIsRefusedAtTheDoorRatherThanAtLaunch))]
     [DependsOn(nameof(TheDeviceRowsAreEmittedByCallsThatNameOne))]
+    [DependsOn(nameof(TheUpdateThatInstallsRowIsEmittedByAnInitThatComesDuringIt))]
     [DependsOn(nameof(TheClientThatWentRowIsEmittedByAResumeThatWaitedForItsBrowser))]
     [DependsOn(nameof(TheOtherProfileRowIsEmittedByAChromiumThatNamesAnotherFolder))]
     [DependsOn(nameof(TheUnusableProfileRowIsEmittedByAResumeWhoseProfileFolderRefusesTheAccount))]
@@ -2916,7 +2950,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(76);
+        await Assert.That(rows.Count).IsEqualTo(77);
     }
 
     /// <summary>

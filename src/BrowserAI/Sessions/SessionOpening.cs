@@ -270,6 +270,9 @@ internal sealed class SessionOpening(
                 SessionToolLog.NotOpenedForAnUpdate(sessionLogger, location.FullPath);
                 await held.SettleOpeningAsync(SessionStore.Failed, Encoding.UTF8.GetBytes(refused)).ConfigureAwait(false);
 
+                // A session is there now, so it is on the list like any other.
+                await _index.RecordAsync(location).ConfigureAwait(false);
+
                 return new ToolOutcome(refused, IsError: true);
             }
 
