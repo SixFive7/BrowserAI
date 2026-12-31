@@ -3,7 +3,9 @@
 
 using BrowserAI.Page.Start;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -93,6 +95,41 @@ internal sealed class AfterUpdateAskTests
         await Assert.That(tasks.Asked).IsEqualTo((int)(ProcessBounds.AfterUpdateAskBound / ScheduledTasks.CallBound));
         await Assert.That(log.Records.Single(record => record.EventId.Id is 6008).Message)
             .Contains($"in 10 minutes of asking. {FailingScheduler.Answer} Open BrowserAI from the Start Menu").And.DoesNotContain("sign-in");
+    }
+
+    /// <summary>
+    /// The minutes count while the PC is awake. A laptop that is closed during the first ask gets the rest of them when it
+    /// is opened again.
+    /// </summary>
+    [Test]
+    public async Task ThePcsSleepDoesNotCountAsAsking()
+    {
+        using var log = new CapturingLoggerProvider();
+        var clock = new ManualClock();
+        var tasks = new FailingScheduler(clock, failures: 1) { SleepsFirst = ProcessBounds.AfterUpdateAskBound };
+
+        await Assert.That(await AskAsync(tasks, new AwakeClock(clock, clock.AwakeTimestamp), log)).IsTrue();
+        await Assert.That(tasks.Asked).IsEqualTo(2);
+        await Assert.That(log.Records.Any(record => record.EventId.Id is 6008)).IsFalse();
+    }
+
+    /// <summary>A scheduler that refuses at once is not asked again at once, for ten minutes on end.</summary>
+    [Test]
+    public async Task ThereIsAPauseBetweenTwoAsks()
+    {
+        var clock = new ManualClock();
+        var tasks = new FailingScheduler(clock, failures: 1) { Takes = TimeSpan.Zero };
+        var asking = AskAsync(tasks, clock, log: null, pause: ProcessBounds.AfterUpdateAskPause);
+
+        clock.Advance(ProcessBounds.AfterUpdateAskPause - TimeSpan.FromTicks(ManualClock.OneTick));
+
+        await Assert.That(asking.IsCompleted).IsFalse();
+        await Assert.That(tasks.Asked).IsEqualTo(1);
+
+        clock.Advance(TimeSpan.FromTicks(ManualClock.OneTick));
+
+        await Assert.That(await asking.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
+        await Assert.That(tasks.Asked).IsEqualTo(2);
     }
 
     /// <summary>With no saved copy the start says so and ends.</summary>
@@ -206,7 +243,7 @@ internal sealed class AfterUpdateAskTests
 
         await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, paths.RootAppDir, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
-            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.DefinitionToRegisterAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), ScheduledTasks.StateOfAsync, startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
+            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.DefinitionToRegisterAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), ScheduledTasks.StateOfAsync, startedBy, ProcessBounds.AfterUpdateAskPause, AwakeClock.OfThisPc, logger).ConfigureAwait(false);");
 
         await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
             .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
@@ -218,8 +255,8 @@ internal sealed class AfterUpdateAskTests
             .Select(line => line.Trim())
             .Where(line => line.Length is not 0 && !line.StartsWith("//", StringComparison.Ordinal)));
 
-    /// <summary>Asks as the start after an update does, with no pause between two asks.</summary>
-    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool neverHadOne = true, Func<string, Task<ScheduledTaskReading>>? readTask = null) =>
+    /// <summary>Asks as the start after an update does, with no pause between two asks unless a test gives one.</summary>
+    private static Task<bool> AskAsync(ILogonTasks tasks, TimeProvider clock, CapturingLoggerProvider? log, string? definition = "<Task />", bool neverHadOne = true, Func<string, Task<ScheduledTaskReading>>? readTask = null, TimeSpan pause = default) =>
         Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
@@ -227,9 +264,9 @@ internal sealed class AfterUpdateAskTests
             () => neverHadOne,
             readTask ?? (static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Ready, null))),
             PersonStart.StartedAfterAnUpdate,
-            TimeSpan.Zero,
+            pause,
             clock,
-            log.CreateLogger("BrowserAI.App"));
+            log?.CreateLogger("BrowserAI.App") ?? NullLogger.Instance);
 
     /// <summary>
     /// A scheduler that leaves the first calls unanswered for the whole bound of one call, or refuses them when
@@ -242,6 +279,12 @@ internal sealed class AfterUpdateAskTests
         public int Asked { get; private set; }
 
         public bool CanStillCome { get; init; } = true;
+
+        /// <summary>How long a call takes that fails.</summary>
+        public TimeSpan Takes { get; init; } = ScheduledTasks.CallBound;
+
+        /// <summary>How long the PC sleeps during the first call.</summary>
+        public TimeSpan SleepsFirst { get; init; }
 
         public Task<TaskReport> RegisterAsync(string name, string definition) => throw new InvalidOperationException("A task that is there is not registered again.");
 
@@ -258,7 +301,8 @@ internal sealed class AfterUpdateAskTests
                 return Task.FromResult(new TaskReport(TaskChange.Started, "started"));
             }
 
-            clock.Advance(ScheduledTasks.CallBound);
+            clock.Sleep(Asked is 1 ? SleepsFirst : TimeSpan.Zero);
+            clock.Advance(Takes);
             return Task.FromResult(new TaskReport(TaskChange.Failed, Answer, CanStillCome));
         }
     }

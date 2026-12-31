@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using BrowserAI.Page;
+using BrowserAI.Page.Start;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -87,6 +89,47 @@ internal sealed class AfterUpdateTests
 
         toasts.Hold.SetResult();
         await Assert.That(await reporting.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(AfterUpdateOutcome.Installed);
+    }
+
+    /// <summary>
+    /// The other way round, the start waits for the answer to its ask after the toast is up: its end would take the
+    /// asking along, and nothing else brings BrowserAI back.
+    /// </summary>
+    [Test]
+    public async Task TheStartAfterAnUpdateWaitsForAnAskThatOutlastsItsToast()
+    {
+        using var log = new CapturingLoggerProvider();
+        var events = new ConcurrentQueue<string>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var reporting = AfterUpdate.ReportAsync("1.2.0", "1.2.0", "velopack.log", new RecordedToasts(events), () =>
+        {
+            events.Enqueue("asked");
+            return started.Task;
+        }, log.CreateLogger("BrowserAI.Updates"));
+
+        await Assert.That(string.Join('|', events)).IsEqualTo("asked|toast installed 1.2.0");
+        await Assert.That(reporting.IsCompleted).IsFalse().Because("the end of this start would take the asking along");
+
+        started.SetResult();
+        await Assert.That(await reporting.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(AfterUpdateOutcome.Installed);
+    }
+
+    /// <summary>
+    /// A failed apply starts the old version again in the same way as a good one starts the new version. The page
+    /// announces an update only for the good one, which the record of the last try tells.
+    /// </summary>
+    [Test]
+    [Arguments("1.2.0", "1.1.0", nameof(Occasion.Ordinary))]
+    [Arguments("1.2.0", "1.2.0", nameof(Occasion.AfterUpdate))]
+    [Arguments(null, "1.2.0", nameof(Occasion.AfterUpdate))]
+    public async Task ThePageAnnouncesNoUpdateThatFailed(string? tried, string running, string occasion)
+    {
+        var tries = new MemoryTries { Reading = new UpdateTriesReading(tried is null ? null : new UpdateTry(tried, 1, DateTimeOffset.UnixEpoch), null) };
+
+        await Assert.That((await Program.FirstOccasionAsync(PersonStart.StartedAfterAnUpdate, tries, running)).ToString()).IsEqualTo(occasion);
+        await Assert.That(await Program.FirstOccasionAsync(PersonStart.StartedByTheInstaller, tries, running)).IsEqualTo(Occasion.FirstRun);
+        await Assert.That(await Program.FirstOccasionAsync(null, tries, running)).IsEqualTo(Occasion.Ordinary);
     }
 
     /// <summary>

@@ -251,12 +251,13 @@ internal static partial class Program
 
         // The update core and the toasts need each other, so the toasts get the holds through this.
         var holds = new DeferredUpdateHolds();
+        var tries = UpdateTriesFile.In(paths.RootAppDir);
 
         using var updates = new BackgroundUpdates(
             UpdateInstall.OfThisProcess(),
             UpdateSource.Read(InstallLocation.AppId, args),
             static feed => new VelopackUpdateClient(feed),
-            UpdateTriesFile.In(paths.RootAppDir),
+            tries,
             roster,
             new BackgroundSessions(host),
             new InstallFolderLook(installRoot, paths.RootAppDir),
@@ -293,14 +294,7 @@ internal static partial class Program
 
         var page = new PageService(
             await PageOpener.FactsForAsync(paths, RelayConstants.IdleCountdown).ConfigureAwait(false) with { StartedAt = startedAt, StartedHow = BackgroundStartOf(startedBy) },
-
-            // What the first tab greets the person with.
-            startedBy switch
-            {
-                PersonStart.StartedByTheInstaller => Occasion.FirstRun,
-                PersonStart.StartedAfterAnUpdate => Occasion.AfterUpdate,
-                _ => Occasion.Ordinary,
-            },
+            await FirstOccasionAsync(startedBy, tries, BuildVersion.Current).ConfigureAwait(false),
             new BackgroundPageSessions(host, roster, clock),
             new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, paths.RootAppDir), registrationLogger, following),
             new DesktopPageHost(backgroundLogger),
@@ -358,6 +352,20 @@ internal static partial class Program
 
         return 0;
     }
+
+    /// <summary>What the first tab greets the person with.</summary>
+    /// <remarks>
+    /// A failed apply starts the version it was to replace in the same way as a good one starts the new version. Only the
+    /// record of the last try tells the two apart here: a try of another version than this one failed.
+    /// </remarks>
+    internal static async Task<Occasion> FirstOccasionAsync(string? startedBy, IUpdateTries tries, string running) => startedBy switch
+    {
+        PersonStart.StartedByTheInstaller => Occasion.FirstRun,
+        PersonStart.StartedAfterAnUpdate => (await tries.ReadAsync().ConfigureAwait(false)).Last is { } last && AfterUpdate.Judge(last.Version, running) is AfterUpdateOutcome.Failed
+            ? Occasion.Ordinary
+            : Occasion.AfterUpdate,
+        _ => Occasion.Ordinary,
+    };
 
     /// <summary>What <c>$(Arg0)</c> is at sign-in: the sign-in trigger passes no value, and the Task Scheduler leaves the token unexpanded.</summary>
     private const string SignInPlaceholder = "$(Arg0)";

@@ -551,6 +551,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   Installing and updating took them over, and removing BrowserAI took parts of that program's registration
   away. A folder button on BrowserAI's page may then open nothing: open the folder that stands beside it in
   Explorer yourself. Removing BrowserAI leaves the clicks on notifications alone in the same way.
+- 🐛 **BrowserAI's home no longer says that it was updated when the update failed.**
+  It could say so of the version from before, which had been started again.
 
 - 🐛 **Install now no longer fails when a newer version has just taken the place of the one you see.**
   The older package was gone by then. The click now installs nothing and closes nothing, and the answer

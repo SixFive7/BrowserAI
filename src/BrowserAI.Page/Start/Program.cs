@@ -7,6 +7,7 @@ using BrowserAI.Interop;
 using BrowserAI.Logging;
 using BrowserAI.Page.Interop;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;
 using Velopack.Logging;
@@ -248,7 +249,7 @@ internal static class Program
             ScheduledTasks.StateOfAsync,
             startedBy,
             ProcessBounds.AfterUpdateAskPause,
-            TimeProvider.System,
+            AwakeClock.OfThisPc,
             logger).ConfigureAwait(false);
     }
 
