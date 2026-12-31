@@ -214,6 +214,7 @@ internal sealed class BackgroundStopTests
         // The one before has ended with its job, and the one that answers is this test host.
         if (recorded)
         {
+            await KeptOnRed.WaitUntilOthersLetGoAsync(Path.GetDirectoryName(record)!);
             _ = await BackgroundRecord.StartedAsync(record, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
         }
 

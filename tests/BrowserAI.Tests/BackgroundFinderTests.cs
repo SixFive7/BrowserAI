@@ -43,6 +43,7 @@ internal sealed class BackgroundFinderTests
         var settings = Settings(data.Path, install.Path, TaskName, seams, new ManualClock());
 
         await HandWrittenRecord.GoneAsync(settings.RecordPath);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         using var finder = new BackgroundFinder(settings, logs.CreateLogger("BrowserAI.Relay"));
 
@@ -83,6 +84,7 @@ internal sealed class BackgroundFinderTests
 
         // Alive: this process's own record.
         _ = await BackgroundRecord.StartedAsync(settings.RecordPath, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         // With the moment the process was created, which decides whether a person is asked to end it.
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
@@ -91,12 +93,14 @@ internal sealed class BackgroundFinderTests
         // Gone, with what a relay that held it saw.
         var exitedAt = HandWrittenRecord.StartedAt.AddMinutes(17);
         await HandWrittenRecord.GoneAsync(settings.RecordPath, exitCode: unchecked((int)0xC0000409), exitedAt);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
             .IsEqualTo(new BackgroundAbsence.Crashed(exitedAt, unchecked((int)0xC0000409), settings.LogAt(default)));
 
         // Gone, with nothing recorded: the moment this relay found it gone, and no code.
         await HandWrittenRecord.GoneAsync(settings.RecordPath);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
             .IsEqualTo(new BackgroundAbsence.Crashed(clock.GetUtcNow(), null, settings.LogAt(default)));
@@ -105,10 +109,12 @@ internal sealed class BackgroundFinderTests
 
         // Ended cleanly, gone or not: no crash, and the task says the rest.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: nameof(BackgroundEnd.EndCommand));
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null));
 
         _ = await BackgroundRecord.StartedAsync(settings.RecordPath, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
+        await OthersLetGoOfTheRecordAsync(settings);
         _ = await BackgroundRecord.EndedCleanlyAsync(settings.RecordPath, BackgroundEnd.Stopped, HandWrittenRecord.StartedAt.AddHours(2));
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null));
@@ -137,6 +143,7 @@ internal sealed class BackgroundFinderTests
         using var finder = new BackgroundFinder(settings, NullLogger.Instance);
 
         await HandWrittenRecord.GoneAsync(settings.RecordPath);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null));
         await Assert.That((await BackgroundRecord.ReadAsync(settings.RecordPath))!.ExitedAt).IsNull().Because("a background that ended with the PC was not found gone at the moment of a look");
@@ -191,6 +198,7 @@ internal sealed class BackgroundFinderTests
             using var finder = new BackgroundFinder(settings, NullLogger.Instance);
 
             await HandWrittenRecord.GoneAsync(settings.RecordPath, signedInAt: record);
+            await OthersLetGoOfTheRecordAsync(settings);
 
             await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(answer).Because(which);
         }
@@ -213,6 +221,7 @@ internal sealed class BackgroundFinderTests
         using var finder = new BackgroundFinder(settings, NullLogger.Instance);
 
         await HandWrittenRecord.GoneAsync(settings.RecordPath, exitCode: 1, exitedAt: crashedAt);
+        await OthersLetGoOfTheRecordAsync(settings);
         clock.Advance(TimeSpan.FromDays(2));
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
@@ -239,6 +248,7 @@ internal sealed class BackgroundFinderTests
         var second = first with { Clock = secondClock };
 
         await HandWrittenRecord.GoneAsync(first.RecordPath);
+        await OthersLetGoOfTheRecordAsync(first);
 
         using var firstRelay = new BackgroundFinder(first, NullLogger.Instance);
         using var secondRelay = new BackgroundFinder(second, NullLogger.Instance);
@@ -317,6 +327,7 @@ internal sealed class BackgroundFinderTests
         await standIn.StandardInput.DisposeAsync();
 
         await WaitUntilAsync(() => standIn.HasExited, "the stand-in did not end when its input closed");
+        await OthersLetGoOfTheRecordAsync(settings);
 
         var endedAt = new DateTimeOffset(watched.ExitTime);
         var crash = new BackgroundAbsence.Crashed(endedAt, ExitCode, "the log of " + RelayWire.Instant(endedAt));
@@ -363,17 +374,20 @@ internal sealed class BackgroundFinderTests
 
         // Written by this process, which is alive: a refusal all the same, never a start.
         _ = await BackgroundRecord.RefusedAsync(settings.RecordPath, BackgroundServerRig.Build, "image", refusal, HandWrittenRecord.StartedAt);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.RootRefused(refusal, settings.LogAt(default)));
 
         // Gone, and nothing about it is a crash.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: nameof(BackgroundEnd.Refused));
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.RootRefused(null, settings.LogAt(default)));
         await Assert.That(seams.TasksRead).IsEmpty().Because("a refusal is answered from the record alone");
 
         // An end another version wrote.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: "SomethingALaterBuildWrites", build: "9.9.10-a-later-build");
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(
             new BackgroundAbsence.UnreadableEnd("9.9.10-a-later-build", ThisBuild: false, HandWrittenRecord.StartedAt.AddHours(1), settings.LogAt(default)));
@@ -381,6 +395,7 @@ internal sealed class BackgroundFinderTests
 
         // The same end, written by this same version.
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: "SomethingALaterBuildWrites");
+        await OthersLetGoOfTheRecordAsync(settings);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(
             new BackgroundAbsence.UnreadableEnd(BackgroundServerRig.Build, ThisBuild: true, HandWrittenRecord.StartedAt.AddHours(1), settings.LogAt(default)));
@@ -426,6 +441,7 @@ internal sealed class BackgroundFinderTests
 
             // A crash recorded for it is named first.
             await HandWrittenRecord.GoneAsync(settings.RecordPath);
+            await OthersLetGoOfTheRecordAsync(settings);
 
             await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.Crashed>();
         }
@@ -489,6 +505,7 @@ internal sealed class BackgroundFinderTests
         var settings = Settings(data.Path, install.Path, TaskName, seams, new ManualClock()) with { PipeName = AnotherAccountsPipe.Name };
 
         await HandWrittenRecord.GoneAsync(settings.RecordPath);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         using var finder = new BackgroundFinder(settings, logs.CreateLogger("BrowserAI.Relay"));
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -526,6 +543,7 @@ internal sealed class BackgroundFinderTests
         var created = ProcessLiveness.CreationTimeOfThisProcess();
 
         await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, created);
+        await OthersLetGoOfTheRecordAsync(settings);
 
         using var finder = new BackgroundFinder(settings, logs.CreateLogger("BrowserAI.Relay"));
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
@@ -549,6 +567,13 @@ internal sealed class BackgroundFinderTests
     }
 
     /// <summary>The settings of a finder whose every look goes through the seams, on a pipe of its own.</summary>
+    /// <summary>
+    /// Waits until no other program has the record open. A virus scanner can open a file that was just written, and what
+    /// changes the record next waits two seconds for it and no longer.
+    /// </summary>
+    private static Task OthersLetGoOfTheRecordAsync(BackgroundFinderSettings settings) =>
+        KeptOnRed.WaitUntilOthersLetGoAsync(Path.GetDirectoryName(settings.RecordPath)!);
+
     private static BackgroundFinderSettings Settings(string dataRoot, string? installRoot, string? taskName, FinderSeams seams, TimeProvider clock)
     {
         var pipe = PublishedBackground.NewPipeName();

@@ -69,7 +69,7 @@ internal sealed class LinkStartTests
 
         var desktop = new RecordingDesktop();
         var token = PageGate.NewToken();
-        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=data&t={token}", Scheme, AnotherAccountsPipe.Name, desktop.AsDesktop(), logs.CreateLogger("link"));
+        var exit = await LinkStart.RunAsync($"{Scheme}:open-folder?folder=data&t={token}", Scheme, AnotherAccountsPipe.Name, desktop.AsDesktop(), logs.CreateLogger("link"), TestDefaults.InProcessHang);
 
         await Assert.That(exit).IsEqualTo(1);
         await Assert.That(desktop.Opened).IsEmpty();

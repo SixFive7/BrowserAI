@@ -287,9 +287,11 @@ internal sealed class PersonStartTests
         using var logs = new CapturingLoggerProvider();
 
         await HandWrittenRecord.GoneAsync(scratch.RecordPath);
+        await scratch.OthersLetGoOfTheRecordAsync();
         _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await HandWrittenRecord.GoneAsync(scratch.RecordPath, exitCode: -1073741819);
+        await scratch.OthersLetGoOfTheRecordAsync();
         _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
         await Assert.That(Lines(logs, 6107)).IsEqualTo(
@@ -312,6 +314,7 @@ internal sealed class PersonStartTests
         var created = ProcessLiveness.CreationTimeOfThisProcess();
 
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, pid, created);
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         var asked = new List<string>();
         var tasks = new ScriptedLogonTasks();
@@ -372,6 +375,7 @@ internal sealed class PersonStartTests
         using var logs = new CapturingLoggerProvider();
 
         await HandWrittenRecord.GoneAsync(scratch.RecordPath, exitCode: 3);
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
 
@@ -381,6 +385,7 @@ internal sealed class PersonStartTests
 
         // A background that is alive and has not opened its pipe is not a crash.
         _ = await BackgroundRecord.StartedAsync(scratch.RecordPath, BackgroundServerRig.Build, "image", HandWrittenRecord.StartedAt);
+        await scratch.OthersLetGoOfTheRecordAsync();
         var alive = await File.ReadAllBytesAsync(scratch.RecordPath);
 
         _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
@@ -388,6 +393,7 @@ internal sealed class PersonStartTests
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(alive)).IsTrue();
 
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: nameof(BackgroundEnd.Stopped));
+        await scratch.OthersLetGoOfTheRecordAsync();
         var clean = await File.ReadAllBytesAsync(scratch.RecordPath);
 
         _ = await OpenAsync(scratch.Settings(tasks), page: null, logs);
@@ -475,6 +481,7 @@ internal sealed class PersonStartTests
 
         await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         var recordAtTheRun = new List<bool>();
         var started = new ConcurrentQueue<Task<BackgroundServerRig>>();
@@ -484,7 +491,7 @@ internal sealed class PersonStartTests
             Started = async (_, _) =>
             {
                 // The new background takes the pipe once the hung one has let it go.
-                _ = await standIn.WaitForExitAsync(TestDefaults.InProcessHang);
+                await EndedAsync(standIn);
                 started.Enqueue(Task.Run(() => BackgroundServerRig.StartAsync(scratch.PipeName)));
             },
         };
@@ -547,6 +554,7 @@ internal sealed class PersonStartTests
         await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
 
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         var record = await File.ReadAllBytesAsync(scratch.RecordPath);
         var told = new ConcurrentQueue<string>();
@@ -558,6 +566,7 @@ internal sealed class PersonStartTests
             scratch.Settings(tasks) with
             {
                 HandOutBound = PersonStart.LookInterval,
+                HungBound = PersonStart.DefaultHungBound,
                 TellThePerson = (_, message) =>
                 {
                     told.Enqueue(message);
@@ -609,6 +618,7 @@ internal sealed class PersonStartTests
             if (runs)
             {
                 await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+                await scratch.OthersLetGoOfTheRecordAsync();
             }
 
             var clock = new ManualClock();
@@ -624,6 +634,7 @@ internal sealed class PersonStartTests
             {
                 InstallRoot = installed ? scratch.InstallRoot : null,
                 Clock = clock,
+                HungBound = PersonStart.DefaultHungBound,
                 TellThePerson = (title, message) =>
                 {
                     told.Enqueue($"{title}: {message}");
@@ -687,13 +698,14 @@ internal sealed class PersonStartTests
         try
         {
             await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+            await scratch.OthersLetGoOfTheRecordAsync();
 
             var clock = new ManualClock();
             var ended = new ConcurrentQueue<int>();
             var tasks = new ScriptedLogonTasks();
             using var logs = new CapturingLoggerProvider();
 
-            var settings = scratch.Settings(tasks);
+            var settings = scratch.Settings(tasks) with { HungBound = PersonStart.DefaultHungBound };
 
             await Assert.That(settings.Clock).IsSameReferenceAs(AwakeClock.OfThisPc);
 
@@ -757,6 +769,7 @@ internal sealed class PersonStartTests
 
         await WaitUntilAsync(() => File.Exists(ready) || standIn.HasExited, "the stand-in never took the pipe");
         await Assert.That(standIn.HasExited).IsFalse().Because(await scope.SaidByAsync(standIn.Id));
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         // The stand-in has two places, and a third open finds that both are taken.
         using var first = NamedPipes.OpenClient(scratch.PipeName, out var firstError, out _);
@@ -798,6 +811,7 @@ internal sealed class PersonStartTests
 
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, created - 1);
         await HandWrittenRecord.WriteAsync(newRecord, Environment.ProcessId, created);
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         var ended = new ConcurrentQueue<long>();
 
@@ -861,6 +875,7 @@ internal sealed class PersonStartTests
         await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: new FakeBackgroundVerbs { HoldsShow = true });
 
         await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+        await scratch.OthersLetGoOfTheRecordAsync();
 
         var told = new ConcurrentQueue<string>();
         var closed = new ConcurrentQueue<string>();
@@ -981,7 +996,8 @@ internal sealed class PersonStartTests
 
         var telling = ToldAsync(scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound }, logs);
 
-        await UntilAsync(clock, () => !tasks.Events.IsEmpty, "the task was never asked");
+        // The start has read the record once by then, and reads it again a second later at the earliest.
+        await UntilAsync(clock, () => clock.GetElapsedTime(began) >= PersonStart.LookInterval * 2, "the start never looked for the pipe", PersonStart.LookInterval);
         await RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow());
 
         // Every step of the clock is one look of the start's, so it has moved by what the start waited.
@@ -1175,7 +1191,7 @@ internal sealed class PersonStartTests
         {
             Started = async (_, _) =>
             {
-                _ = await standIn.WaitForExitAsync(TestDefaults.InProcessHang);
+                await EndedAsync(standIn);
                 started.Enqueue(Task.Run(() => BackgroundServerRig.StartAsync(scratch.PipeName)));
             },
         };
@@ -1345,6 +1361,7 @@ internal sealed class PersonStartTests
                 {
                     _ = await silentAsync(scratch);
                     await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+                    await scratch.OthersLetGoOfTheRecordAsync();
                     return scratch.Settings(starting()) with { HungBound = PersonStart.LookInterval, EndProcess = static (_, _, _) => "the suite ends nothing" };
                 },
                 _ => $"BrowserAI is running and does not answer, and this start could not end it.\n\nRestart the PC, which ends it. Then start BrowserAI from the Start Menu again.{Log}");
@@ -1355,6 +1372,7 @@ internal sealed class PersonStartTests
                 {
                     _ = await silentAsync(scratch);
                     await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+                    await scratch.OthersLetGoOfTheRecordAsync();
                     return scratch.Settings(starting()) with { InstallRoot = null, HungBound = PersonStart.LookInterval };
                 },
                 scratch => "BrowserAI is running and does not answer. This copy of it is not installed, so this start does not end it."
@@ -1391,13 +1409,17 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>Writes the record of a background that would not serve out of its data root.</summary>
-    private static async Task RefusesItsRootAsync(StartScratch scratch, DateTimeOffset at) =>
+    private static async Task RefusesItsRootAsync(StartScratch scratch, DateTimeOffset at)
+    {
         _ = await BackgroundRecord.RefusedAsync(
             scratch.RecordPath,
             BackgroundServerRig.Build,
             "image",
             new RootRefusal(JudgedRoot.Data, @"D:\shared", "it is outside this user's profile", @"give BrowserAI a data root under 'C:\Users\ann'."),
             at);
+
+        await scratch.OthersLetGoOfTheRecordAsync();
+    }
 
     /// <summary>
     /// A start whose address Windows would not open fails and says so, with the log that says why. Where nobody
@@ -1425,7 +1447,7 @@ internal sealed class PersonStartTests
             },
         };
 
-        await Assert.That(await PersonStart.OpenAsync(settings, page: null, logger).WaitAsync(TestDefaults.InProcessHang)).IsFalse();
+        await Assert.That(await EndOfAsync(settings, page: null, logs)).IsFalse();
         await Assert.That(string.Join(" | ", told)).IsEqualTo(!watched
             ? string.Empty
             : "BrowserAI could not open its page: BrowserAI's page did not open in a browser."
@@ -1436,7 +1458,7 @@ internal sealed class PersonStartTests
         opens = true;
         told.Clear();
 
-        await Assert.That(await PersonStart.OpenAsync(settings, page: null, logger).WaitAsync(TestDefaults.InProcessHang)).IsTrue();
+        await Assert.That(await EndOfAsync(settings, page: null, logs)).IsTrue();
         await Assert.That(told).IsEmpty();
     }
 
@@ -1475,7 +1497,7 @@ internal sealed class PersonStartTests
             },
         };
 
-        if (await PersonStart.OpenAsync(watched, page: null, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang))
+        if (await EndOfAsync(watched, page: null, logs))
         {
             told.Enqueue("(a page opened)");
         }
@@ -1565,6 +1587,33 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
+    /// Runs a person's start, and says whether a page opened. The hang detector over it ends after the longest limit that a
+    /// test gives the start itself, so that the start says first what it waited for.
+    /// </summary>
+    private static async Task<bool> EndOfAsync(PersonStartSettings settings, string? page, CapturingLoggerProvider logs)
+    {
+        var bound = TestDefaults.InProcessHang * 2;
+
+        try
+        {
+            return await PersonStart.OpenAsync(settings, page, logs.CreateLogger("BrowserAI.App")).WaitAsync(bound);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException($"The start had not ended after {bound}. It logged:{Environment.NewLine}{string.Join(Environment.NewLine, logs.Records.Select(record => record.Message))}");
+        }
+    }
+
+    /// <summary>Waits until a stand-in for a background has ended and let go of the pipe.</summary>
+    private static async Task EndedAsync(LaunchedProcess standIn)
+    {
+        if (!await standIn.WaitForExitAsync(TestDefaults.InProcessHang))
+        {
+            throw new TimeoutException($"The stand-in (pid {standIn.Id}) still ran after {TestDefaults.InProcessHang}, so its pipe is still taken.");
+        }
+    }
+
+    /// <summary>
     /// Runs a person's start with a hang detector over it, and answers the address it opened, or
     /// <see langword="null"/> when it says that no page opened.
     /// </summary>
@@ -1581,12 +1630,12 @@ internal sealed class PersonStartTests
             },
         };
 
-        var opened = await PersonStart.OpenAsync(recording, page, logs.CreateLogger("BrowserAI.App")).WaitAsync(TestDefaults.InProcessHang);
+        var opened = await EndOfAsync(recording, page, logs);
 
         await Assert.That(addresses.Count).IsEqualTo(opened ? 1 : 0);
 
         // A test's double that throws is told to the person as any failure, so it would pass for an ordinary end.
-        await Assert.That(Lines(logs, 6120)).IsEmpty();
+        await Assert.That(Lines(logs, 6120)).IsEmpty().Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Exception)));
 
         return addresses.SingleOrDefault();
     }
@@ -1665,6 +1714,12 @@ internal sealed class PersonStartTests
 
         public string RecordPath { get; }
 
+        /// <summary>
+        /// Waits until no other program has the record open. A virus scanner can open a file that was just written, and a
+        /// start reads the record with one try.
+        /// </summary>
+        public Task OthersLetGoOfTheRecordAsync() => KeptOnRed.WaitUntilOthersLetGoAsync(Path.GetDirectoryName(RecordPath)!);
+
         /// <summary>The settings a person's start of this install has.</summary>
         public PersonStartSettings Settings(ILogonTasks tasks) => new()
         {
@@ -1682,7 +1737,8 @@ internal sealed class PersonStartTests
             // process with every other test, so one can take longer to answer than the program's own time before that box.
             HandOutBound = TestDefaults.InProcessHang,
 
-            // For the same reason: a background that the task starts can come up late. A test in which none comes sets a short one.
+            // For the same reason: a background here can answer late, and come up late. A test in which none does sets a short one.
+            HungBound = TestDefaults.InProcessHang,
             StartBound = TestDefaults.InProcessHang,
             UpdaterBound = TestDefaults.InProcessHang,
             AskAgain = TestDefaults.InProcessHang,

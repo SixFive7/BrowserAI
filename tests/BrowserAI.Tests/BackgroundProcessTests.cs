@@ -63,7 +63,7 @@ internal sealed class BackgroundProcessTests
                 ["headed"] = false,
                 ["transcript"] = false,
                 ["captureNetwork"] = false,
-                ["idleMinutes"] = 10,
+                [IdleSetting.ParameterName] = IdleSetting.NeverWord,
             });
 
             _ = await CallOkAsync(first, "browser_navigate", new JsonObject
@@ -127,7 +127,7 @@ internal sealed class BackgroundProcessTests
                 ["headed"] = false,
                 ["transcript"] = false,
                 ["captureNetwork"] = false,
-                ["idleMinutes"] = 10,
+                [IdleSetting.ParameterName] = IdleSetting.NeverWord,
             });
 
             _ = await CallOkAsync(first, "browser_navigate", new JsonObject
@@ -659,6 +659,7 @@ internal sealed class BackgroundProcessTests
             await Task.Delay(50);
         }
 
+        await SayAsync($"The browser had closed {waited.Elapsed} after the background was told of the sign-out.");
         await Assert.That(await background.EndsByItselfAsync()).IsTrue();
         await Assert.That((await BackgroundRecord.ReadAsync(background.Record))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
 
@@ -906,6 +907,7 @@ internal sealed class BackgroundProcessTests
 
                 if (said.Split('\n').FirstOrDefault(line => texts.All(text => line.Contains(text, StringComparison.Ordinal))) is { } found)
                 {
+                    await SayAsync($"The background's line with '{string.Join("' and '", texts)}' was there after {waited.Elapsed}.");
                     return found.TrimEnd('\r');
                 }
 
@@ -933,6 +935,7 @@ internal sealed class BackgroundProcessTests
                     members.Contains(TopLevelWindows.ProcessIdOf(candidate))
                     && TopLevelWindows.ClassNameOf(candidate) is SessionEndWindow.ClassName) is var window and not 0)
                 {
+                    await SayAsync($"The background's hidden window was there after {waited.Elapsed}.");
                     return window;
                 }
 
