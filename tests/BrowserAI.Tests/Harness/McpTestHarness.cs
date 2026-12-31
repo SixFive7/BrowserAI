@@ -305,11 +305,7 @@ internal sealed class McpTestHarness : IAsyncDisposable
 
             // 3. The server task. Whether it ended is read before anything is disposed, because disposing the server
             // ends its task too.
-            ("the end of the server's task, which waits for each call that runs", async () =>
-            {
-                await _serverTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                _serverTaskDoneBeforeDispose = true;
-            }),
+            ("the end of the server's task, which waits for each call that runs", theServerTaskEndsAsync),
 
             // 4. The server, its transport, and then the host, which ends each session's child as when
             // BrowserAI ends. The proxy comes after it: before it, it would let its sessions go as when
@@ -342,6 +338,12 @@ internal sealed class McpTestHarness : IAsyncDisposable
         if (ended && WhatIsStillLive() is { Count: > 0 } faults)
         {
             RigEnd.Report($"The rig left something live after teardown:{Environment.NewLine}{string.Join(Environment.NewLine, faults)}");
+        }
+
+        async Task theServerTaskEndsAsync()
+        {
+            await _serverTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            _serverTaskDoneBeforeDispose = true;
         }
     }
 

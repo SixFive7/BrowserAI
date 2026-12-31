@@ -24,7 +24,7 @@ namespace BrowserAI.Tests.Harness;
 internal static class RigEnd
 {
     /// <summary>The faults of the tests that run now. A test's entry goes when the hook has read it.</summary>
-    private static readonly ConditionalWeakTable<TestContext, ConcurrentQueue<string>> Faults = new();
+    private static readonly ConditionalWeakTable<TestContext, ConcurrentQueue<string>> Faults = [];
 
     private static readonly AsyncLocal<TimeSpan?> QuietOfTheTest = new();
 
@@ -61,7 +61,7 @@ internal static class RigEnd
             var ending = end();
             var moved = 0;
 
-            _ = await Task.WhenAny(ending, Task.Delay(QuietBeforeTheClockMoves < limit ? QuietBeforeTheClockMoves : limit));
+            await QuietlyAsync(ending, QuietBeforeTheClockMoves < limit ? QuietBeforeTheClockMoves : limit);
 
             while (!ending.IsCompleted && waited.Elapsed < limit)
             {
@@ -71,7 +71,7 @@ internal static class RigEnd
                     moved++;
                 }
 
-                _ = await Task.WhenAny(ending, Task.Delay(TimeSpan.FromMilliseconds(5)));
+                await QuietlyAsync(ending, TimeSpan.FromMilliseconds(5));
             }
 
             if (moved > 0)
@@ -91,6 +91,10 @@ internal static class RigEnd
 
         return true;
     }
+
+    /// <summary>Waits for a step for a while. How it ended is asked later.</summary>
+    private static async Task QuietlyAsync(Task ending, TimeSpan patience) =>
+        await ending.WaitAsync(patience).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     /// <summary>
     /// Keeps a fault of a rig until its test is over. Without a test it is thrown at once.

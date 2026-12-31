@@ -183,8 +183,11 @@ internal static partial class ClientProbe
         }
     }
 
-    /// <summary>How long the rename above may be refused before it is a failure.</summary>
-    private static readonly TimeSpan PublishPatience = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// How long the rename above may be refused before it is a failure. A virus scanner can hold the file longer than a
+    /// person expects, and this ends before the test stops waiting for the report.
+    /// </summary>
+    private static readonly TimeSpan PublishPatience = TimeSpan.FromMinutes(5);
 
     private static nint StandardInputHandleOf(LaunchedProcess process) =>
         process.StandardInput is FileStream file

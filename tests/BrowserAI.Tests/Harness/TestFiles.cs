@@ -85,32 +85,48 @@ internal static class TestFiles
 
         while (true)
         {
-            try
+            var (opened, refused) = TryOpenAlone(path, access);
+
+            if (opened is not null)
             {
-                var opened = new FileStream(path, FileMode.Open, access, FileShare.None, ReadBufferBytes, FileOptions.Asynchronous);
-
-                if (holder is not null)
-                {
-                    Patience.WaitedFor($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed);
-                }
-
+                SayWhoHeld(path, holder, waited.Elapsed);
                 return opened;
             }
-            catch (IOException refused) when (RenameWindow.IsSharingViolation(refused) && FileUsers.Of(path).Contains(Environment.ProcessId))
-            {
-                throw new IOException($"'{path}' could not be opened alone, because this process has it open", refused);
-            }
-            catch (Exception refused) when (refused is UnauthorizedAccessException || (refused is IOException sharing && RenameWindow.IsSharingViolation(sharing)))
-            {
-                holder ??= HoldersOf(path);
 
-                if (waited.Elapsed > TestDefaults.InProcessHang)
-                {
-                    throw new TimeoutException($"'{path}' could not be opened alone. {Patience.RanOut($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed, TestDefaults.InProcessHang)}.", refused);
-                }
+            holder ??= HoldersOf(path);
+
+            if (waited.Elapsed > TestDefaults.InProcessHang)
+            {
+                throw new TimeoutException($"'{path}' could not be opened alone. {Patience.RanOut($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed, TestDefaults.InProcessHang)}.", refused);
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(10));
+        }
+    }
+
+    /// <summary>One try: the file, or why another program's hold refused it.</summary>
+    private static (FileStream? Opened, Exception? Refused) TryOpenAlone(string path, FileAccess access)
+    {
+        try
+        {
+            return (new FileStream(path, FileMode.Open, access, FileShare.None, ReadBufferBytes, FileOptions.Asynchronous), null);
+        }
+        catch (IOException refused) when (RenameWindow.IsSharingViolation(refused) && FileUsers.Of(path).Contains(Environment.ProcessId))
+        {
+            throw new IOException($"'{path}' could not be opened alone, because this process has it open", refused);
+        }
+        catch (Exception refused) when (refused is UnauthorizedAccessException || (refused is IOException sharing && RenameWindow.IsSharingViolation(sharing)))
+        {
+            return (null, refused);
+        }
+    }
+
+    /// <summary>Writes down that a file was held, when it was.</summary>
+    private static void SayWhoHeld(string path, string? holder, TimeSpan waited)
+    {
+        if (holder is not null)
+        {
+            Patience.WaitedFor($"'{Path.GetFileName(path)}' held by {holder}", waited);
         }
     }
 
@@ -132,35 +148,37 @@ internal static class TestFiles
         var waited = Stopwatch.StartNew();
         string? holder = null;
 
-        while (true)
+        while (TryRemove(path) is { } refused)
         {
-            try
+            holder ??= HoldersOf(path);
+
+            if (waited.Elapsed > TestDefaults.InProcessHang)
             {
-                File.Delete(path);
-
-                if (holder is not null)
-                {
-                    Patience.WaitedFor($"'{Path.GetFileName(path)}' held by {holder}", waited.Elapsed);
-                }
-
+                Patience.Say($"'{path}' was left where it is, held by {holder}: {refused.Message}");
                 return;
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return;
-            }
-            catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
-            {
-                holder ??= HoldersOf(path);
-
-                if (waited.Elapsed > TestDefaults.InProcessHang)
-                {
-                    Patience.Say($"'{path}' was left where it is, held by {holder}: {refused.Message}");
-                    return;
-                }
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(10));
+        }
+
+        SayWhoHeld(path, holder, waited.Elapsed);
+    }
+
+    /// <summary>One try: nothing when the file is gone, or why it is not.</summary>
+    private static Exception? TryRemove(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return refused;
         }
     }
 

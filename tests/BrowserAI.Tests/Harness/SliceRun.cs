@@ -243,7 +243,7 @@ internal sealed record SliceRun(
                 continue;
             }
 
-            var closed = line.LastIndexOf(')');
+            var closed = line.LastIndexOf(')', StringComparison.Ordinal);
 
             if (closed < opened)
             {

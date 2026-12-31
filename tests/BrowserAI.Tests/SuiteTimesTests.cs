@@ -177,22 +177,21 @@ internal sealed class SuiteTimesTests
             from number in (int[])[1, 2, 3]
             select $"{Released} {shell} run-{number.ToString(CultureInfo.InvariantCulture)} 2026-01-02T03:04:05Z total 3 failed 0 skipped 0 package {ReleaseRunsTests.Digest("a package")}");
 
-        var counted = await CountAsync();
+        var counted = await countAsync();
 
         await Assert.That(counted.ExitCode).IsEqualTo(0).Because(counted.Said);
         await Assert.That(counted.StandardOutput).Contains("no earlier release has left any there").Because(counted.Said);
         await Assert.That(File.Exists(Path.Combine(releases, "archive", "BrowserAI-9.9.9-times.tsv"))).IsTrue();
 
         // A file that another program has open for itself.
-        await using (var held = new FileStream(Directory.EnumerateFiles(times).Single(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
-        {
-            var refused = await CountAsync();
+        await using var held = new FileStream(Directory.EnumerateFiles(times).Single(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
 
-            await Assert.That(refused.ExitCode).IsEqualTo(0).Because(refused.Said);
-            await Assert.That(refused.StandardOutput).Contains("The times of this release were not compared: ").Because(refused.Said);
-        }
+        var refused = await countAsync();
 
-        Task<ScriptRun> CountAsync() =>
+        await Assert.That(refused.ExitCode).IsEqualTo(0).Because(refused.Said);
+        await Assert.That(refused.StandardOutput).Contains("The times of this release were not compared: ").Because(refused.Said);
+
+        Task<ScriptRun> countAsync() =>
             ScriptShell.RunAsync(RepositoryLayout.Script("Test-ReleaseRuns.ps1"), "-Commit", Released, "-Record", record, "-Releases", releases);
     }
 

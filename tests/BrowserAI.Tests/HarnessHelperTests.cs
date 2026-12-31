@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
-using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -112,12 +111,13 @@ internal sealed class HarnessHelperTests
 
         await Assert.That(await probe.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
 
-        // The streams end only once nobody holds them, and the holder has them both.
+        // Before the streams are read: the holder would live longer than this waits, and end before that read gives up.
+        await Waits.WaitUntilAsync(() => scope.ProcessIds().Count is 0, "the process that the probe left behind still runs");
+
         var said = await scope.SaidByAsync(probe.Id, TestDefaults.ProcessHang);
 
         await Assert.That(probe.TryReadExitCode()).IsNotEqualTo(0).Because(said);
         await Assert.That(said).Contains("a document").And.Contains("holder.txt");
-        await Waits.WaitUntilAsync(() => scope.ProcessIds().Count is 0, "the process that the probe left behind still runs");
     }
 
     /// <summary>

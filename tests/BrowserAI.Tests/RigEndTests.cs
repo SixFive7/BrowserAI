@@ -26,21 +26,25 @@ internal sealed class RigEndTests
         var ended = await RigEnd.RunAsync(
             "The suite's rig",
             clock,
-            ("the step that waits twice", async () =>
-            {
-                await Task.Delay(TimeSpan.FromMinutes(20), clock);
-                await Task.Delay(TimeSpan.FromHours(2), clock);
-                order.Add("waits");
-            }),
-            ("the step after it", () =>
-            {
-                order.Add("after");
-                return Task.CompletedTask;
-            }));
+            ("the step that waits twice", waitsTwiceAsync),
+            ("the step after it", afterItAsync));
 
         await Assert.That(ended).IsTrue();
         await Assert.That(string.Join(' ', order)).IsEqualTo("waits after");
         await Assert.That(RigEnd.TakeFaults()).IsEmpty();
+
+        async Task waitsTwiceAsync()
+        {
+            await Task.Delay(TimeSpan.FromMinutes(20), clock);
+            await Task.Delay(TimeSpan.FromHours(2), clock);
+            order.Add("waits");
+        }
+
+        Task afterItAsync()
+        {
+            order.Add("after");
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>A step that ends by itself finds the clock as the test left it.</summary>
@@ -103,7 +107,7 @@ internal sealed class RigEndTests
 
         await Assert.That(async () => await RigEnd.RunAsync("The suite's rig", clock: null, ("a step", () => throw new IOException("the suite's own"))))
             .Throws<IOException>()
-            .WithMessage("the suite's own");
+            .WithMessage("the suite's own", StringComparison.Ordinal);
     }
 
     /// <summary>

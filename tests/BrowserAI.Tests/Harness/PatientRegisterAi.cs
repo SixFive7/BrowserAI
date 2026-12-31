@@ -39,7 +39,7 @@ internal sealed class PatientRegisterAi(IRegisterAi inner) : IRegisterAi
             Patience.AskedAgain("RegisterAI, which was let go on", budget);
         }
 
-        Patience.WaitedFor($"RegisterAI {arguments.FirstOrDefault()}", began.Elapsed);
+        Patience.WaitedFor($"RegisterAI {(arguments is [var verb, ..] ? verb : "without an argument")}", began.Elapsed);
         return run;
     }
 }

@@ -452,20 +452,8 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         _ = await RigEnd.RunAsync(
             "The rig's sessions",
             Clock,
-            ("the end of the pipes to the sessions' children", async () =>
-            {
-                foreach (var hop in _hops)
-                {
-                    await hop.CompleteWritersAsync();
-                }
-            }),
-            ("the disposal of the sessions' children", async () =>
-            {
-                foreach (var child in _children)
-                {
-                    await child.DisposeAsync();
-                }
-            }));
+            ("the end of the pipes to the sessions' children", thePipesEndAsync),
+            ("the disposal of the sessions' children", theChildrenEndAsync));
 
         foreach (var log in _logs)
         {
@@ -475,6 +463,22 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
         // Last: this ends a watcher that still polls, and with it an installer double that hangs.
         Provisioner.Dispose();
         _provisioningLog.Dispose();
+
+        async Task thePipesEndAsync()
+        {
+            foreach (var hop in _hops)
+            {
+                await hop.CompleteWritersAsync();
+            }
+        }
+
+        async Task theChildrenEndAsync()
+        {
+            foreach (var child in _children)
+            {
+                await child.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>

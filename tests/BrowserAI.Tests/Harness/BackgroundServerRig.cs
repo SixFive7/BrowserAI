@@ -614,7 +614,7 @@ internal sealed class BackgroundPipeClient : IDisposable
     {
         while (true)
         {
-            var frame = await WithinTheHangLimitAsync(what, hang => _channel.ReadFrameAsync(hang)) is { } read
+            var frame = await WithinTheHangLimitAsync(what, _channel.ReadFrameAsync) is { } read
                 ? new WireFrame(read)
                 : throw new InvalidOperationException("The background closed this connection with no further frame.");
 
@@ -712,7 +712,7 @@ internal sealed class BackgroundPipeClient : IDisposable
     {
         try
         {
-            return await WithinTheHangLimitAsync("the end of a connection that the background closes", hang => _channel.ReadFrameAsync(hang)) is null;
+            return await WithinTheHangLimitAsync("the end of a connection that the background closes", _channel.ReadFrameAsync) is null;
         }
         catch (IOException)
         {

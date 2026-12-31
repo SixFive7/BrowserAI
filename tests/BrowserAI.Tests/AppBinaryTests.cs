@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
@@ -380,24 +381,18 @@ internal sealed class AppBinaryTests
         // only the app's own order of work keeps a window from the screen.
         using var desktop = PrivateDesktop.Create("app-report");
         using var job = JobObject.CreateKillOnClose();
-        using var process = await desktop.LaunchAsync(
-            job,
-            PublishedSlice.Executable,
-            ["--report", report, .. homes.Homes.Arguments],
-            Environment.CurrentDirectory,
-            environment);
+        var asking = Stopwatch.StartNew();
+        var written = await reportAsync();
 
-        var drained = Task.WhenAll(
-            process.StandardOutput.CopyToAsync(Stream.Null),
-            process.StandardError.CopyToAsync(Stream.Null));
+        // The program stops a RegisterAI that is not done in its time, which happens on a busy PC. The report then has
+        // no app in it, so it is asked for again.
+        while (written.Contains("it did not finish in time and was stopped", StringComparison.Ordinal) && asking.Elapsed < TestDefaults.ProcessHang)
+        {
+            Patience.AskedAgain("--report, which asks RegisterAI", ProcessBounds.RegisterAiBudget);
+            written = await reportAsync();
+        }
 
-        await Assert.That(await process.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
-        await drained;
-
-        await Assert.That(process.TryReadExitCode()).IsEqualTo(0);
-        await Assert.That(File.Exists(report)).IsTrue();
-
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(report));
+        using var document = JsonDocument.Parse(written);
 
         // A report from this build, with the field in it.
         await Assert.That(document.RootElement.GetProperty("schemaVersion").GetInt32())
@@ -405,7 +400,7 @@ internal sealed class AppBinaryTests
 
         await Assert.That(document.RootElement.GetProperty("apartment").GetString()).IsEqualTo("STA");
 
-        // Without an answer of RegisterAI the report has no app in it, and the loop below looks at nothing.
+        // Without an answer of RegisterAI the loop below would look at nothing.
         await Assert.That(document.RootElement.GetProperty("unanswered").GetString()).IsNull();
         await Assert.That(document.RootElement.GetProperty("clients").GetArrayLength()).IsGreaterThan(0);
 
@@ -429,6 +424,28 @@ internal sealed class AppBinaryTests
         }
 
         await Assert.That(string.Join("; ", elsewhere)).IsEmpty();
+
+        async Task<string> reportAsync()
+        {
+            using var process = await desktop.LaunchAsync(
+                job,
+                PublishedSlice.Executable,
+                ["--report", report, .. homes.Homes.Arguments],
+                Environment.CurrentDirectory,
+                environment);
+
+            var drained = Task.WhenAll(
+                process.StandardOutput.CopyToAsync(Stream.Null),
+                process.StandardError.CopyToAsync(Stream.Null));
+
+            await Assert.That(await process.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+            await drained;
+
+            await Assert.That(process.TryReadExitCode()).IsEqualTo(0);
+            await Assert.That(File.Exists(report)).IsTrue();
+
+            return await File.ReadAllTextAsync(report);
+        }
     }
 
     /// <summary>
