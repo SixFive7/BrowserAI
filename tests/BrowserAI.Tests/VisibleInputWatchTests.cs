@@ -337,7 +337,7 @@ internal sealed class VisibleInputWatchTests
         var attempts = 0;
         using var watch = new VisibleInputWatch(
             desktop,
-            _ =>
+            (_, _, _) =>
             {
                 attempts++;
                 throw new Win32Exception(1450);
@@ -362,13 +362,21 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(attempts).IsEqualTo(2);
     }
 
-    /// <summary>The check runs every two seconds, and Windows may run it up to a second late.</summary>
+    /// <summary>The check runs every two seconds, the first time after two as well, and Windows may run it up to a second late.</summary>
     /// <remarks><see cref="SessionTimes"/> says why each number is what it is.</remarks>
     [Test]
     public async Task TheShippedCheckIsEveryTwoSecondsWithASecondOfRoom()
     {
-        await Assert.That(SessionTimes.VisibleInputCheckInterval).IsEqualTo(TimeSpan.FromSeconds(2));
-        await Assert.That(SessionTimes.VisibleInputCheckTolerance).IsEqualTo(TimeSpan.FromSeconds(1));
+        using var log = new CapturingLoggerProvider();
+        var (watch, _, timers) = Rig(log);
+
+        using var registration = watch.Watch(new Session(Browser));
+
+        await Assert.That(timers.Last.Interval).IsEqualTo(TimeSpan.FromSeconds(2));
+        await Assert.That(timers.Last.Tolerance).IsEqualTo(TimeSpan.FromSeconds(1));
+
+        // Two seconds from now in units of 100 ns, and the rest in milliseconds.
+        await Assert.That(CoalescableTimer.ForWindows(timers.Last.Interval, timers.Last.Tolerance)).IsEqualTo((-20_000_000L, 2_000, 1_000u));
     }
 
     /// <summary>Windows answers the product's read of the last input.</summary>
@@ -577,9 +585,9 @@ internal sealed class VisibleInputWatchTests
 
         public FakeTimer Last => _started[^1];
 
-        public FakeTimer Start(Action tick)
+        public FakeTimer Start(TimeSpan interval, TimeSpan tolerance, Action tick)
         {
-            var timer = new FakeTimer(tick);
+            var timer = new FakeTimer(interval, tolerance, tick);
 
             _started.Add(timer);
             return timer;
@@ -587,8 +595,12 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>A timer that fires when the test says so.</summary>
-    private sealed class FakeTimer(Action tick) : IDisposable
+    private sealed class FakeTimer(TimeSpan interval, TimeSpan tolerance, Action tick) : IDisposable
     {
+        public TimeSpan Interval { get; } = interval;
+
+        public TimeSpan Tolerance { get; } = tolerance;
+
         public bool Stopped { get; private set; }
 
         public void Fire() => tick();

@@ -25,7 +25,7 @@ internal sealed class RigDesktop : IInputProbe
     public RigDesktop() =>
         Watch = new VisibleInputWatch(
             this,
-            tick =>
+            (_, _, tick) =>
             {
                 lock (_gate)
                 {

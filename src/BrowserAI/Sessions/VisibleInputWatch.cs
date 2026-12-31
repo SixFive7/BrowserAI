@@ -37,7 +37,7 @@ internal sealed class VisibleInputWatch : IDisposable
 {
     private readonly Lock _gate = new();
     private readonly IInputProbe _probe;
-    private readonly Func<Action, IDisposable> _startPeriodic;
+    private readonly Func<TimeSpan, TimeSpan, Action, IDisposable> _startPeriodic;
     private readonly ILogger _logger;
     private readonly List<Registration> _registrations = [];
 
@@ -47,9 +47,9 @@ internal sealed class VisibleInputWatch : IDisposable
 
     /// <summary>Creates a watch with nothing registered and no timer.</summary>
     /// <param name="probe">The four reads.</param>
-    /// <param name="startPeriodic">Starts a timer that calls the given action, and answers what stops it.</param>
+    /// <param name="startPeriodic">Starts a timer from its interval, its tolerance and the action that it calls, and answers what stops it.</param>
     /// <param name="logger">Where the watch reports.</param>
-    public VisibleInputWatch(IInputProbe probe, Func<Action, IDisposable> startPeriodic, ILogger logger)
+    public VisibleInputWatch(IInputProbe probe, Func<TimeSpan, TimeSpan, Action, IDisposable> startPeriodic, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(probe);
         ArgumentNullException.ThrowIfNull(startPeriodic);
@@ -74,10 +74,7 @@ internal sealed class VisibleInputWatch : IDisposable
 
     /// <summary>The product's watch: it reads this desktop, on a timer that Windows may run a little late to save power.</summary>
     public static VisibleInputWatch ForThisDesktop(ILogger logger) =>
-        new(
-            new DesktopInput(),
-            static tick => CoalescableTimer.Start(SessionTimes.VisibleInputCheckInterval, SessionTimes.VisibleInputCheckTolerance, tick),
-            logger);
+        new(new DesktopInput(), CoalescableTimer.Start, logger);
 
     /// <summary>Registers a visible session until the answer is disposed. The first registration starts the timer and the last one to go stops it.</summary>
     public IDisposable Watch(IVisibleWindowOwner owner)
@@ -102,7 +99,7 @@ internal sealed class VisibleInputWatch : IDisposable
             {
                 try
                 {
-                    _periodic = _startPeriodic(OnTimer);
+                    _periodic = _startPeriodic(SessionTimes.VisibleInputCheckInterval, SessionTimes.VisibleInputCheckTolerance, OnTimer);
                     VisibleInputLog.Started(_logger);
                 }
                 catch (Win32Exception failure)

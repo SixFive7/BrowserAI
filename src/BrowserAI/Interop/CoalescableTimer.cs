@@ -77,10 +77,9 @@ internal sealed partial class CoalescableTimer : IDisposable
 
         var timer = new TimerHandle(handle);
 
-        // Negative means relative, in units of 100 ns.
-        var due = -period.Ticks;
+        var (due, every, late) = ForWindows(period, tolerance);
 
-        if (!SetWaitableTimerEx(handle, in due, (int)period.TotalMilliseconds, nint.Zero, nint.Zero, nint.Zero, (uint)tolerance.TotalMilliseconds))
+        if (!SetWaitableTimerEx(handle, in due, every, nint.Zero, nint.Zero, nint.Zero, late))
         {
             var error = Marshal.GetLastPInvokeError();
 
@@ -99,6 +98,13 @@ internal sealed partial class CoalescableTimer : IDisposable
             throw;
         }
     }
+
+    /// <summary>The numbers that Windows gets. Separate, because a busy PC runs every firing late, so a test cannot tell from the firings when the first was due.</summary>
+    /// <returns>When it first fires, how often after that in milliseconds, and how many milliseconds late it may.</returns>
+    internal static (long Due, int Every, uint Late) ForWindows(TimeSpan period, TimeSpan tolerance) =>
+
+        // Negative means from now on, in units of 100 ns.
+        (-period.Ticks, (int)period.TotalMilliseconds, (uint)tolerance.TotalMilliseconds);
 
     /// <summary>Stops the timer: no call starts after this returns, and the handle is closed.</summary>
     public void Dispose()
