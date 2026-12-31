@@ -83,7 +83,7 @@ internal sealed class PageToolTests
         var run = await PageToolRun.SharedAsync();
 
         await Assert.That(run.IsError("absent")).IsTrue();
-        await Assert.That(run.Text("absent")).Contains("offers no tool called 'no_such_tool'");
+        await Assert.That(run.Text("absent")).Contains("lists no tool called 'no_such_tool'");
         await Assert.That(run.Text("absent")).Contains("do.the.thing");
         await Assert.That(run.Text("absent")).Contains("plain_tool");
     }
@@ -98,7 +98,7 @@ internal sealed class PageToolTests
 
         // `plain_tool` is on the first page, and the tab has moved since. The list is the way to recover.
         await Assert.That(run.IsError("navigatedAway")).IsTrue();
-        await Assert.That(run.Text("navigatedAway")).Contains("offers no tool called 'plain_tool'");
+        await Assert.That(run.Text("navigatedAway")).Contains("lists no tool called 'plain_tool'");
         await Assert.That(run.Text("navigatedAway")).Contains("do.the.thing");
     }
 
@@ -150,7 +150,7 @@ internal sealed class PageToolTests
         // playwright-core 1.66.0-alpha-2026-11-09 keeps no title from the browser's WebMCP and puts the
         // name in `annotations.title`. So a display title is a name the page does not offer.
         await Assert.That(run.IsError("byTitle")).IsTrue();
-        await Assert.That(run.Text("byTitle")).Contains("offers no tool called 'Human Title'");
+        await Assert.That(run.Text("byTitle")).Contains("lists no tool called 'Human Title'");
         await Assert.That(run.Text("byTitle")).Contains("webmcp_raw_name_here");
 
         // The same tool answers to the name the snapshot printed.

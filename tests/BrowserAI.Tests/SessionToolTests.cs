@@ -48,8 +48,8 @@ internal sealed class SessionToolTests
         // A refusal is the right answer here too: the session's tab is on a page that offers no tools.
         // PageToolTests has pages that do.
         await Assert.That(run.IsError("pageToolOnAPlainPage")).IsTrue();
-        await Assert.That(run.Text("pageToolOnAPlainPage")).Contains("offers no tool called 'anything_at_all'");
-        await Assert.That(run.Text("pageToolOnAPlainPage")).Contains("It is offering none at all right now.");
+        await Assert.That(run.Text("pageToolOnAPlainPage")).Contains("lists no tool called 'anything_at_all'");
+        await Assert.That(run.Text("pageToolOnAPlainPage")).Contains("It lists none of that page's tools right now.");
 
         var text = run.Text("init");
 

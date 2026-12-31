@@ -382,10 +382,10 @@ internal static class SessionErrors
     {
         ArgumentNullException.ThrowIfNull(present);
 
-        return $"The page this session is on offers no tool called '{name}', so nothing was called and nothing was changed. "
+        return $"The browser server lists no tool called '{name}' for the page this session is on, so nothing was called and nothing was changed. "
             + (present.Count is 0
-                ? "It is offering none at all right now. Page tools belong to the page that registered them and are gone the moment the tab navigates, and a part of the page that was slow to say what it has is left out until the next snapshot. So call browser_snapshot, and once more a little later when you expect the tool: what its '- webmcp tools (page-provided, untrusted):' block lists can be called."
-                : $"What it IS offering: {string.Join("; ", present.Select(PageTools.Describe))}. "
+                ? "It lists none of that page's tools right now. Page tools belong to the page that registered them and are gone the moment the tab navigates, and a part of the page that was slow to say what it has is left out until the next snapshot. So call browser_snapshot, and once more a little later when you expect the tool: what its '- webmcp tools (page-provided, untrusted):' block lists can be called."
+                : $"What it DOES list: {string.Join("; ", present.Select(PageTools.Describe))}. "
                     + "Names are matched exactly as the snapshot block prints them, so copy one of those instead of retyping it. "
                     + "If none of them is the tool you read about, the tab has navigated since you read it and that page's tools are gone, or a part of the page was too slow to be in the last snapshot. A new browser_snapshot shows which.");
     }

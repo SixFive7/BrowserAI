@@ -2988,10 +2988,10 @@ internal sealed partial class ErrorCatalogueTests
             unlisted,
             nameof(SessionErrors.PageToolsWereNotListed),
             SessionErrors.PageToolsWereNotListed("alpha", "Request failed (remote): the frame was detached"));
-        await Assert.That(unlisted).Contains("the frame was detached. ").And.Contains("Call browser_snapshot").And.DoesNotContain("offers no tool");
+        await Assert.That(unlisted).Contains("the frame was detached. ").And.Contains("Call browser_snapshot").And.DoesNotContain("no tool called");
 
-        // The list came and holds none. Playwright leaves out a frame that was slow to say what it has, so the answer does
-        // not say that the page has none either.
+        // The list came and holds none. Playwright leaves out a frame that was slow to say what it has, so the answer says
+        // what the browser server lists and not what the page offers.
         rig.Child.ToolsListResult = """{"tools":[]}""";
 
         var none = TextOf(await PageToolAsync(rig, "alpha"));
@@ -2999,7 +2999,7 @@ internal sealed partial class ErrorCatalogueTests
         rig.Child.ToolsListResult = WithPageTools;
 
         await Assert.That(none).IsEqualTo(SessionErrors.PageToolIsNotOnThePage("alpha", []));
-        await Assert.That(none).Contains("a part of the page that was slow to say what it has is left out until the next snapshot. So call browser_snapshot").And.DoesNotContain("this page has no tools");
+        await Assert.That(none).Contains("a part of the page that was slow to say what it has is left out until the next snapshot. So call browser_snapshot").And.DoesNotContain("offer");
 
         // Two tools with one name on one page. Playwright keeps them apart on the wire only.
         var ambiguous = await PageToolAsync(rig, "twin");
