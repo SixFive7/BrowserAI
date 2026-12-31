@@ -358,6 +358,9 @@ internal sealed class NestedSessionTests
         _ = Directory.CreateDirectory(Path.Combine(ready, "work"));
         await File.WriteAllTextAsync(Path.Combine(ready, saved), "somebody's work");
 
+        // The move below is made once, at the moment that the test is about.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(ready);
+
         Task<JsonObject> destroying;
         var denials = new List<DirectoryDenial>();
 
@@ -397,10 +400,10 @@ internal sealed class NestedSessionTests
             {
                 if (Directory.Exists(outer.FullPath))
                 {
-                    Directory.Move(outer.FullPath, ready);
+                    await KeptOnRed.MoveOnceOthersLetGoAsync(outer.FullPath, ready);
                 }
 
-                Directory.Move(away, outer.FullPath);
+                await KeptOnRed.MoveOnceOthersLetGoAsync(away, outer.FullPath);
             }
 
             foreach (var denial in denials)
@@ -425,13 +428,16 @@ internal sealed class NestedSessionTests
         var away = Path.Combine(scratch.Path, "moved-away");
         IReadOnlyList<string> others;
 
+        // The move is made once, between two steps of the destroy.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(path.FullPath);
+
         // Holding a folder asks to list it, and moving it does not.
         using (DirectoryDenial.Apply(path.FullPath, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
         {
             (others, _) = await DestroyTool.RemoveButSessionsAsync(path, record, folder, [], between: () => Directory.Move(path.FullPath, away));
 
             // The folder with the denial goes back to where it is lifted.
-            Directory.Move(away, path.FullPath);
+            await KeptOnRed.MoveOnceOthersLetGoAsync(away, path.FullPath);
         }
 
         await Assert.That(others).IsEquivalentTo([path.FullPath]);
@@ -544,6 +550,9 @@ internal sealed class NestedSessionTests
 
         await File.WriteAllTextAsync(Path.Combine(ready.FullPath, SessionLayout.ProfileFolderName, "login"), "what a person signed in with");
 
+        // The move below is made once, at the moment that the test is about.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(Path.GetDirectoryName(ready.FullPath)!);
+
         if (whereAnotherFolderWas)
         {
             await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(inner).FullName, SessionLayout.DataFileName), []);
@@ -593,6 +602,9 @@ internal sealed class NestedSessionTests
         var ready = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "ready", "moved-in"));
         var inner = Path.Combine(outer.FullPath, "work", "moved-in");
         Task<JsonObject> destroying;
+
+        // The move below is made once, at the moment that the test is about.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(Path.GetDirectoryName(ready.FullPath)!);
 
         await using (var beside = new FileStream($"{outer.DataFile}-shm", FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite, 1, FileOptions.Asynchronous))
         {
@@ -648,6 +660,9 @@ internal sealed class NestedSessionTests
         var inner = Path.Combine(outer.FullPath, "made-meanwhile");
         Task<JsonObject> destroying;
 
+        // The move below is made once, at the moment that the test is about.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(ready.FullPath);
+
         using (var gate = MachineMutex.Create(outer.MutexName))
         {
             var hold = await gate.HoldAsync(LockScopes.PerDirectoryGate);
@@ -689,6 +704,9 @@ internal sealed class NestedSessionTests
         var ready = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "ready"));
         var inner = Path.Combine(outer.FullPath, "made-meanwhile");
         Task<JsonObject> destroying;
+
+        // The move below is made once, at the moment that the test is about.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(ready.FullPath);
 
         _ = await ThroughAsync(rig, SessionToolSurface.Init, Init(outer.FullPath));
 

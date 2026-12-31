@@ -394,11 +394,12 @@ internal sealed class PageListenerTests
 
         await Assert.That(port).IsGreaterThan(0);
 
-        using (var six = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp))
+        using (var hang = new CancellationTokenSource(TestDefaults.InProcessHang))
         {
-            var refused = Assert.Throws<SocketException>(() => six.Connect(IPAddress.IPv6Loopback, port));
+            // Windows can let a connection time out, which says nothing about who listens.
+            var refused = await Assert.ThrowsAsync<SocketException>(async () => (await LoopbackSocket.ConnectAsync(IPAddress.IPv6Loopback, port, hang.Token)).Dispose());
 
-            await Assert.That(refused.SocketErrorCode).IsEqualTo(SocketError.ConnectionRefused);
+            await Assert.That(refused!.SocketErrorCode).IsEqualTo(SocketError.ConnectionRefused);
         }
 
         foreach (var share in BothWays)

@@ -68,7 +68,7 @@ internal sealed class LauncherEvidenceTests
         await File.WriteAllTextAsync(path, "content a cached length would happily report");
 
         // FileShare.None, which no reader can get past.
-        await using var heldByAnother = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous);
+        await using var heldByAnother = await TestFiles.OpenAloneAsync(path, FileAccess.Read);
 
         var evidence = await LauncherWait.EvidenceAsync(scratch.Path);
 

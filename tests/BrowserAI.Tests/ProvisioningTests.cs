@@ -765,6 +765,10 @@ internal sealed partial class ProvisioningTests
 
         var directory = target is ProvisionedBrowsers.Shared ? BrowserAiPaths.SharedComponentDirectoriesIn(root)[0] : chromium;
         var from = (await MovedSession.LayDownAsync(Path.Combine(elsewhere.Path, "mine"))).Folder;
+
+        // The reinstall moves it in with one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(from);
+
         var to = Path.Combine(directory, "mine");
         var installs = 0;
 
@@ -1569,6 +1573,9 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That((await provisioner.WaitAsync(SessionManager.DefaultBrowser)).State).IsEqualTo(ProvisioningState.Installed);
 
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+
         // What a cleaning program does.
         await TreeDelete.RemoveAsync(directory, []);
         await Assert.That(Directory.Exists(directory)).IsFalse();
@@ -1605,6 +1612,9 @@ internal sealed partial class ProvisioningTests
         };
 
         await Assert.That((await provisioner.WaitAsync(ProvisionedBrowsers.Chromium)).State).IsEqualTo(ProvisioningState.Installed);
+
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(recorder);
 
         // What a cleaning program does.
         await TreeDelete.RemoveAsync(recorder, []);

@@ -18,7 +18,7 @@ namespace BrowserAI.Tests;
 /// </summary>
 /// <remarks>
 /// Every test also asks Windows, by renaming <c>current\</c> away and back
-/// (<see cref="CanBeReplaced"/>), so an answer of the look is never held to another reading of the
+/// (<see cref="CanBeReplacedAsync"/>), so an answer of the look is never held to another reading of the
 /// same call.
 /// </remarks>
 internal sealed class InstallFolderLookTests
@@ -36,7 +36,7 @@ internal sealed class InstallFolderLookTests
         var ready = Path.Combine(scratch.Path, "ready.json");
 
         await Assert.That(await install.LookAsync()).IsNull();
-        await Assert.That(CanBeReplaced(install.Current)).IsTrue();
+        await Assert.That(await CanBeReplacedAsync(install.Current)).IsTrue();
 
         using (var scope = new JobObjectScope())
         {
@@ -44,13 +44,13 @@ internal sealed class InstallFolderLookTests
             _ = await ProbeReport.ReadAsync(ready, TestDefaults.ProcessHang);
 
             await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(Probe, file));
-            await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+            await Assert.That(await CanBeReplacedAsync(install.Current)).IsFalse();
         }
 
         // A program's handles go a moment after the job has ended it.
         await WaitUntilAsync(() => FileUsers.Of(file).Count is 0, "the file was still open after its process had ended");
         await Assert.That(await install.LookAsync()).IsNull();
-        await Assert.That(CanBeReplaced(install.Current)).IsTrue();
+        await Assert.That(await CanBeReplacedAsync(install.Current)).IsTrue();
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ internal sealed class InstallFolderLookTests
 
         await Assert.That(BrowserProcesses.ImageOf(probe.Id, long.MaxValue)).IsNull().Because("the control: the program cannot be opened");
         await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(Probe, file));
-        await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+        await Assert.That(await CanBeReplacedAsync(install.Current)).IsFalse();
 
         // A virus scanner has a file for a moment, so whoever is gone at a second question does not count.
         var asked = 0;
@@ -206,7 +206,7 @@ internal sealed class InstallFolderLookTests
 
         _ = await MovedSession.LayDownAsync(Path.Combine(old, "work", "one"));
 
-        using (new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(image, FileAccess.Read))
         {
             await Assert.That((await RegistrationTarget.ResolveAsync(image)).Resolved).IsFalse().Because("the control: the program cannot be read");
 
@@ -255,6 +255,9 @@ internal sealed class InstallFolderLookTests
 
         _ = await MovedSession.LayDownAsync(Path.Combine(aside, RegistrationTarget.CurrentDirectoryName, "work", "one"));
         await File.WriteAllTextAsync(Path.Combine(aside, left), "of the old install");
+
+        // It gets one try for each session.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(aside);
 
         _ = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Install, install.Root, TimeSpan.Zero, logs.CreateLogger("hook"));
 
@@ -430,7 +433,7 @@ internal sealed class InstallFolderLookTests
         _ = await ProbeReport.ReadAsync(ready, TestDefaults.ProcessHang);
 
         await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(Probe, folder));
-        await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+        await Assert.That(await CanBeReplacedAsync(install.Current)).IsFalse();
     }
 
     /// <summary>
@@ -469,7 +472,9 @@ internal sealed class InstallFolderLookTests
         var users = FileUsers.Of(payload);
 
         await Assert.That(own.All(users.Contains)).IsTrue();
-        await Assert.That(await install.LookAsync()).IsNull();
+
+        // A virus scanner can still have one of the copied programs open, and then the look is right to name it.
+        await WaitUntilAsync(async () => await install.LookAsync() is null, "the look named a program although only BrowserAI's own have the folder");
 
         var elsewhere = new InstallFolderLook(install.Root, Path.Combine(scratch.Path, "another-data-root"));
 
@@ -497,7 +502,7 @@ internal sealed class InstallFolderLookTests
 
             await Assert.That(FileUsers.Of(install.Current)).Contains(Environment.ProcessId);
             await Assert.That(await install.LookAsync()).IsNull();
-            await Assert.That(CanBeReplaced(install.Current)).IsTrue();
+            await Assert.That(await CanBeReplacedAsync(install.Current)).IsTrue();
         }
 
         using (var listing = Directory.EnumerateFileSystemEntries(payload).GetEnumerator())
@@ -505,13 +510,13 @@ internal sealed class InstallFolderLookTests
             _ = listing.MoveNext();
 
             await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(host, payload));
-            await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+            await Assert.That(await CanBeReplacedAsync(install.Current)).IsFalse();
         }
 
         using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous))
         {
             await Assert.That(await install.LookAsync()).IsEqualTo(new ProgramInTheWay(host, file));
-            await Assert.That(CanBeReplaced(install.Current)).IsFalse();
+            await Assert.That(await CanBeReplacedAsync(install.Current)).IsFalse();
         }
     }
 
@@ -536,7 +541,7 @@ internal sealed class InstallFolderLookTests
     /// Whether Windows lets the folder be renamed, which is what the installer does with it; renamed back
     /// where it does.
     /// </summary>
-    private static bool CanBeReplaced(string current)
+    private static async Task<bool> CanBeReplacedAsync(string current)
     {
         var aside = current + "-aside";
 
@@ -549,7 +554,7 @@ internal sealed class InstallFolderLookTests
             return false;
         }
 
-        Directory.Move(aside, current);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(aside, current);
         return true;
     }
 
@@ -594,6 +599,10 @@ internal sealed class InstallFolderLookTests
         _ = Directory.CreateDirectory(Path.Combine(install.Current, "payload"));
         _ = Directory.CreateDirectory(install.Data);
         await File.WriteAllTextAsync(Path.Combine(install.Current, "payload", "index.js"), "// a file of the program folder");
+
+        // The tests ask who has a file of the folder open, and a virus scanner can have the new one for a moment.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(install.Current);
+
         return install;
     }
 

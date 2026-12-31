@@ -86,7 +86,8 @@ internal sealed class KeptOnRedTests
 
     /// <summary>
     /// A folder with a file in it that somebody holds is moved once that is let go, and one that is not there fails
-    /// at the first try: no wait brings it back.
+    /// at the first try: no wait brings it back. A test that waits for other programs only is told at once of what its own
+    /// process has open.
     /// </summary>
     [Test]
     public async Task AFolderIsMovedOnceNothingHoldsItAndAMissingOneIsNotWaitedFor()
@@ -99,6 +100,9 @@ internal sealed class KeptOnRedTests
 
         await using (var held = new FileStream(Path.Combine(folder, "browserai.data"), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1, FileOptions.Asynchronous))
         {
+            await Assert.That((await Assert.ThrowsAsync<IOException>(() => KeptOnRed.MoveOnceOthersLetGoAsync(folder, moved)))!.Message).Contains("because this process has");
+            await Assert.That((await Assert.ThrowsAsync<IOException>(() => TestFiles.OpenAloneAsync(held.Name, FileAccess.Read)))!.Message).Contains("because this process has");
+
             await KeptOnRed.MoveOnceReleasedAsync(folder, moved, () =>
             {
                 tries++;

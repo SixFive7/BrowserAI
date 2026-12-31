@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using BrowserAI.Interop;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -111,4 +112,49 @@ internal static class KeptOnRed
             }
         }
     }
+
+    /// <summary>
+    /// Renames a folder once no other program holds a file in it any more. A virus scanner can have a file open that
+    /// was just written, and Windows renames no folder with an open file in it.
+    /// </summary>
+    /// <remarks>
+    /// What this process has open in the folder is not waited for and ends the test. Most tests run BrowserAI in their
+    /// own process, and the garbage collector can close a handle that BrowserAI forgot while a test waits. A folder that
+    /// has the new name already ends the test too.
+    /// </remarks>
+    /// <param name="from">The folder.</param>
+    /// <param name="to">Its new name.</param>
+    public static Task MoveOnceOthersLetGoAsync(string from, string to) => MoveOnceReleasedAsync(from, to, () =>
+    {
+        if (Path.Exists(to))
+        {
+            throw new IOException($"'{from}' could not be renamed, because there is a '{to}'");
+        }
+
+        if (OpenInThisProcess(from) is { } open)
+        {
+            throw new IOException($"'{from}' could not be renamed, because this process has '{open}' open");
+        }
+    });
+
+    /// <summary>
+    /// Waits until no other program holds a file in a folder, for what a test or BrowserAI does with the folder next and
+    /// tries once.
+    /// </summary>
+    /// <remarks>
+    /// A rename there and back asks that, because it meets every handle in the folder. As with
+    /// <see cref="MoveOnceOthersLetGoAsync"/>, what this process has open ends the test.
+    /// </remarks>
+    /// <param name="folder">The folder, which has its own name again afterwards.</param>
+    public static async Task WaitUntilOthersLetGoAsync(string folder)
+    {
+        await MoveOnceOthersLetGoAsync(folder, $"{folder}.probe");
+        await MoveOnceOthersLetGoAsync($"{folder}.probe", folder);
+    }
+
+    /// <summary>The folder, or something in it, that this process has open.</summary>
+    private static string? OpenInThisProcess(string folder) =>
+        Directory.GetFileSystemEntries(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            .Append(folder)
+            .FirstOrDefault(static path => FileUsers.IsOpenElsewhere(path) && FileUsers.Of(path).Contains(Environment.ProcessId));
 }

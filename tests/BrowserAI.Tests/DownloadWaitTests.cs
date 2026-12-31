@@ -718,7 +718,7 @@ internal sealed class DownloadWaitTests
         var destroyed = await relay.RequestAsync("tools/call", Tool(SessionToolSurface.Destroy, new JsonObject { ["directory"] = directory, ["why"] = "the suite putting another session in its place" }));
 
         await Assert.That(destroyed.IsToolError).IsFalse().Because(destroyed.ToolText);
-        Directory.Move(other, directory);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(other, directory);
 
         var before = (await SessionLock.ReadRecordAsync(SessionPath.For(directory)))!;
 

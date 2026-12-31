@@ -228,7 +228,8 @@ internal sealed class QuickCheckTests
 
             await writeAsync(tree + "build/test/Invoke-QuickCheck.ps1", script);
             start.Add($"& {quoted(tree + "build/test/Invoke-QuickCheck.ps1")} {one.Arguments} *> {quoted(tree + "said.txt")}");
-            start.Add($"try {{ [System.IO.File]::Open({quoted(tree + ".work/suite/quick-check.lock")}, 'Open', 'ReadWrite', 'None').Dispose() }} catch {{ '{one.Name}: the lock is held' }}");
+            // Shares everything: a virus scanner does not refuse that, and a lock that shares nothing does.
+            start.Add($"try {{ [System.IO.File]::Open({quoted(tree + ".work/suite/quick-check.lock")}, 'Open', 'Read', 'ReadWrite, Delete').Dispose() }} catch {{ '{one.Name}: the lock is held' }}");
         }
 
         start.Insert(0, $"$env:{QuickCheck.Variable} = '1'");

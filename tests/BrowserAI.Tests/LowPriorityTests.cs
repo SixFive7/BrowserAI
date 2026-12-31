@@ -206,7 +206,7 @@ internal sealed class LowPriorityTests
 
         Task<string> reading;
 
-        await using (new FileStream(report, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(report, FileAccess.Read))
         {
             // Its first look is made before it returns.
             reading = SaidAsync(null, report);

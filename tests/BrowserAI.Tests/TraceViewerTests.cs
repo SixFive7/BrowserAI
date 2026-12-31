@@ -619,7 +619,8 @@ internal sealed class TraceViewerTests
             {
                 var read = string.Empty;
 
-                await Assert.That(await WaitForAsync(async () => (read = await readAsync("() => document.body.innerText")).Contains("Navigate", StringComparison.Ordinal))).IsTrue().Because(read);
+                // A page that has only just begun has no body yet.
+                await Assert.That(await WaitForAsync(async () => (read = await readAsync("() => document.body?.innerText ?? ''")).Contains("Navigate", StringComparison.Ordinal))).IsTrue().Because(read);
                 return read;
             }
 

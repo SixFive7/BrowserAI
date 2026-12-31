@@ -98,7 +98,7 @@ internal sealed class SessionIndexTests
         // The sweep below means something only if the directory really is gone.
         await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(path.FullPath, TestDefaults.InProcessHang))).IsEmpty();
 
-        var sweep = await index.SweepAsync();
+        var sweep = await SweepAsync(index);
 
         await Assert.That(sweep.Followed).IsEqualTo(1);
         await Assert.That(sweep.Removed.Count).IsEqualTo(1);
@@ -144,7 +144,7 @@ internal sealed class SessionIndexTests
         await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(path.FullPath, TestDefaults.InProcessHang))).IsEmpty();
         await File.WriteAllTextAsync(path.FullPath, "somebody's");
 
-        await Assert.That((await index.SweepAsync()).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
+        await Assert.That((await SweepAsync(index)).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
     }
 
     /// <summary>
@@ -173,7 +173,8 @@ internal sealed class SessionIndexTests
         await Assert.That(await SessionIndex.RemoveAsync(entry, written)).IsFalse();
         await Assert.That(index.Knows(path)).IsTrue();
 
-        // The control: an entry nobody wrote again goes.
+        // The control: an entry nobody wrote again goes. Its delete is tried once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(index.Root);
         await Assert.That(await SessionIndex.RemoveAsync(entry, written.AddTicks(1))).IsTrue();
         await Assert.That(index.Knows(path)).IsFalse();
     }
@@ -259,7 +260,7 @@ internal sealed class SessionIndexTests
         Directory.Move($"{volume}-unplugged", volume);
         Directory.Delete(Path.Combine(volume, "sessions", "research"));
 
-        await Assert.That((await index.SweepAsync()).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
+        await Assert.That((await SweepAsync(index)).Removed.Single().State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
     }
 
     [Test]
@@ -280,7 +281,7 @@ internal sealed class SessionIndexTests
         await Assert.That(followed[0].State).IsEqualTo(SessionIndexEntryState.NotASession);
         await Assert.That(followed[0].Problem).Contains(SessionLayout.DataFileName);
 
-        var sweep = await index.SweepAsync();
+        var sweep = await SweepAsync(index);
 
         await Assert.That(sweep.Removed.Count).IsEqualTo(1);
         await Assert.That(Directory.GetFiles(index.Root).Length).IsEqualTo(0);
@@ -326,7 +327,7 @@ internal sealed class SessionIndexTests
         // Without the temp file the directory has no record, and the sweep takes the entry.
         await DeleteAsync(temp);
 
-        var swept = await index.SweepAsync();
+        var swept = await SweepAsync(index);
 
         await Assert.That(swept.Removed.Count).IsEqualTo(1);
         await Assert.That(swept.Removed[0].State).IsEqualTo(SessionIndexEntryState.NotASession);
@@ -359,7 +360,7 @@ internal sealed class SessionIndexTests
         await Assert.That(followed[0].State).IsEqualTo(SessionIndexEntryState.NotASession);
         await Assert.That(followed[0].Record).IsNull();
 
-        var sweep = await index.SweepAsync();
+        var sweep = await SweepAsync(index);
         await Assert.That(sweep.Removed.Count).IsEqualTo(1);
 
         // The manifest holds every file with its length and hash, so an added file fails this as well as a
@@ -616,7 +617,7 @@ internal sealed class SessionIndexTests
             await Assert.That(entry.Problem).Contains("cannot be followed");
         }
 
-        var sweep = await index.SweepAsync();
+        var sweep = await SweepAsync(index);
 
         await Assert.That(sweep.Removed.Count).IsEqualTo(planted.Count);
         await Assert.That(Directory.GetFiles(index.Root).Length).IsEqualTo(0);
@@ -646,7 +647,7 @@ internal sealed class SessionIndexTests
         await Assert.That(followed[0].Problem!).Contains("not the spelling BrowserAI records");
 
         // Removing it is safe: the next init or resume records the directory again, in this build's spelling.
-        await Assert.That((await index.SweepAsync()).Removed.Count).IsEqualTo(1);
+        await Assert.That((await SweepAsync(index)).Removed.Count).IsEqualTo(1);
 
         // The control: the same directory in this build's spelling is followed.
         await File.WriteAllTextAsync(Path.Combine(index.Root, SessionPath.For(real).IndexKey), real);
@@ -676,7 +677,7 @@ internal sealed class SessionIndexTests
         // The age bound keeps a sweep from deleting a temp file that another process is about to rename.
         File.SetLastWriteTimeUtc(abandoned, DateTime.UtcNow.AddHours(-2));
 
-        var sweep = await index.SweepAsync();
+        var sweep = await SweepAsync(index);
 
         await Assert.That(sweep.LitterRemoved).IsEqualTo(1);
         await Assert.That(File.Exists(abandoned)).IsFalse();
@@ -1011,6 +1012,14 @@ internal sealed class SessionIndexTests
 
         // Not a skip: a machine with no free letter cannot answer the question.
         throw new InvalidOperationException("Every drive letter from E: to Z: is in use, so an unmounted volume cannot be named.");
+    }
+
+    /// <summary>Sweeps once, when no other program has an entry open. A sweep leaves such an entry to the next one.</summary>
+    private static async Task<SessionIndexSweep> SweepAsync(SessionIndex index)
+    {
+        await KeptOnRed.WaitUntilOthersLetGoAsync(index.Root);
+
+        return await index.SweepAsync();
     }
 
     /// <summary>Deletes a file that a test wants gone, once a virus scanner that has it open for a moment lets it go.</summary>

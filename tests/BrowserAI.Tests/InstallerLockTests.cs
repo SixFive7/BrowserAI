@@ -234,7 +234,7 @@ internal sealed class InstallerLockTests
         // The other way round: the drivers' half waits for the guard too.
         await File.WriteAllTextAsync(lockFile, stale);
 
-        await using (new FileStream(lockFile + ".guard", FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(lockFile + ".guard", FileAccess.ReadWrite))
         {
             var (blocked, _) = await RunAsync("-Take", "-HolderPid", other, "-Path", lockFile, "-WaitSeconds", "1");
 
@@ -273,7 +273,9 @@ internal sealed class InstallerLockTests
         _ = Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(lockFile, "holder=gate " + InstallerLock.TokenOf(await ExitedChildAsync()) + " at=2026-09-24T00:00:00Z\n");
 
-        await using (new FileStream(lockFile, FileMode.Open, FileAccess.Read, how is "cannot be read" ? FileShare.None : FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+        await using (how is "cannot be read"
+            ? await TestFiles.OpenAloneAsync(lockFile, FileAccess.Read)
+            : new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
         {
             await givesUpAsync();
         }

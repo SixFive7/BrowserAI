@@ -135,7 +135,7 @@ internal sealed class SessionClaimTests
 
             await WaitUntilAsync(() => File.Exists($"{asked}-shm"), "the destroy never looked through the folder");
             await WaitUntilAsync(() => IsMoved(path.FullPath, Path.Combine(sessions.Root, "moved-away")), "the folder could never be moved away");
-            Directory.Move(ready.FullPath, path.FullPath);
+            await KeptOnRed.MoveOnceOthersLetGoAsync(ready.FullPath, path.FullPath);
         }
 
         var refused = await asking.WaitAsync(TestDefaults.InProcessHang);
@@ -162,7 +162,7 @@ internal sealed class SessionClaimTests
         var ready = Path.Combine(sessions.Root, "ready");
 
         _ = await PlantAsync(directory, "the second session here");
-        Directory.Move(directory, ready);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(directory, ready);
 
         var path = await PlantAsync(directory, "the first session here");
         var asked = await GiveTheLookSomethingToAskAsync(sessions, path);
@@ -179,7 +179,7 @@ internal sealed class SessionClaimTests
 
             await WaitUntilAsync(() => File.Exists($"{asked}-shm"), "the destroy never looked through the folder");
             await WaitUntilAsync(() => IsMoved(directory, Path.Combine(sessions.Root, "moved-away")), "the folder could never be moved away");
-            Directory.Move(ready, directory);
+            await KeptOnRed.MoveOnceOthersLetGoAsync(ready, directory);
 
             resuming = await BeginAsync(client, SessionToolSurface.Resume, directory);
 
@@ -225,8 +225,8 @@ internal sealed class SessionClaimTests
 
             await WaitUntilAsync(() => rig.Logs.Logged("waits for this machine's browsers"), "the resume never waited for the reinstall");
 
-            Directory.Move(path.FullPath, Path.Combine(sessions.Root, "moved-away"));
-            Directory.Move(ready.FullPath, path.FullPath);
+            await KeptOnRed.MoveOnceOthersLetGoAsync(path.FullPath, Path.Combine(sessions.Root, "moved-away"));
+            await KeptOnRed.MoveOnceOthersLetGoAsync(ready.FullPath, path.FullPath);
         }
 
         var refused = await asking.WaitAsync(TestDefaults.InProcessHang);

@@ -138,7 +138,7 @@ internal sealed class SessionPlaceTests
         var theirs = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
         var received = Path.Combine(sessions.Root, "received");
 
-        Directory.Move(theirs.FullPath, received);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(theirs.FullPath, received);
 
         var held = await CallAsync(rig, SessionToolSurface.Resume, Resume(received));
 
@@ -163,7 +163,7 @@ internal sealed class SessionPlaceTests
 
         var moved = $"{known.FullPath}-moved";
 
-        Directory.Move(known.FullPath, moved);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(known.FullPath, moved);
         _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(moved));
 
         // Each start of BrowserAI forgets a folder that is gone, and after that it cannot tell the two apart.
@@ -173,7 +173,7 @@ internal sealed class SessionPlaceTests
 
         var movedLater = $"{forgotten.FullPath}-moved";
 
-        Directory.Move(forgotten.FullPath, movedLater);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(forgotten.FullPath, movedLater);
         _ = await index.SweepAsync();
 
         await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, Resume(movedLater))))
@@ -212,7 +212,7 @@ internal sealed class SessionPlaceTests
 
         var received = Path.Combine(sessions.Root, "received");
 
-        Directory.Move(made, received);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(made, received);
 
         var asked = Resume(received);
 
@@ -247,7 +247,7 @@ internal sealed class SessionPlaceTests
             var theirs = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
 
             path = SessionPath.For(Path.Combine(sessions.Root, "received"));
-            Directory.Move(theirs.FullPath, path.FullPath);
+            await KeptOnRed.MoveOnceOthersLetGoAsync(theirs.FullPath, path.FullPath);
             asked = Resume(path.FullPath);
         }
         else
@@ -282,7 +282,7 @@ internal sealed class SessionPlaceTests
         var before = await PlantKnownAsync(sessions, "before");
         var after = Path.Combine(sessions.Root, "after");
 
-        Directory.Move(before.FullPath, after);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(before.FullPath, after);
         _ = Directory.CreateDirectory(before.FullPath);
         await File.WriteAllTextAsync(Path.Combine(before.FullPath, "notes.txt"), "a person's");
 
@@ -309,7 +309,7 @@ internal sealed class SessionPlaceTests
         var before = await PlantKnownAsync(sessions, "before");
         var after = Path.Combine(sessions.Root, "after");
 
-        Directory.Move(before.FullPath, after);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(before.FullPath, after);
 
         switch (there)
         {
@@ -438,7 +438,7 @@ internal sealed class SessionPlaceTests
         await first.EndAsync();
         await WaitUntilAsync(() => rig.Host.Sessions.Find(inside.FullPath) is null, "the session was not let go");
 
-        Directory.Move(inside.FullPath, away);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(inside.FullPath, away);
 
         var next = await rig.ConnectAsync("the next conversation");
         var there = await next.CallAsync(SessionToolSurface.Resume, Resume(away));
@@ -550,7 +550,7 @@ internal sealed class SessionPlaceTests
         var theirs = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "made-by-somebody"));
         var received = Path.Combine(sessions.Root, "received");
 
-        Directory.Move(theirs.FullPath, received);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(theirs.FullPath, received);
 
         _ = await ThroughAsync(rig, SessionToolSurface.ChangePurpose, new JsonObject
         {

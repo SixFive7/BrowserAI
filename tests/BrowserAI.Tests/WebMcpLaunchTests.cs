@@ -39,7 +39,9 @@ internal sealed partial class WebMcpLaunchTests
         + "const { arguments: args } = await s.send('Browser.getBrowserCommandLine'); "
         + "const named = [...new Set(args.filter((a) => a.startsWith('--enable-features=')).flatMap((a) => a.slice('--enable-features='.length).split(',')).filter(Boolean))]; "
         + "const version = await page.context().newPage(); await version.goto('chrome://version/?show-variations-cmd'); "
-        + "const text = await version.evaluate(() => document.getElementById('variations-cmd').textContent); await version.close(); "
+        // The page gets this text from the browser, and can have loaded before that has come.
+        + "const text = await version.evaluate(() => new Promise((filled) => { const field = document.getElementById('variations-cmd'); "
+        + "const look = () => field.textContent ? filled(field.textContent) : setTimeout(look, 20); look(); })); await version.close(); "
         + "const m = text.match(/--enable-features=\"?([^\" ]*)/); const on = m ? m[1].split(',').map((f) => f.split('<')[0]) : []; "
         + "const off = named.filter((f) => !on.includes(f)); "
         + "return 'FEATURES named=' + named.join(',') + ' running=' + on.join(',') + ' off=' + off.join(',') + ' END'; }";

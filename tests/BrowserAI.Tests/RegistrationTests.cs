@@ -125,7 +125,7 @@ internal sealed class RegistrationTests
         Task<RegistrationResolution> asked;
 
         // The first try is made before the call returns, so it meets the holder.
-        await using (new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(image, FileAccess.Read))
         {
             asked = RegistrationTarget.ResolveAsync(image);
         }

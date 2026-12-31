@@ -485,8 +485,12 @@ internal sealed class SessionCloseTests
             ["idleMinutes"] = 10,
         });
 
+        var gone = rig.Host.Sessions.Find(ended)!;
+
         await sessions.SessionChildren[^1].DisposeAsync();
-        await WaitUntilAsync(() => rig.Logs.Logged("the peer closed its end of the connection"), "the transport never noticed the child had gone");
+
+        // The state itself and not the transport's line in the log, which is written a moment before it.
+        await WaitUntilAsync(() => gone.Child.ChildHasGone, "the end of the browser server was never noticed");
 
         var nothingLeft = await CallAsync(rig, SessionToolSurface.Close, new JsonObject
         {

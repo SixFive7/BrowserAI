@@ -50,6 +50,9 @@ internal sealed class TreeDeleteTests
 
         var failures = new List<string>();
 
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
+
         await TreeDelete.RemoveAsync(tree, failures);
 
         await Assert.That(string.Join(Environment.NewLine, failures)).IsEmpty();
@@ -104,6 +107,9 @@ internal sealed class TreeDeleteTests
 
         var failures = new List<string>();
 
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
+
         await using (var _ = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
         {
             await TreeDelete.RemoveAsync(tree, failures);
@@ -152,6 +158,9 @@ internal sealed class TreeDeleteTests
 
         var failures = new List<string>();
 
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
+
         await using (var _ = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
         {
             await TreeDelete.RemoveAsync(tree, failures);
@@ -182,6 +191,9 @@ internal sealed class TreeDeleteTests
         await File.WriteAllTextAsync(Path.Combine(going, "two.tmp"), "goes with its folder");
 
         var failures = new List<string>();
+
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
 
         TreeDelete.Walk(tree, failures, new SomebodyElseDeletes(going));
 
@@ -216,6 +228,9 @@ internal sealed class TreeDeleteTests
         }
 
         var failures = new List<string>();
+
+        // The delete tries each file once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
 
         if (marked)
         {

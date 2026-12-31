@@ -1531,7 +1531,7 @@ internal sealed partial class ErrorCatalogueTests
         var put = Path.Combine(sessions.Root, "put-here");
 
         await plantAsync(made);
-        Directory.Move(made, put);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(made, put);
 
         Match(
             TextOf(await ResumeAsync(rig, put)),

@@ -226,7 +226,8 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 | `ScriptShell` | One PowerShell that stays, for tests that call a script of `build/`. Each call gets a session of its own in it |
 | `PlainChromium` | One shared look from outside at a session's Chromium |
 | `ScratchDirectory` | A folder that is removed afterwards, also when it holds links |
-| `KeptOnRed` | Keeps that folder when the test fails |
+| `KeptOnRed` | Keeps that folder when the test fails, and renames a folder once no virus scanner has a file in it open |
+| `TestFiles` | Copies and reads files, and opens one for the test alone once no virus scanner has it open |
 | `PrivateDesktop` | A desktop that nobody sees, for a program that shows a window |
 | `JobObjectScope`, `EndedTree` | Programs that surely end with the test |
 | `OutputHolder` | A program that exits while a process it left behind holds its output open |

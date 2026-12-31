@@ -176,7 +176,7 @@ internal sealed class StandardLocationTests
         var tool = new FakeRegisterAi();
         var asked = 0;
 
-        using var holder = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+        using var holder = await TestFiles.OpenAloneAsync(image, FileAccess.Read);
 
         var outcome = await HookRegistration.RunAsync(
             RegistrationIntent.Uninstall,

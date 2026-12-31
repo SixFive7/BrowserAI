@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Xml.Linq;
+using BrowserAI.Interop;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -62,6 +64,28 @@ internal static class TestFiles
 
         return await reader.ReadToEndAsync();
     }
+
+    /// <summary>
+    /// Opens a file that is there and shares it with nobody, once no other program has it open. A virus scanner can have
+    /// a file open that was just written.
+    /// </summary>
+    /// <remarks>
+    /// A file that this process has open is refused at once. Most tests run BrowserAI in their own process, and the
+    /// garbage collector can close a handle that BrowserAI forgot while a test waits.
+    /// </remarks>
+    /// <param name="path">The file.</param>
+    /// <param name="access">What the caller asks for.</param>
+    public static Task<FileStream> OpenAloneAsync(string path, FileAccess access) => RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() =>
+    {
+        try
+        {
+            return new FileStream(path, FileMode.Open, access, FileShare.None, ReadBufferBytes, FileOptions.Asynchronous);
+        }
+        catch (IOException refused) when (RenameWindow.IsSharingViolation(refused) && FileUsers.Of(path).Contains(Environment.ProcessId))
+        {
+            throw new IOException($"'{path}' could not be opened alone, because this process has it open", refused);
+        }
+    });
 
     /// <summary>Loads XML files, keyed by full path without regard to case.</summary>
     public static async Task<IReadOnlyDictionary<string, XDocument>> LoadXmlAsync(IEnumerable<FileInfo> files)

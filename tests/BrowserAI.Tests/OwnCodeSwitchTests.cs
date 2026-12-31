@@ -146,7 +146,7 @@ internal sealed class OwnCodeSwitchTests
         await sessions.OwnCode.SwitchAsync(on: true);
         await Assert.That((bool?)(await CallAsync(rig, rig.Session!))["isError"]).IsNotEqualTo(true);
 
-        await using (var holder = how is "held" ? new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous) : null)
+        await using (var holder = how is "held" ? await TestFiles.OpenAloneAsync(file, FileAccess.ReadWrite) : null)
         {
             switch (how)
             {
@@ -209,7 +209,7 @@ internal sealed class OwnCodeSwitchTests
 
         if (how is "held")
         {
-            await using (new FileStream(setting.Where, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous))
+            await using (await TestFiles.OpenAloneAsync(setting.Where, FileAccess.ReadWrite))
             {
                 // The first try is made before this returns, so it has met the holder.
                 read = setting.ReadAsync(clock);
@@ -471,9 +471,10 @@ internal sealed class OwnCodeSwitchTests
             await Assert.That(TextOf(await waiting)).IsEqualTo(Off);
             await Assert.That(Received(sessions)).IsEqualTo(0);
 
-            // The row it had is the one that says so.
-            var row = (await RecordedSession.LogOfAsync(rig.Session!)).Single(static row => row.Tool is Tool);
+            // The row it had is the one that says so. It gets its outcome after the answer has gone out.
+            var row = await RecordedSession.SettledRowAsync(rig.Session!, Tool);
 
+            await Assert.That((await RecordedSession.LogOfAsync(rig.Session!)).Count(static entry => entry.Tool is Tool)).IsEqualTo(1);
             await Assert.That(row.Outcome).IsEqualTo(SessionStore.Failed);
             await Assert.That(row.Failure).IsEqualTo(Off);
         }

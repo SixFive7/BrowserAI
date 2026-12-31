@@ -179,7 +179,7 @@ internal sealed class SessionListTests
 
         await saysAsync(isHeld: false);
 
-        await using (new FileStream(Path.Combine(index.Root, SessionPath.For(held).IndexKey), FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(Path.Combine(index.Root, SessionPath.For(held).IndexKey), FileAccess.Read))
         {
             await saysAsync(isHeld: true);
         }

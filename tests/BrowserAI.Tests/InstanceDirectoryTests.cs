@@ -38,7 +38,7 @@ internal sealed class InstanceDirectoryTests
         //
         // The product does not try that rename again: a live instance directory always refuses it, so every
         // start would wait out the retries once for every live run.
-        await WaitUntilNothingHoldsAsync(abandoned);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(abandoned);
 
         using var created = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
 
@@ -81,7 +81,7 @@ internal sealed class InstanceDirectoryTests
 
         foreach (var directory in Directory.EnumerateDirectories(paths.InstanceRoot))
         {
-            await WaitUntilNothingHoldsAsync(directory);
+            await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
             Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddHours(-1));
         }
 
@@ -95,40 +95,6 @@ internal sealed class InstanceDirectoryTests
 
     /// <summary>The name a run gives its directory.</summary>
     private static string NameOfARun(int processId) => $"{processId}-{Guid.NewGuid():N}";
-
-    /// <summary>
-    /// Waits until a directory can be renamed, which is the only way to ask Windows whether anything holds
-    /// it.
-    /// </summary>
-    /// <remarks>
-    /// A scanner's handle shows through no file API, and the rename is what the sweep itself does.
-    /// </remarks>
-    private static async Task WaitUntilNothingHoldsAsync(string directory)
-    {
-        var probe = directory + ".probe";
-        var waited = Stopwatch.StartNew();
-
-        while (true)
-        {
-            try
-            {
-                Directory.Move(directory, probe);
-                Directory.Move(probe, directory);
-                return;
-            }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-            {
-                if (waited.Elapsed > ReadyPatience)
-                {
-                    throw new InvalidOperationException(
-                        $"'{directory}' could not be renamed within {ReadyPatience.TotalSeconds:F0} s, so this test cannot plant the state it is about: an abandoned directory nothing holds. Last refusal: {failure.Message}",
-                        failure);
-                }
-
-                await Task.Delay(25);
-            }
-        }
-    }
 
     [Test]
     public async Task ADirectoryThatMayStillBeStartingIsLeftAlone()
@@ -193,7 +159,7 @@ internal sealed class InstanceDirectoryTests
 
         // The control: nothing but the handle kept that directory.
         mine.Dispose();
-        await WaitUntilNothingHoldsAsync(mine.Directory);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(mine.Directory);
         Directory.SetLastWriteTimeUtc(mine.Directory, DateTime.UtcNow.AddHours(-1));
 
         using var afterwards = await InstanceDirectory.CreateFreshAsync(paths, NullLogger.Instance);
@@ -229,7 +195,7 @@ internal sealed class InstanceDirectoryTests
         await File.WriteAllTextAsync(held, "x");
 
         // FileShare.None in this process: what a mapped Chromium file looks like to a delete.
-        await using (var holder = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        await using (var holder = await TestFiles.OpenAloneAsync(held, FileAccess.Read))
         {
             await InstanceDirectory.DeleteAsync(instance, provider.CreateLogger("BrowserAI.Tests"));
         }
@@ -276,7 +242,7 @@ internal sealed class InstanceDirectoryTests
 
         Task deleting;
 
-        await using (var holder = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        await using (var holder = await TestFiles.OpenAloneAsync(held, FileAccess.Read))
         {
             deleting = InstanceDirectory.DeleteAsync(instance, provider.CreateLogger("BrowserAI.Tests"), TestDefaults.InProcessHang);
 

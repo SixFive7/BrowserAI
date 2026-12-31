@@ -367,7 +367,7 @@ internal sealed class RevisionPruneTests
 
         PruneReport report;
 
-        await using (var _ = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        await using (var _ = await TestFiles.OpenAloneAsync(held, FileAccess.Read))
         {
             report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>(), census: census);
         }

@@ -255,8 +255,7 @@ internal sealed class SessionLockTests
         var winner = LockFileHolder.ForThisProcess();
 
         // The winner between its hold and its record: its guard written and held, and no store.
-        await LockFile.WriteAsync(path.LockFile, winner);
-        using var guard = LockFile.Hold(path.LockFile);
+        using var guard = await LockFiles.TakeAsync(path.LockFile, winner);
 
         await Assert.That(File.Exists(path.DataFile)).IsFalse();
 
@@ -297,8 +296,7 @@ internal sealed class SessionLockTests
         }
 
         // The winner's guard, written over that one and held.
-        await LockFile.WriteAsync(path.LockFile, winner);
-        using var guard = LockFile.Hold(path.LockFile);
+        using var guard = await LockFiles.TakeAsync(path.LockFile, winner);
 
         var refused = await ContendInsideTheWinnersWindowAsync(path, winner, "the purpose the winner writes");
 
@@ -1974,6 +1972,10 @@ internal sealed class SessionLockTests
     /// Whether nothing holds <c>browserai.lock</c>. Asked with an exclusive open, as a competing BrowserAI finds
     /// out, and not by asking the lock under test. A file that is gone counts as not held.
     /// </summary>
+    /// <remarks>
+    /// The sessions of these tests are held by this process, so what it has open is refused at once. Another program,
+    /// such as a virus scanner, is waited for.
+    /// </remarks>
     private static async Task<bool> NothingHoldsTheLockFileAsync(string lockFile)
     {
         if (!File.Exists(lockFile))
@@ -1983,7 +1985,7 @@ internal sealed class SessionLockTests
 
         try
         {
-            await using var exclusive = new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+            await using var exclusive = await TestFiles.OpenAloneAsync(lockFile, FileAccess.ReadWrite);
 
             return true;
         }

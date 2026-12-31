@@ -28,7 +28,7 @@ internal sealed class FileIdentityTests
 
         // What is written into it changes nothing.
         await File.WriteAllTextAsync(file, "other words, and more of them");
-        Directory.Move(Path.Combine(scratch.Path, "above"), Path.Combine(scratch.Path, "elsewhere"));
+        await KeptOnRed.MoveOnceOthersLetGoAsync(Path.Combine(scratch.Path, "above"), Path.Combine(scratch.Path, "elsewhere"));
 
         var moved = Path.Combine(scratch.Path, "elsewhere", "folder");
 
@@ -79,7 +79,7 @@ internal sealed class FileIdentityTests
         }
 
         // The control: without the hold it goes.
-        Directory.Move(folder, Path.Combine(scratch.Path, "elsewhere"));
+        await KeptOnRed.MoveOnceOthersLetGoAsync(folder, Path.Combine(scratch.Path, "elsewhere"));
 
         using var nothing = FileIdentity.Hold(folder, out var refusal);
 
@@ -99,7 +99,7 @@ internal sealed class FileIdentityTests
 
         var before = FileIdentity.Of(file);
 
-        await using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(file, FileAccess.ReadWrite))
         {
             await Assert.That(FileIdentity.Of(file)).IsEqualTo(before);
         }

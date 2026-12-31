@@ -88,7 +88,7 @@ internal sealed class ProfileFolderTests
         // A session that is renamed keeps them, and one that is destroyed goes whole.
         var renamed = Path.Combine(scratch.Path, "renamed");
 
-        Directory.Move(session.FullPath, renamed);
+        await KeptOnRed.MoveOnceOthersLetGoAsync(session.FullPath, renamed);
 
         await Assert.That(WhoMayOpen(new DirectoryInfo(Path.Combine(renamed, SessionLayout.ProfileFolderName)).GetAccessControl())).IsEquivalentTo(ThisUserAlone());
 
