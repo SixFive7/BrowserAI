@@ -339,7 +339,7 @@ internal static class ConversationsContent
                 "info",
                 "BrowserAI",
                 $"BrowserAI {facts.Version}",
-                "BrowserAI runs in the background on this PC and starts by itself when you sign in. Your AI apps reach it for each conversation, and it gives the agent a real browser.",
+                "BrowserAI runs in the background on this PC. It starts by itself when you sign in, unless its task in the Task Scheduler is disabled or deleted. Your AI apps reach it for each conversation, and it gives the agent a real browser.",
                 chosen))
             .Append("<dl>");
 

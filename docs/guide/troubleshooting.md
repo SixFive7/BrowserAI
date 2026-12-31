@@ -33,7 +33,7 @@ Open **BrowserAI** from the Start Menu. That starts it when it is not running. W
 An agent cannot start it: only you can, or Windows at your next sign-in, with the task that the installer made in the Task Scheduler. After an update BrowserAI starts by itself, which can take some minutes on a busy PC.
 
 - **The task is disabled.** The agent's answer and the box say so and name the task. Enable it in Task Scheduler, under *Task Scheduler Library*, and open BrowserAI again.
-- **The task is missing.** Opening BrowserAI from the Start Menu puts it back.
+- **The task is missing.** Opening BrowserAI from the Start Menu puts it back when BrowserAI is not running. When you delete the task while it runs, it does not start at your next sign-in, and opening it from the Start Menu then puts the task back.
 - **The answer names another Windows account.** A program of that account has taken a name that BrowserAI needs, and BrowserAI tells it nothing. End that program or restart the PC, and open BrowserAI again.
 - **It crashed.** The answer names the log. Open BrowserAI, and please [report it](#report-it) with that log.
 
