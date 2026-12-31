@@ -24,6 +24,12 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class NeverByImageNameTests
 {
+    /// <summary>
+    /// How the payload script picks a browser out of Playwright's <c>browsers.json</c>. It names no process, and that script
+    /// finds the processes it asks about by their path.
+    /// </summary>
+    private const string BrowserOfPlaywrightsList = "$browsers | Where-Object { $_.name -c";
+
     [Test]
     public async Task NoSourceOrScriptFileNamesAProcessToActOnIt()
     {
@@ -32,6 +38,11 @@ internal sealed class NeverByImageNameTests
         foreach (var file in RepositoryLayout.SourceAndScriptFiles)
         {
             var text = await RepositoryLayout.ReadCodeAsync(file);
+
+            if (file.Name is "Build-Payload.ps1")
+            {
+                text = text.Replace(BrowserOfPlaywrightsList, string.Empty, StringComparison.Ordinal);
+            }
 
             offenders.AddRange(
                 ProcessSelection.OffencesIn(text)
@@ -86,6 +97,13 @@ internal sealed class NeverByImageNameTests
             $"$all | Where-Object {{ 'chrome.exe' -eq ([string] $_.{nm}) }}   # in a file that runs {get}",
             $"var live = all.Where(p => \"chrome\" == p.Process{nm}); // beside {wmi}",
 
+            // PowerShell's operators that say whether capitals count, on both sides.
+            $"{get} | Where-Object {{ 'example' -ieq $_.Process{nm} }}",
+            $"{get} | Where-Object {{ 'example' -ceq $_.Process{nm} }}",
+            $"{get} | Where-Object {{ $_.Process{nm} -ieq 'example' }}",
+            $"{get} | Where-Object {{ $_.Process{nm} -clike 'ex*' }}",
+            $"{get} | Where-Object {{ $names -icontains $_.Process{nm} }}",
+
             // Neither switch is spelled, so what it selects cannot be read, and that is refused.
             $"{kill} $arguments",
         ];
@@ -120,6 +138,8 @@ internal sealed class NeverByImageNameTests
 
             // A comparison of something else beside a name that is only reported.
             $"{get} | Where-Object {{ $_.Id -eq $wanted }} | ForEach-Object {{ $_.Process{nm} }}",
+            $"{get} | Where-Object {{ $_.Id -ieq $wanted }} | ForEach-Object {{ $_.Process{nm} }}",
+            $"{get} | Where-Object {{ $wanted -ceq $_.Id }} | ForEach-Object {{ $_.Process{nm} }}",
             $"OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);",
         ];
 

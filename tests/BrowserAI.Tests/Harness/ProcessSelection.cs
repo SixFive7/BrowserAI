@@ -33,10 +33,11 @@ internal static class ProcessSelection
 
     /// <summary>
     /// A name compared with an operator that is always a comparison. <c>=</c> is not here:
-    /// <c>name = $p.Name</c> in PowerShell only reports a name, which is allowed.
+    /// <c>name = $p.Name</c> in PowerShell only reports a name, which is allowed. PowerShell writes each of its own also with
+    /// an <c>i</c> or a <c>c</c> in front, for whether capitals count.
     /// </summary>
     private static readonly Regex ComparedName = new(
-        @"(?<![A-Za-z])(Process|Image)?Name\s*(-eq|-ne|-like|-notlike|-match|-notmatch|-in|-contains|==|===|!=)",
+        @"(?<![A-Za-z])(Process|Image)?Name\s*(-[ic]?(eq|ne|like|notlike|match|notmatch|in|contains)|==|===|!=)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         ScanPatience);
 
@@ -45,13 +46,13 @@ internal static class ProcessSelection
     /// <c>-contains</c> one. The name has to be a property of something, because a word that ends in "name" stands there often.
     /// </summary>
     private static readonly Regex ComparedWithName = new(
-        @"(-eq|-ne|-like|-notlike|-match|-notmatch|-contains|-notcontains|==|===|!=)\s*\(*\s*(\[\w+\]\s*)?\$?[\w:]+(\??\.\w+(\(\))?)*\??\.(Process|Image)?Name\b",
+        @"(-[ic]?(eq|ne|like|notlike|match|notmatch|contains|notcontains)|==|===|!=)\s*\(*\s*(\[\w+\]\s*)?\$?[\w:]+(\??\.\w+(\(\))?)*\??\.(Process|Image)?Name\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         ScanPatience);
 
     /// <summary>A name compared inside a query string, where <c>=</c> is a comparison.</summary>
     private static readonly Regex FilteredName = new(
-        @"(?<![A-Za-z])(Process|Image)?Name\s*(=|-eq|-like|-match|\bLIKE\b)",
+        @"(?<![A-Za-z])(Process|Image)?Name\s*(=|-[ic]?(eq|like|match)|\bLIKE\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         ScanPatience);
 
