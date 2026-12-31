@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Net.WebSockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BrowserAI.Page;
@@ -65,51 +66,28 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite opening BrowserAI's own page in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite opening BrowserAI's own page in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
-                }));
-
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = first,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
-            });
+            await page.NavigateAsync(first);
 
             // The page's own script opened its stream: the background counts a tab.
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-            await Assert.That(await evaluateAsync("() => document.querySelector('.version').textContent")).Contains("9.0.0");
-            await Assert.That(await evaluateAsync("() => document.querySelector('h1').textContent")).Contains("Your AI apps");
+            await page.ConnectsAsync(rig);
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('.version').textContent")).Contains("9.0.0");
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('h1').textContent")).Contains("Your AI apps");
 
             // The browser followed the swap: the address bar holds the plain address, and the token is in a cookie
             // that no script can read.
-            await Assert.That(await evaluateAsync("() => 'at=' + location.href")).Contains("at=" + PlainAddressOf(first));
-            await Assert.That(await evaluateAsync("() => 'at=' + location.href")).DoesNotContain(rig.Gate.Token);
-            await Assert.That(await evaluateAsync("() => 'cookies=' + document.cookie + '.'")).DoesNotContain(rig.Gate.Token);
+            await Assert.That(await page.EvaluateAsync("() => 'at=' + location.href")).Contains("at=" + PlainAddressOf(first));
+            await Assert.That(await page.EvaluateAsync("() => 'at=' + location.href")).DoesNotContain(rig.Gate.Token);
+            await Assert.That(await page.EvaluateAsync("() => 'cookies=' + document.cookie + '.'")).DoesNotContain(rig.Gate.Token);
 
             // A button, clicked in the page, posts through the gate: the registration, which the rig's first read
             // refused, is read again, and this time it reads.
             var registration = (FakeRegistration)rig.Registration;
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('button[data-action=\"read-registration\"]') ? 'there' : ''")).Contains("there", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync("() => document.querySelector('button[data-action=\"read-registration\"]') ? 'there' : ''", "there");
 
             var reads = registration.Reads;
 
@@ -123,23 +101,22 @@ internal sealed class PageBrowserTests
                 Clients = [],
             };
 
-            _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]').click(); return 'clicked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]').click(); return 'clicked'; }");
 
             // Until the read arrives or the page says that the gate refused its request, so a refusal fails here
             // at once and not when the hang detector runs out.
-            await Assert.That(await WaitForAsync(async () =>
-                registration.Reads > reads
-                || (await evaluateAsync("() => document.getElementById('banner').hidden ? '' : document.getElementById('banner').textContent"))
-                    .Contains("did not take", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync(
+                "() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)",
+                banner => registration.Reads > reads || banner.Contains("did not take", StringComparison.Ordinal),
+                "the button asks for a read");
             await Assert.That(registration.Reads).IsGreaterThan(reads);
 
             // The answer came back into the page through its stream.
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('main').textContent")).Contains("Read at", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync("() => document.querySelector('main').textContent", "Read at");
 
             // The old tab's close is wrapped, so that a call to it can be seen in a browser that keeps the tab
             // (see the class).
-            _ = await evaluateAsync(
+            _ = await page.EvaluateAsync(
                 "() => { const close = window.close.bind(window); window.close = () => { document.documentElement.dataset.closeAsked = 'yes'; close(); }; return 'wrapped'; }");
 
             // A second Start Menu click: a new tab with a new address. The first tab is told it was replaced and
@@ -155,9 +132,11 @@ internal sealed class PageBrowserTests
             });
 
             // The old tab is gone, or it is still there and its script asked to close it.
+            var tabs = string.Empty;
+
             await Assert.That(await WaitForAsync(async () =>
             {
-                var tabs = await TabsAsync(client, session);
+                tabs = await TabsAsync(client, session);
 
                 if (IndexOf(tabs, PlainAddressOf(first)) is not { } index)
                 {
@@ -166,30 +145,27 @@ internal sealed class PageBrowserTests
 
                 await SelectAsync(client, session, index);
 
-                return (await evaluateAsync("() => 'asked=' + (document.documentElement.dataset.closeAsked ?? 'no')")).Contains("asked=yes", StringComparison.Ordinal);
-            })).IsTrue();
+                return (await page.EvaluateAsync("() => 'asked=' + (document.documentElement.dataset.closeAsked ?? 'no')")).Contains("asked=yes", StringComparison.Ordinal);
+            })).IsTrue().Because($"the old tab was told that it was replaced: {tabs}");
 
             await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
 
             // Asked until the newer tab is in the list: a list made while the old tab closes is refused, and names no tab.
             int? newer = null;
+            var listed = string.Empty;
 
             await Assert.That(await WaitForAsync(async () =>
             {
-                newer = IndexOf(await TabsAsync(client, session), PlainAddressOf(second));
+                newer = IndexOf(listed = await TabsAsync(client, session), PlainAddressOf(second));
                 return newer is not null;
-            })).IsTrue();
+            })).IsTrue().Because(listed);
 
             await SelectAsync(client, session, newer!.Value);
-            await Assert.That(await evaluateAsync("() => document.body.dataset.tab")).Contains("2");
+            await Assert.That(await page.EvaluateAsync("() => document.body.dataset.tab")).Contains("2");
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -211,7 +187,7 @@ internal sealed class PageBrowserTests
         const int Copies = 8;
         const string ReadAt = "() => 'at=' + (document.querySelector('.read-at')?.firstChild.textContent ?? '')";
 
-        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        await InABrowserAsync(browser, async (rig, client, session, page) =>
         {
             var registration = (FakeRegistration)rig.Registration;
 
@@ -227,27 +203,15 @@ internal sealed class PageBrowserTests
 
             var first = await rig.HandOutAsync(PageKind.Setup);
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = first,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
-            });
+            await page.NavigateAsync(first);
 
             // A link of the page opened in a new tab is the plain address with the same number.
             for (var copy = 1; copy < Copies; copy++)
             {
-                _ = await CallAsync(client, "browser_tabs", new JsonObject
-                {
-                    ["action"] = "new",
-                    ["url"] = PlainAddressOf(first),
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite opening one more copy of BrowserAI's own page",
-                });
+                await page.DoAsync("browser_tabs", new JsonObject { ["action"] = "new", ["url"] = PlainAddressOf(first) });
             }
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is Copies)).IsTrue()
-                .Because($"{rig.Page.Tabs?.Connected} of {Copies} copies are connected");
+            await page.ConnectsAsync(rig, Copies);
 
             for (var copy = 0; copy < Copies; copy++)
             {
@@ -256,13 +220,9 @@ internal sealed class PageBrowserTests
                 var reads = registration.Reads;
 
                 // Clicked again while a read is under way, because one asked for then starts none.
-                await Assert.That(await WaitForAsync(async () =>
-                {
-                    _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]')?.click(); return 'clicked'; }");
-                    return registration.Reads > reads;
-                })).IsTrue().Because($"the button of copy {copy} asks for a read");
+                await pressUntilAsync(copy, () => Task.FromResult(registration.Reads > reads));
 
-                await Assert.That(await evaluateAsync("() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)")).Contains("banner=hidden");
+                await Assert.That(await page.EvaluateAsync("() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)")).Contains("banner=hidden");
             }
 
             // One more read, at a time of its own, asked for in the last copy and shown in each. The clock stands still
@@ -271,27 +231,35 @@ internal sealed class PageBrowserTests
 
             var readNow = $"at=Read at {PageWords.ClockToTheSecond(rig.Clock.GetUtcNow())}.";
 
-            await Assert.That(await WaitForAsync(async () =>
-            {
-                _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]')?.click(); return 'clicked'; }");
-                return (await evaluateAsync(ReadAt)).Contains(readNow, StringComparison.Ordinal);
-            })).IsTrue();
+            await pressUntilAsync(Copies - 1, async () => (await page.EvaluateAsync(ReadAt)).Contains(readNow, StringComparison.Ordinal));
 
             for (var copy = 0; copy < Copies; copy++)
             {
                 await SelectAsync(client, session, copy);
-                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(ReadAt)).Contains(readNow, StringComparison.Ordinal))).IsTrue().Because($"copy {copy} is sent what the last one asked for");
+                await page.ShowsAsync(ReadAt, readNow, because: $"copy {copy} is sent what the last one asked for");
             }
 
-            _ = await CallAsync(client, "browser_tabs", new JsonObject
-            {
-                ["action"] = "close",
-                ["index"] = Copies - 1,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite closing one copy of BrowserAI's own page",
-            });
+            await page.DoAsync("browser_tabs", new JsonObject { ["action"] = "close", ["index"] = Copies - 1 });
+            await page.ConnectsAsync(rig, Copies - 1);
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is Copies - 1)).IsTrue();
+            // Presses the button of the copy that is in front until something has come of it. A second press is normal,
+            // and the output says how many there were.
+            async Task pressUntilAsync(int copy, Func<Task<bool>> isDoneAsync)
+            {
+                var (presses, last) = (0, string.Empty);
+
+                await Assert.That(await WaitForAsync(async () =>
+                {
+                    presses++;
+                    last = await page.EvaluateAsync("() => { const button = document.querySelector('button[data-action=\"read-registration\"]'); button?.click(); return button ? 'clicked' : 'no button'; }");
+                    return await isDoneAsync();
+                })).IsTrue().Because($"the button of copy {copy} asks for a read. It was pressed {presses} times, and the last press answered: {last}");
+
+                if (presses > 1)
+                {
+                    await TestContext.Current!.OutputWriter.WriteLineAsync($"the button of copy {copy} was pressed {presses} times");
+                }
+            }
         });
     }
 
@@ -306,24 +274,19 @@ internal sealed class PageBrowserTests
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task InARealBrowserNoOtherServerOfThisPcIsSentThePagesCookie(string browser)
     {
-        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        await InABrowserAsync(browser, async (rig, client, session, page) =>
         {
             using var other = LoopbackSite.Start();
 
             foreach (var url in new[] { await rig.HandOutAsync(), other.Url("elsewhere") })
             {
-                _ = await CallAsync(client, "browser_navigate", new JsonObject
-                {
-                    ["url"] = url,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page, and then another server's on this PC",
-                });
+                await page.NavigateAsync(url);
 
                 // The page connected its stream through the cookie, so the browser has it.
-                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected == (url == other.Url("elsewhere") ? 0 : 1))).IsTrue();
+                await page.ConnectsAsync(rig, url == other.Url("elsewhere") ? 0 : 1);
             }
 
-            await Assert.That(await evaluateAsync("async () => 'asked=' + (await fetch('/events', { credentials: 'include' })).status")).Contains("asked=200");
+            await Assert.That(await page.EvaluateAsync("async () => 'asked=' + (await fetch('/events', { credentials: 'include' })).status")).Contains("asked=200");
 
             var asked = other.Requests.Where(static request => request.Name is "elsewhere" or "events").ToList();
 
@@ -348,23 +311,18 @@ internal sealed class PageBrowserTests
         const string Banner = "() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)";
         const string Said = "The stream is open again.";
 
-        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        await InABrowserAsync(browser, async (rig, client, session, page) =>
         {
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = await rig.HandOutAsync(),
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
-            });
+            await page.NavigateAsync(await rig.HandOutAsync());
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-            await Assert.That(await evaluateAsync(Banner)).Contains("banner=hidden");
+            await page.ConnectsAsync(rig);
+            await Assert.That(await page.EvaluateAsync(Banner)).Contains("banner=hidden");
 
             var port = rig.Gate.Port;
             var eventsAt = rig.Gate.CookiePath + "events";
 
             // The PC's clock is set back an hour, as this tab sees it. The tab asks again after seconds all the same.
-            _ = await evaluateAsync("() => { const real = Date.now; Date.now = () => real() - 3600000; return 'set back'; }");
+            _ = await page.EvaluateAsync("() => { const real = Date.now; Date.now = () => real() - 3600000; return 'set back'; }");
 
             // With nothing said to the tab first, as when the background was ended.
             await rig.Page.DisposeAsync();
@@ -373,7 +331,7 @@ internal sealed class PageBrowserTests
             // Nothing listens on it before the stand-in does, and Windows refuses the tab until then.
             using var kept = SocketTransportOptions.CreateDefaultBoundListenSocket(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
 
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("BrowserAI is not answering this page.", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync(Banner, "BrowserAI is not answering this page.");
 
             var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
@@ -408,11 +366,11 @@ internal sealed class PageBrowserTests
 
             await back.StartAsync();
 
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("keeps this page from staying up to date", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync(Banner, "keeps this page from staying up to date");
 
             takes.SetResult();
 
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Said, StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync(Banner, Said);
         });
     }
 
@@ -428,29 +386,28 @@ internal sealed class PageBrowserTests
     {
         const string Age = "() => 'age=' + document.querySelector('[data-measured-at]')?.textContent";
 
-        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        await InABrowserAsync(browser, async (rig, client, session, page) =>
         {
             // The tab goes by the PC's own time of day.
             rig.Clock.SetTheWallClock(DateTimeOffset.UtcNow - rig.Clock.GetUtcNow());
             rig.Folders.Folders = [new SessionFolder(OpaqueId.Of(session), session, 1024)];
             rig.Folders.At = rig.Clock.GetUtcNow();
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = await rig.HandOutAsync(PageKind.Storage),
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening the storage page of BrowserAI's own page",
-            });
+            await page.NavigateAsync(await rig.HandOutAsync(PageKind.Storage));
 
             var measured = $"age=Measured at {PageWords.ClockToTheSecond(rig.Folders.At)}";
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Age)).Contains(measured + ".", StringComparison.Ordinal))).IsTrue();
+            await page.ConnectsAsync(rig);
+            await page.ShowsAsync(Age, measured);
+
+            // From here on this tab's clocks stand at five seconds after the measurement, however long the browser took to
+            // start and takes to answer.
+            _ = await page.EvaluateAsync("() => { const date = Number(document.querySelector('[data-measured-at]').dataset.measuredAt) + 5000; const count = date - (Date.now() - performance.now()); Date.now = () => date; performance.now = () => count; return 'stands still'; }");
+            await page.ShowsAsync(Age, measured + ".");
 
             // Ten minutes pass for this tab, and the clock is set back an hour meanwhile.
-            _ = await evaluateAsync("() => { const date = Date.now; const count = performance.now.bind(performance); Date.now = () => date() - 3000000; performance.now = () => count() + 600000; return 'set back'; }");
-
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Age)).Contains(measured + ", 10 min ago.", StringComparison.Ordinal))).IsTrue();
+            _ = await page.EvaluateAsync("() => { const date = Date.now(); const count = performance.now(); Date.now = () => date - 3000000; performance.now = () => count + 600000; return 'set back'; }");
+            await page.ShowsAsync(Age, measured + ", 10 min ago.");
         });
     }
 
@@ -465,41 +422,36 @@ internal sealed class PageBrowserTests
     public async Task InARealBrowserAnOpenEntryOfTheChangelogStaysOpenWhenAStateComes(string browser) =>
         await InABrowserAsync(
             browser,
-            async (rig, client, session, evaluateAsync) =>
+            async (rig, client, session, page) =>
             {
-                _ = await CallAsync(client, "browser_navigate", new JsonObject
-                {
-                    ["url"] = await rig.HandOutAsync(PageKind.Changelog),
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite opening the page that says what is new",
-                });
+                await page.NavigateAsync(await rig.HandOutAsync(PageKind.Changelog));
 
-                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+                await page.ConnectsAsync(rig);
 
                 // The states a tab gets as it connects come before the entry is opened.
                 rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
-                _ = await evaluateAsync(
+                _ = await page.EvaluateAsync(
                     "() => { const headline = document.querySelectorAll('details.entry > summary')[1];"
                     + " headline.click(); headline.focus(); document.querySelector('#main > *').dataset.old = 'yes'; return 'opened'; }");
 
                 await drawnAnewAsync(PageBoardTests.Busy());
-                await Assert.That(await evaluateAsync(OpenAndFocus)).Contains("open=<The second.> focus=<The second.>");
+                await Assert.That(await page.EvaluateAsync(OpenAndFocus)).Contains("open=<The second.> focus=<The second.>");
 
                 // A link in the text of the entry, which has no id of its own.
-                _ = await evaluateAsync(
+                _ = await page.EvaluateAsync(
                     "() => { [...document.querySelectorAll('details.entry[open] a')].find((link) => link.textContent === 'its home').focus();"
                     + " document.querySelector('#main > *').dataset.old = 'yes'; return document.activeElement.textContent; }");
 
                 await drawnAnewAsync(PageBoardTests.Snapshot([], []));
-                await Assert.That(await evaluateAsync(OpenAndFocus)).Contains("open=<The second.> focus=<its home>");
+                await Assert.That(await page.EvaluateAsync(OpenAndFocus)).Contains("open=<The second.> focus=<its home>");
 
                 async Task drawnAnewAsync(SessionsSnapshot sessions)
                 {
                     rig.Sessions.Snapshot = sessions;
                     rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
-                    await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
+                    await page.ShowsAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')", "mark=gone");
                 }
             },
             new ChangelogSection("9.0.0", "2026-10-10", "### Fixed\n\n- **The first.** One detail.\n- **The second.** Another detail, with [a page](https://example.invalid/a) and [its home](https://example.invalid/home).\n"));
@@ -531,52 +483,39 @@ internal sealed class PageBrowserTests
 
         await InABrowserAsync(
             browser,
-            async (rig, client, session, evaluateAsync) =>
+            async (rig, client, session, page) =>
             {
                 async Task resizeAsync(int width) =>
-                    _ = await CallAsync(client, "browser_resize", new JsonObject
-                    {
-                        ["width"] = width,
-                        ["height"] = 900,
-                        [SessionToolSurface.SessionParameter] = session,
-                        [SessionToolSurface.WhyParameter] = "the suite giving BrowserAI's own page a narrow and a wide window",
-                    });
+                    await page.ResizeAsync(width, 900);
 
                 async Task hintIsAsync(string expected, string because) =>
-                    await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Hint)).Contains(expected, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because(because);
+                    await page.ShowsAsync(Hint, expected, because: because, patience: TestDefaults.InProcessHang);
 
                 rig.Sessions.Snapshot = PageBoardTests.Busy();
                 rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [new SessionReading(checkout, 0, 405 * MiB, 133 * MiB, 141 * MiB)], 4);
 
                 await resizeAsync(1100);
 
-                _ = await CallAsync(client, "browser_navigate", new JsonObject
-                {
-                    ["url"] = await rig.HandOutAsync(PageKind.Sessions),
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite opening the page that Per session leads to",
-                });
+                await page.NavigateAsync(await rig.HandOutAsync(PageKind.Sessions));
 
-                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+                await page.ConnectsAsync(rig);
 
-                _ = await evaluateAsync($"() => {{ document.getElementById('d-sess-{checkout}-s').click(); return 'opened'; }}");
+                _ = await page.EvaluateAsync($"() => {{ document.getElementById('d-sess-{checkout}-s').click(); return 'opened'; }}");
 
-                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(figures)).Contains("538 MB", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
-                    .Because("the list is all that a narrow window shows");
+                await page.ShowsAsync(figures, "538 MB", because: "the list is all that a narrow window shows", patience: TestDefaults.InProcessHang);
 
                 // 2,080,000 ticks more in two seconds on four processors are 2.6% of the PC.
                 rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 0, 0), [], [new SessionReading(checkout, 2_080_000, 605 * MiB, 133 * MiB, 141 * MiB)], 4);
                 rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
-                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(figures)).Contains("2.6% 738 MB", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
-                    .Because("a new reading reaches the list too");
+                await page.ShowsAsync(figures, "2.6% 738 MB", because: "a new reading reaches the list too", patience: TestDefaults.InProcessHang);
 
                 await hintIsAsync("hints=1 shows=true list=true panel=none", "the first folder link that shows is the list's");
 
                 await resizeAsync(1440);
                 await hintIsAsync("hints=0", "the map shows no folder link until a card is chosen");
 
-                _ = await evaluateAsync($"() => {{ document.getElementById('n-s-{checkout}').click(); return 'chosen'; }}");
+                _ = await page.EvaluateAsync($"() => {{ document.getElementById('n-s-{checkout}').click(); return 'chosen'; }}");
                 await hintIsAsync($"hints=1 shows=true list=false panel=inspect-s-{checkout}", "the chosen card's panel has the only folder link that shows");
 
                 await resizeAsync(1100);
@@ -601,50 +540,38 @@ internal sealed class PageBrowserTests
             + " return 'view=' + (box.height > 0 && box.top >= 0 && box.bottom <= innerHeight) + ' banner=' + (banner.hidden ? 'hidden' : banner.textContent); }";
         const string Said = "banner=Windows did not open the folder ";
 
-        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        await InABrowserAsync(browser, async (rig, client, session, page) =>
         {
             rig.Host.Opens = false;
 
-            _ = await CallAsync(client, "browser_resize", new JsonObject
-            {
-                ["width"] = 1100,
-                ["height"] = 500,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite giving BrowserAI's own page a window lower than the page",
-            });
+            await page.ResizeAsync(1100, 500);
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = await rig.HandOutAsync(),
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
-            });
+            await page.NavigateAsync(await rig.HandOutAsync());
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await page.ConnectsAsync(rig);
 
             // The states a tab gets as it connects come before the press.
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
-            _ = await evaluateAsync(Press);
+            _ = await page.EvaluateAsync(Press);
 
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Said, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue()
-                .Because("the person clicked, and no folder opens");
+            await page.ShowsAsync(Banner, Said, because: "the person clicked, and no folder opens", patience: TestDefaults.InProcessHang);
 
-            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Sessions.Snapshot = PageBoardTests.Busy();
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')")).Contains("mark=gone", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync(Banner)).Contains(Said).Because("a new state can come a moment after the answer");
+            await page.ShowsAsync("() => 'mark=' + (document.querySelector('[data-old]') ? 'kept' : 'gone')", "mark=gone");
+            await Assert.That(await page.EvaluateAsync(Banner)).Contains(Said).Because("a new state can come a moment after the answer");
 
-            await Assert.That(await evaluateAsync("() => { window.scrollTo(0, document.documentElement.scrollHeight); return 'down=' + (window.scrollY > 200); }")).Contains("down=true");
-            await Assert.That(await evaluateAsync(Banner)).Contains("view=true " + Said).Because("the folder buttons stand further down than the top of the page");
+            await Assert.That(await page.EvaluateAsync("() => { window.scrollTo(0, document.documentElement.scrollHeight); return 'down=' + (window.scrollY > 200); }")).Contains("down=true");
+            await Assert.That(await page.EvaluateAsync(Banner)).Contains("view=true " + Said).Because("the folder buttons stand further down than the top of the page");
 
             rig.Host.Opens = true;
-            _ = await evaluateAsync(Press);
+            _ = await page.EvaluateAsync(Press);
 
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains("banner=hidden", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue();
+            await page.ShowsAsync(Banner, "banner=hidden", patience: TestDefaults.InProcessHang);
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
         });
     }
@@ -684,7 +611,7 @@ internal sealed class PageBrowserTests
         static string press(string folder) => $"() => {{ document.getElementById('b-open-folder-{folder}').click(); return 'pressed'; }}";
         static string answered(string folder) => $"() => 'answered=' + !document.getElementById('b-open-folder-{folder}').disabled";
 
-        await InABrowserAsync(browser, async (rig, client, session, evaluateAsync) =>
+        await InABrowserAsync(browser, async (rig, client, session, page) =>
         {
             var lost = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var data = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -696,65 +623,60 @@ internal sealed class PageBrowserTests
 
             rig.Host.Answers = () => answers.Dequeue().Task;
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = await rig.HandOutAsync(),
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's own page the way a person's start does",
-            });
+            await page.NavigateAsync(await rig.HandOutAsync());
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await page.ConnectsAsync(rig);
 
             // The states a tab gets as it connects come before the presses.
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
             // The first press can be cut off here while BrowserAI still has it.
-            _ = await evaluateAsync("() => { const real = fetch; window.fetch = (...request) => { window.fetch = real; return Promise.race([real(...request), new Promise((_, lose) => { window.lose = lose; })]); }; return 'wrapped'; }");
-            _ = await evaluateAsync(press("install"));
+            _ = await page.EvaluateAsync("() => { const real = fetch; window.fetch = (...request) => { window.fetch = real; return Promise.race([real(...request), new Promise((_, lose) => { window.lose = lose; })]); }; return 'wrapped'; }");
+            _ = await page.EvaluateAsync(press("install"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 1)).IsTrue();
-            _ = await evaluateAsync(press("data"));
+            _ = await page.EvaluateAsync(press("data"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
-            _ = await evaluateAsync(press("logs"));
+            _ = await page.EvaluateAsync(press("logs"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 3)).IsTrue();
 
             logs.SetResult(false);
             await isAnsweredAsync("logs");
 
-            var said = await evaluateAsync(Banner);
+            var said = await page.EvaluateAsync(Banner);
 
             await Assert.That(said).Contains("Windows did not open the folder ");
 
             data.SetResult(false);
             await isAnsweredAsync("data");
-            await Assert.That(await evaluateAsync(Banner)).IsEqualTo(said).Because("the first press was answered after the second");
+            await Assert.That(await page.EvaluateAsync(Banner)).IsEqualTo(said).Because("the first press was answered after the second");
 
-            _ = await evaluateAsync("() => { lose(new TypeError('the suite cut this request off')); return 'lost'; }");
+            _ = await page.EvaluateAsync("() => { lose(new TypeError('the suite cut this request off')); return 'lost'; }");
             await isAnsweredAsync("install");
-            await Assert.That(await evaluateAsync(Banner)).IsEqualTo(said).Because("a press before that one got no answer");
+            await Assert.That(await page.EvaluateAsync(Banner)).IsEqualTo(said).Because("a press before that one got no answer");
             lost.SetResult(false);
 
-            _ = await evaluateAsync(press("data"));
+            _ = await page.EvaluateAsync(press("data"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 4)).IsTrue();
-            _ = await evaluateAsync(press("logs"));
+            _ = await page.EvaluateAsync(press("logs"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 5)).IsTrue();
             opened.SetResult(true);
             await isAnsweredAsync("logs");
-            await Assert.That(await evaluateAsync(Banner)).Contains("banner=hidden");
+            await Assert.That(await page.EvaluateAsync(Banner)).Contains("banner=hidden");
             late.SetResult(false);
             await isAnsweredAsync("data");
-            await Assert.That(await evaluateAsync(Banner)).Contains("Windows did not open the folder ").And.Contains("data. Check whether it is still there.");
+            await Assert.That(await page.EvaluateAsync(Banner)).Contains("Windows did not open the folder ").And.Contains("data. Check whether it is still there.");
 
             // The page's last word is its last.
-            _ = await evaluateAsync(press("data"));
+            _ = await page.EvaluateAsync(press("data"));
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 6)).IsTrue();
             rig.Page.Tell(Goodbye);
-            await Assert.That(await WaitForAsync(async () => (await evaluateAsync(Banner)).Contains(Goodbye, StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync(Banner, Goodbye);
             again.SetResult(false);
             await isAnsweredAsync("data");
-            await Assert.That(await evaluateAsync(Banner)).Contains(Goodbye);
+            await Assert.That(await page.EvaluateAsync(Banner)).Contains(Goodbye);
 
             async Task isAnsweredAsync(string folder) =>
-                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(answered(folder))).Contains("answered=true", StringComparison.Ordinal))).IsTrue();
+                await page.ShowsAsync(answered(folder), "answered=true");
         });
     }
 
@@ -764,7 +686,7 @@ internal sealed class PageBrowserTests
     /// </summary>
     private static async Task InABrowserAsync(
         string browser,
-        Func<PageRig, RawStdioClient, string, Func<string, Task<string>>, Task> act,
+        Func<PageRig, RawStdioClient, string, PageInABrowser, Task> act,
         ChangelogSection? changelog = null,
         Func<PageFacts, PageFacts>? facts = null)
     {
@@ -788,34 +710,15 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite opening BrowserAI's own page in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite opening BrowserAI's own page in a headless browser");
 
         try
         {
-            await act(rig, client, session, async function =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
-                })));
+            await act(rig, client, session, page);
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -864,59 +767,30 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite opening BrowserAI's own map in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite opening BrowserAI's own map in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own map shows",
-                }));
-
             // A window wide enough for the map. A narrower one shows a list.
-            _ = await CallAsync(client, "browser_resize", new JsonObject
-            {
-                ["width"] = 1440,
-                ["height"] = 900,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite giving the map the width it is drawn at",
-            });
+            await page.ResizeAsync(1440, 900);
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = address,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's conversations page the way --sessions does",
-            });
+            await page.NavigateAsync(address);
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await page.ConnectsAsync(rig);
 
             // One line from each conversation to BrowserAI, and one on from it to each session and to a
             // conversation's "No browser yet": three conversations, three sessions, one kept, and one with no
             // browser.
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length", "wires=7");
 
             // A click on a session's card shows what it is, and the card keeps the focus.
-            _ = await evaluateAsync($"() => {{ const card = document.getElementById('{node}'); card.focus(); card.click(); return 'clicked'; }}");
+            _ = await page.EvaluateAsync($"() => {{ const card = document.getElementById('{node}'); card.focus(); card.click(); return 'clicked'; }}");
 
-            await Assert.That(await evaluateAsync($"() => 'shown=' + !document.getElementById('inspect-{node[2..]}').hidden")).Contains("shown=true");
-            await Assert.That(await evaluateAsync($"() => 'pressed=' + document.getElementById('{node}').getAttribute('aria-pressed')")).Contains("pressed=true");
+            await Assert.That(await page.EvaluateAsync($"() => 'shown=' + !document.getElementById('inspect-{node[2..]}').hidden")).Contains("shown=true");
+            await Assert.That(await page.EvaluateAsync($"() => 'pressed=' + document.getElementById('{node}').getAttribute('aria-pressed')")).Contains("pressed=true");
 
             // A new state: the session's browser closes.
-            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Sessions.Snapshot = PageBoardTests.Busy(checkoutOpen: false);
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
@@ -927,26 +801,18 @@ internal sealed class PageBrowserTests
             //
             // browser_evaluate answers "### Result" and the value in quotes, so the value is looked for inside the
             // answer.
-            async Task<bool> closedViewDrawnAsync()
-            {
-                var drawn = await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-{node[2..]}').textContent");
+            await page.ShowsAsync(
+                $"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-{node[2..]}').textContent",
+                static drawn => drawn.Contains("mark=gone", StringComparison.Ordinal) && drawn.Contains("No browser open", StringComparison.Ordinal),
+                "the page draws the session with its browser closed");
 
-                return drawn.Contains("mark=gone", StringComparison.Ordinal) && drawn.Contains("No browser open", StringComparison.Ordinal);
-            }
-
-            await Assert.That(await WaitForAsync(closedViewDrawnAsync)).IsTrue();
-
-            await Assert.That(await evaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains($"focus={node}");
-            await Assert.That(await evaluateAsync($"() => 'shown=' + !document.getElementById('inspect-{node[2..]}').hidden")).Contains("shown=true");
-            await Assert.That(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7");
+            await Assert.That(await page.EvaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains($"focus={node}");
+            await Assert.That(await page.EvaluateAsync($"() => 'shown=' + !document.getElementById('inspect-{node[2..]}').hidden")).Contains("shown=true");
+            await Assert.That(await page.EvaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7");
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -1006,54 +872,17 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite pressing a button of BrowserAI's own page in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite pressing a button of BrowserAI's own page in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
-                }));
-
-            async Task mouseAsync(string tool, JsonObject arguments)
-            {
-                arguments[SessionToolSurface.SessionParameter] = session;
-                arguments[SessionToolSurface.WhyParameter] = "the suite pressing a button the way a hand does, held for a while";
-
-                _ = await CallAsync(client, tool, arguments);
-            }
-
             // Wide enough for the map, and low enough that the inspector has to be scrolled.
-            _ = await CallAsync(client, "browser_resize", new JsonObject
-            {
-                ["width"] = 1440,
-                ["height"] = 420,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite giving the page a low window",
-            });
+            await page.ResizeAsync(1440, 420);
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = address,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's conversations page the way --sessions does",
-            });
+            await page.NavigateAsync(address);
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=7", StringComparison.Ordinal))).IsTrue();
+            await page.ConnectsAsync(rig);
+            await page.ShowsAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length", "wires=7");
 
             // The first seconds of the watch are over before anything is pressed: what they find new, and the
             // measurement they start, send states of their own.
@@ -1061,7 +890,7 @@ internal sealed class PageBrowserTests
             await Assert.That(await WaitForAsync(() => rig.Folders.Measured >= 2)).IsTrue();
 
             // The button at the foot of the inspector, scrolled into sight, and where it stands.
-            var read = await evaluateAsync(
+            var read = await page.EvaluateAsync(
                 $"() => {{ document.getElementById('n-s-{checkout}').click(); const box = document.getElementById('inspector'); const pressed = document.getElementById('{button}'); pressed.scrollIntoView({{ block: 'center' }});"
                 + " const at = pressed.getBoundingClientRect(); window.clicked = 'nothing yet';"
                 + " document.addEventListener('click', (event) => { const hit = event.target.closest('button'); window.clicked = hit ? hit.id : 'no button'; }, true);"
@@ -1070,8 +899,8 @@ internal sealed class PageBrowserTests
 
             await Assert.That(MeasureOf(read, "scrolled")).IsGreaterThan(0).Because("an inspector that is not scrolled would stay where it is by itself: " + read);
 
-            await mouseAsync("browser_mouse_move_xy", new JsonObject { ["x"] = MeasureOf(read, "x"), ["y"] = MeasureOf(read, "y") });
-            await mouseAsync("browser_mouse_down", []);
+            await page.DoAsync("browser_mouse_move_xy", new JsonObject { ["x"] = MeasureOf(read, "x"), ["y"] = MeasureOf(read, "y") });
+            await page.DoAsync("browser_mouse_down", []);
 
             // Held: the session's browser closes, and figures read after that follow it.
             rig.Sessions.Snapshot = PageBoardTests.Busy(checkoutOpen: false);
@@ -1079,23 +908,20 @@ internal sealed class PageBrowserTests
             rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 700 * MiB, 77 * MiB, 141 * MiB)], 4);
             rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains("own=777 MB", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent", "own=777 MB");
 
-            await mouseAsync("browser_mouse_up", []);
+            await page.DoAsync("browser_mouse_up", []);
 
-            await Assert.That(await evaluateAsync("() => 'clicked=' + window.clicked")).Contains("clicked=" + button);
+            await Assert.That(await page.EvaluateAsync("() => 'clicked=' + window.clicked")).Contains("clicked=" + button);
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Contains(PageBoardTests.CheckoutRounding))).IsTrue();
 
             // Let go: the state that waited is drawn, and the inspector is where it was.
-            await Assert.That(await WaitForAsync(async () =>
-            {
-                var drawn = await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-s-{checkout}').textContent");
+            await page.ShowsAsync(
+                $"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' ' + document.getElementById('inspect-s-{checkout}').textContent",
+                static drawn => drawn.Contains("mark=gone", StringComparison.Ordinal) && drawn.Contains("No browser open", StringComparison.Ordinal),
+                "the page draws the session with its browser closed");
 
-                return drawn.Contains("mark=gone", StringComparison.Ordinal) && drawn.Contains("No browser open", StringComparison.Ordinal);
-            })).IsTrue();
-
-            var after = await evaluateAsync("() => { const box = document.getElementById('inspector'); return 'scrolled=' + Math.round(box.scrollTop) + ' end=' + Math.round(box.scrollHeight - box.clientHeight); }");
+            var after = await page.EvaluateAsync("() => { const box = document.getElementById('inspector'); return 'scrolled=' + Math.round(box.scrollTop) + ' end=' + Math.round(box.scrollHeight - box.clientHeight); }");
 
             // The panel says other words now, so its foot can be a line higher than it was, and a browser may
             // stand half a pixel off either.
@@ -1106,7 +932,7 @@ internal sealed class PageBrowserTests
             static string finger(string name, int buttons) =>
                 $"window.finger.dispatchEvent(new PointerEvent('{name}', {{ bubbles: true, button: 0, buttons: {buttons}, pointerType: 'touch' }}));";
 
-            Task<string> pressWithAFingerAsync() => evaluateAsync(
+            Task<string> pressWithAFingerAsync() => page.EvaluateAsync(
                 $"() => {{ document.querySelector('#main > *').dataset.old = 'yes'; window.finger = document.getElementById('{button}'); window.clicked = 'nothing yet'; {finger("pointerdown", 1)} return 'pressed'; }}");
 
             async Task stateArrivesAsync(bool checkoutOpen, int own)
@@ -1116,43 +942,36 @@ internal sealed class PageBrowserTests
                 rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [new SessionReading(checkout, 0, 700 * MiB, own * MiB, 141 * MiB)], 4);
                 rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
-                await Assert.That(await WaitForAsync(async () =>
-                    (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains($"own={700 + own} MB", StringComparison.Ordinal))).IsTrue();
+                await page.ShowsAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent", $"own={700 + own} MB");
             }
 
-            Task<bool> stateIsDrawnAsync() => WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone'")).Contains("mark=gone", StringComparison.Ordinal));
+            Task stateIsDrawnAsync() => page.ShowsAsync("() => document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone'", "mark=gone");
 
             _ = await pressWithAFingerAsync();
             await stateArrivesAsync(checkoutOpen: true, own: 78);
 
             // The click comes in a task of its own, a moment after the finger is gone.
-            await Assert.That(await evaluateAsync(
+            await Assert.That(await page.EvaluateAsync(
                 $"async () => {{ {finger("pointerup", 0)} await new Promise((later) => setTimeout(later, 50)); const kept = window.finger.isConnected; window.finger.click(); return 'kept=' + kept + ' clicked=' + window.clicked; }}"))
                 .Contains("kept=true clicked=" + button);
             await Assert.That(await WaitForAsync(() => rig.Host.Opened.Count is 2)).IsTrue();
-            await Assert.That(await stateIsDrawnAsync()).IsTrue();
+            await stateIsDrawnAsync();
 
             // A finger that made no click holds the page back no longer than one can take.
             _ = await pressWithAFingerAsync();
             await stateArrivesAsync(checkoutOpen: false, own: 79);
-            _ = await evaluateAsync($"() => {{ {finger("pointerup", 0)} return 'let go'; }}");
-            await Assert.That(await stateIsDrawnAsync()).IsTrue();
+            _ = await page.EvaluateAsync($"() => {{ {finger("pointerup", 0)} return 'let go'; }}");
+            await stateIsDrawnAsync();
 
             // A reading without the session: it runs nothing any more, and its last figures go.
             rig.Usage.Reading = new UsageReading(new ProcessCounters(0, 46 * MiB, 30 * MiB), [], [], 4);
             rig.Clock.Advance(BrowserAI.Page.PageService.UsageInterval);
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent")).Contains("own=Not running", StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because("a session that the last reading does not have uses nothing any more");
+            await page.ShowsAsync($"() => 'own=' + document.querySelector('[data-usage=\"{UsageContent.SessionKey(checkout, "own")}\"]').textContent", "own=Not running", because: "a session that the last reading does not have uses nothing any more", patience: TestDefaults.InProcessHang);
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -1205,54 +1024,32 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite selecting text on BrowserAI's own page in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite selecting text on BrowserAI's own page in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own page shows",
-                }));
-
-            Task<string> stateOfThePageAsync() => evaluateAsync(
+            Task<string> stateOfThePageAsync() => page.EvaluateAsync(
                 "() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' selected=<' + getSelection().toString() + '>'");
 
             async Task shownAsync(UpdateHoldSnapshot snapshot, string condition)
             {
                 holds.Snapshot = snapshot;
                 rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
-                await Assert.That(await WaitForAsync(async () => (await evaluateAsync($"() => 'there=' + ({condition})")).Contains("there=true", StringComparison.Ordinal))).IsTrue();
+                await page.ShowsAsync($"() => 'there=' + ({condition})", "there=true");
             }
 
             static string endsAt(DateTimeOffset moment) =>
                 $"document.querySelector('#hidden [data-ends-at]').dataset.endsAt === '{moment.ToUnixTimeMilliseconds()}'";
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = address,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's update page the way a notification does",
-            });
+            await page.NavigateAsync(address);
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+            await page.ConnectsAsync(rig);
 
             // A minute on, the states a tab is sent as it connects are behind it.
             closes += TimeSpan.FromMinutes(1);
             await shownAsync(held(closes, Notes), endsAt(closes));
 
-            _ = await evaluateAsync(
+            _ = await page.EvaluateAsync(
                 "() => { document.querySelector('#main > *').dataset.old = 'yes';"
                 + $" const words = [...document.querySelectorAll('#hidden .sub')].find((line) => line.textContent === '{Notes}').firstChild;"
                 + " getSelection().setBaseAndExtent(words, 'Reads '.length, words, 'Reads the release'.length); return 'selected'; }");
@@ -1277,11 +1074,7 @@ internal sealed class PageBrowserTests
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -1312,54 +1105,27 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite reading BrowserAI's own folder links in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite reading BrowserAI's own folder links in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading BrowserAI's own folder links",
-                }));
+            await page.NavigateAsync(address);
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = address,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's home the way a person's start does",
-            });
+            await page.ConnectsAsync(rig);
 
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-
-            await Assert.That(await evaluateAsync("() => 'links=' + document.querySelectorAll('a[data-link=\"open-folder\"]').length")).Contains("links=3");
-            await Assert.That(await evaluateAsync("() => document.querySelector('a[data-link]').getAttribute('href')"))
+            await Assert.That(await page.EvaluateAsync("() => 'links=' + document.querySelectorAll('a[data-link=\"open-folder\"]').length")).Contains("links=3");
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('a[data-link]').getAttribute('href')"))
                 .Contains($"browserai-test:open-folder?folder=install&t={rig.Gate.Token}");
 
             // The script's one line, under the row that holds the first link, and only one.
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => 'hints=' + document.querySelectorAll('.link-hint').length")).Contains("hints=1", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync("() => document.querySelector('.link-hint').textContent")).Contains(PageContent.LinkHint);
-            await Assert.That(await evaluateAsync("() => 'under=' + (document.querySelector('a[data-link]').closest('.btn-row').nextElementSibling === document.querySelector('.link-hint'))"))
+            await page.ShowsAsync("() => 'hints=' + document.querySelectorAll('.link-hint').length", "hints=1");
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('.link-hint').textContent")).Contains(PageContent.LinkHint);
+            await Assert.That(await page.EvaluateAsync("() => 'under=' + (document.querySelector('a[data-link]').closest('.btn-row').nextElementSibling === document.querySelector('.link-hint'))"))
                 .Contains("under=true");
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -1402,116 +1168,76 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite reading the lines of BrowserAI's own map in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite reading the lines of BrowserAI's own map in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own map draws",
-                }));
-
-            async Task pressAsync(string key) =>
-                _ = await CallAsync(client, "browser_press_key", new JsonObject
-                {
-                    ["key"] = key,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite moving between the map's cards the way a keyboard does",
-                });
+            Task pressAsync(string key) => page.DoAsync("browser_press_key", new JsonObject { ["key"] = key });
 
             async Task openAsync(string url)
             {
-                _ = await CallAsync(client, "browser_navigate", new JsonObject
-                {
-                    ["url"] = url,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's conversations page",
-                });
+                await page.NavigateAsync(url);
 
-                await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
+                await page.ConnectsAsync(rig);
             }
 
-            _ = await CallAsync(client, "browser_resize", new JsonObject
-            {
-                ["width"] = 1440,
-                ["height"] = 900,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite giving the map the width it is drawn at",
-            });
+            await page.ResizeAsync(1440, 900);
 
             await openAsync(address);
 
             // The script draws the lines in one go, labels and all, so once there is one line the count is read at
             // once and not waited for. Five lines on from BrowserAI, each named: a closed browser, a window and a
             // hidden one for the first conversation, the second's "No browser yet", and the kept session.
-            await Assert.That(await WaitForAsync(async () =>
-                !(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=0", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync("() => 'labels=' + document.querySelectorAll('#wires .lab').length")).Contains("labels=5");
-            await Assert.That(await evaluateAsync("() => [...document.querySelectorAll('#wires .lab text')].map((text) => text.textContent).sort().join('|')"))
+            await page.ShowsAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length", static answer => answer.Contains("wires=", StringComparison.Ordinal) && !answer.Contains("wires=0", StringComparison.Ordinal), "the page draws lines");
+            await Assert.That(await page.EvaluateAsync("() => 'labels=' + document.querySelectorAll('#wires .lab').length")).Contains("labels=5");
+            await Assert.That(await page.EvaluateAsync("() => [...document.querySelectorAll('#wires .lab text')].map((text) => text.textContent).sort().join('|')"))
                 .Contains("Hidden|Kept|No browser|No browser|On screen");
 
             // The first conversation's half carries one strand for each of its three states.
-            await Assert.That(await evaluateAsync("() => 'strands=' + document.querySelectorAll('#wires .route[data-part=\"left\"][data-row=\"c-401-0\"] path.wire').length")).Contains("strands=3");
-            await Assert.That(await evaluateAsync("() => [...document.querySelectorAll('#wires .route[data-part=\"left\"][data-row=\"c-401-0\"] path.wire')].map((wire) => wire.getAttribute('class')).join('|')"))
+            await Assert.That(await page.EvaluateAsync("() => 'strands=' + document.querySelectorAll('#wires .route[data-part=\"left\"][data-row=\"c-401-0\"] path.wire').length")).Contains("strands=3");
+            await Assert.That(await page.EvaluateAsync("() => [...document.querySelectorAll('#wires .route[data-part=\"left\"][data-row=\"c-401-0\"] path.wire')].map((wire) => wire.getAttribute('class')).join('|')"))
                 .Contains("wire w|wire h|wire c");
-            await Assert.That(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=9");
+            await Assert.That(await page.EvaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=9");
 
             // The legend draws a sample of each of the four lines, with its word.
-            await Assert.That(await evaluateAsync("() => [...document.querySelectorAll('.legend-row svg.sample')].map((box) => box.dataset.sample + ':' + box.querySelectorAll('path.wire').length + ':' + box.querySelectorAll('.lab').length).join('|')"))
+            await Assert.That(await page.EvaluateAsync("() => [...document.querySelectorAll('.legend-row svg.sample')].map((box) => box.dataset.sample + ':' + box.querySelectorAll('path.wire').length + ':' + box.querySelectorAll('.lab').length).join('|')"))
                 .Contains("w:1:1|h:1:1|c:1:1|k:1:1");
 
             // A card chosen: the inspector points at it.
-            _ = await evaluateAsync("() => { document.getElementById('n-c-401-0').click(); return 'clicked'; }");
+            _ = await page.EvaluateAsync("() => { document.getElementById('n-c-401-0').click(); return 'clicked'; }");
 
-            await Assert.That(await evaluateAsync("() => 'pointing=' + document.getElementById('inspector').classList.contains('pointing')")).Contains("pointing=true");
+            await Assert.That(await page.EvaluateAsync("() => 'pointing=' + document.getElementById('inspector').classList.contains('pointing')")).Contains("pointing=true");
 
             // The arrow keys move between cards: right from a conversation is BrowserAI, and right again a session
             // of that conversation's row.
-            _ = await evaluateAsync("() => { document.getElementById('n-c-401-0').focus(); return 'focused'; }");
+            _ = await page.EvaluateAsync("() => { document.getElementById('n-c-401-0').focus(); return 'focused'; }");
             await pressAsync("ArrowRight");
 
-            await Assert.That(await evaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-hub");
+            await Assert.That(await page.EvaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-hub");
 
             await pressAsync("ArrowRight");
 
-            await Assert.That(await evaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-s-");
+            await Assert.That(await page.EvaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-s-");
 
             // An address that names a session opens with that session chosen, and a new state keeps it. The page's
             // script has run by the time the navigation returns.
             await openAsync(address + "&id=" + pricing);
 
-            await Assert.That(await evaluateAsync($"() => 'shown=' + !document.getElementById('inspect-s-{pricing}').hidden + ',pressed=' + document.getElementById('n-s-{pricing}').getAttribute('aria-pressed')"))
+            await Assert.That(await page.EvaluateAsync($"() => 'shown=' + !document.getElementById('inspect-s-{pricing}').hidden + ',pressed=' + document.getElementById('n-s-{pricing}').getAttribute('aria-pressed')"))
                 .Contains("shown=true,pressed=true");
 
-            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Sessions.Snapshot = ConversationsMapTests.Mixed(historyOpen: true);
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('[data-old]') ? 'old' : 'replaced'")).Contains("replaced", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync($"() => 'shown=' + !document.getElementById('inspect-s-{pricing}').hidden + ',pressed=' + document.getElementById('n-s-{pricing}').getAttribute('aria-pressed')"))
+            await page.ShowsAsync("() => document.querySelector('[data-old]') ? 'old' : 'replaced'", "replaced");
+            await Assert.That(await page.EvaluateAsync($"() => 'shown=' + !document.getElementById('inspect-s-{pricing}').hidden + ',pressed=' + document.getElementById('n-s-{pricing}').getAttribute('aria-pressed')"))
                 .Contains("shown=true,pressed=true");
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -1563,61 +1289,26 @@ internal sealed class PageBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite reading BrowserAI's own map of forty rows in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite reading BrowserAI's own map of forty rows in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite measuring BrowserAI's own map",
-                }));
+            Task pressAsync(string key) => page.DoAsync("browser_press_key", new JsonObject { ["key"] = key });
 
-            async Task pressAsync(string key) =>
-                _ = await CallAsync(client, "browser_press_key", new JsonObject
-                {
-                    ["key"] = key,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite moving between the map's cards the way a keyboard does",
-                });
+            await page.ResizeAsync(1440, 900);
 
-            _ = await CallAsync(client, "browser_resize", new JsonObject
-            {
-                ["width"] = 1440,
-                ["height"] = 900,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite giving the map the width it is drawn at",
-            });
+            await page.NavigateAsync(address);
 
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = address,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's conversations page",
-            });
-
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-            await Assert.That(await WaitForAsync(async () =>
-                !(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains("wires=0", StringComparison.Ordinal))).IsTrue();
+            await page.ConnectsAsync(rig);
+            await page.ShowsAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length", static answer => answer.Contains("wires=", StringComparison.Ordinal) && !answer.Contains("wires=0", StringComparison.Ordinal), "the page draws lines");
 
             // Three rows: the map's width and height, and a map that fits the window.
-            var atThree = await evaluateAsync(MapMeasure);
+            var atThree = await page.EvaluateAsync(MapMeasure);
 
             await Assert.That(atThree).Contains("map=grid list=none tall=false");
 
             // Forty rows, as the tab's next state.
-            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Sessions.Snapshot = forty;
             rig.Clock.Advance(BrowserAI.Page.PageService.HoldsWatchPeriod);
@@ -1626,18 +1317,16 @@ internal sealed class PageBrowserTests
             // measurement that the first draw started sends a state of its own when it is in. The state is told by
             // its last session, which the map and the list both name, so a page that draws no map fails below and
             // not by running out of time here.
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' forty=' + document.getElementById('main').innerHTML.includes('{lastHeld}')"))
-                    .Contains("mark=gone forty=true", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync("() => 'rows=' + document.querySelectorAll('.map-rows > .left').length + '.'")).Contains("rows=40.");
+            await page.ShowsAsync($"() => (document.querySelector('[data-old]') ? 'mark=kept' : 'mark=gone') + ' forty=' + document.getElementById('main').innerHTML.includes('{lastHeld}')", "mark=gone forty=true");
+            await Assert.That(await page.EvaluateAsync("() => 'rows=' + document.querySelectorAll('.map-rows > .left').length + '.'")).Contains("rows=40.");
 
             // A strand for each state of each conversation, a line on from BrowserAI to each session and to each
             // "No browser yet", and a word on each of those.
-            await Assert.That(await evaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains($"wires={strands + named}");
-            await Assert.That(await evaluateAsync("() => 'labels=' + document.querySelectorAll('#wires .lab').length")).Contains($"labels={named}");
+            await Assert.That(await page.EvaluateAsync("() => 'wires=' + document.querySelectorAll('#wires path.wire').length")).Contains($"wires={strands + named}");
+            await Assert.That(await page.EvaluateAsync("() => 'labels=' + document.querySelectorAll('#wires .lab').length")).Contains($"labels={named}");
 
             // Still the map, no wider than at three rows and taller, and no page wider than the window.
-            var atForty = await evaluateAsync(MapMeasure);
+            var atForty = await page.EvaluateAsync(MapMeasure);
 
             await Assert.That(atForty).Contains("map=grid list=none tall=true");
             await Assert.That(atForty).Contains("wider=false");
@@ -1647,40 +1336,36 @@ internal sealed class PageBrowserTests
 
             // Each row's two cards on one row, the rows down the page in order, and BrowserAI's column beside
             // every one of them.
-            await Assert.That(await evaluateAsync(MapRows)).Contains("rows=40 misplaced=0 column=every");
+            await Assert.That(await page.EvaluateAsync(MapRows)).Contains("rows=40 misplaced=0 column=every");
 
             // A click on BrowserAI's column far below its card chooses BrowserAI.
-            _ = await evaluateAsync("() => { document.querySelector('.hub-cell').click(); return 'clicked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('.hub-cell').click(); return 'clicked'; }");
 
-            await Assert.That(await evaluateAsync("() => 'shown=' + !document.getElementById('inspect-hub').hidden + ',pressed=' + document.getElementById('n-hub').getAttribute('aria-pressed')"))
+            await Assert.That(await page.EvaluateAsync("() => 'shown=' + !document.getElementById('inspect-hub').hidden + ',pressed=' + document.getElementById('n-hub').getAttribute('aria-pressed')"))
                 .Contains("shown=true,pressed=true");
 
             // The page scrolled to its last row, and a session chosen of the last conversation that has one.
-            _ = await evaluateAsync("() => { const rows = document.querySelectorAll('.map-rows > .right'); rows[rows.length - 1].scrollIntoView({ block: 'end' }); return 'scrolled'; }");
-            _ = await evaluateAsync($"() => {{ document.querySelector('.right[data-row=\"{last.Key}\"] .node').click(); return 'clicked'; }}");
+            _ = await page.EvaluateAsync("() => { const rows = document.querySelectorAll('.map-rows > .right'); rows[rows.length - 1].scrollIntoView({ block: 'end' }); return 'scrolled'; }");
+            _ = await page.EvaluateAsync($"() => {{ document.querySelector('.right[data-row=\"{last.Key}\"] .node').click(); return 'clicked'; }}");
 
-            await Assert.That(await evaluateAsync(InView)).Contains("scrolled=true hub=in inspector=in pointing=true");
+            await Assert.That(await page.EvaluateAsync(InView)).Contains("scrolled=true hub=in inspector=in pointing=true");
 
             // Right into BrowserAI's column from a conversation at the bottom of the window, far below BrowserAI's
             // own card at its top, and right again: one of that conversation's sessions, and not the row nearest
             // the card.
-            _ = await evaluateAsync($"() => {{ const card = document.getElementById('n-{middle.Key}'); card.scrollIntoView({{ block: 'end' }}); card.focus({{ preventScroll: true }}); return 'focused'; }}");
+            _ = await page.EvaluateAsync($"() => {{ const card = document.getElementById('n-{middle.Key}'); card.scrollIntoView({{ block: 'end' }}); card.focus({{ preventScroll: true }}); return 'focused'; }}");
             await pressAsync("ArrowRight");
 
-            await Assert.That(await evaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-hub");
+            await Assert.That(await page.EvaluateAsync("() => 'focus=' + (document.activeElement ? document.activeElement.id : '')")).Contains("focus=n-hub");
 
             await pressAsync("ArrowRight");
 
-            await Assert.That(await evaluateAsync("() => { const cell = document.activeElement ? document.activeElement.closest('[data-row]') : null; return 'row=' + (cell ? cell.dataset.row : '') + '.'; }"))
+            await Assert.That(await page.EvaluateAsync("() => { const cell = document.activeElement ? document.activeElement.closest('[data-row]') : null; return 'row=' + (cell ? cell.dataset.row : '') + '.'; }"))
                 .Contains($"row={middle.Key}.");
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the page suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
 
@@ -1775,12 +1460,20 @@ internal sealed class PageBrowserTests
         return null;
     }
 
-    private static async Task<bool> WaitForAsync(Func<bool> condition) =>
-        await WaitForAsync(() => Task.FromResult(condition()));
+    private static Task<bool> WaitForAsync(
+        Func<bool> condition,
+        [CallerArgumentExpression(nameof(condition))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        Waits.WaitForAsync(condition, TestDefaults.BrowserHang, what, file, line);
 
-    /// <summary>Waits for a condition for <paramref name="bound"/>, or for as long as a whole conversation with a browser may take.</summary>
-    private static Task<bool> WaitForAsync(Func<Task<bool>> condition, TimeSpan? bound = null) =>
-        Waits.WaitForAsync(condition, bound ?? TestDefaults.BrowserHang);
+    /// <summary>Waits for a condition for as long as a whole conversation with a browser may take.</summary>
+    private static Task<bool> WaitForAsync(
+        Func<Task<bool>> condition,
+        [CallerArgumentExpression(nameof(condition))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        Waits.WaitForAsync(condition, TestDefaults.BrowserHang, what, file, line);
 
     /// <summary>What holds the update, as the test sets it.</summary>
     private sealed class SetHolds : IUpdateHolds

@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text.Json.Nodes;
 using BrowserAI.Page;
 using BrowserAI.Runtime;
-using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -49,63 +47,36 @@ internal sealed class HomeBrowserTests
 
         _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-        _ = await CallAsync(client, SessionToolSurface.Init, new JsonObject
-        {
-            ["directory"] = session,
-            ["purpose"] = "the suite opening BrowserAI's own home in a headless browser",
-            ["browser"] = browser,
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var page = await PageInABrowser.OpenAsync(client, session, browser, "the suite opening BrowserAI's own home in a headless browser");
 
         try
         {
-            async Task<string> evaluateAsync(string function) =>
-                LinesOf(await CallAsync(client, "browser_evaluate", new JsonObject
-                {
-                    ["function"] = function,
-                    [SessionToolSurface.SessionParameter] = session,
-                    [SessionToolSurface.WhyParameter] = "the suite reading what BrowserAI's own home shows",
-                }));
-
-            _ = await CallAsync(client, "browser_navigate", new JsonObject
-            {
-                ["url"] = address,
-                [SessionToolSurface.SessionParameter] = session,
-                [SessionToolSurface.WhyParameter] = "the suite opening BrowserAI's home the way a Start Menu click does",
-            });
-
-            await Assert.That(await WaitForAsync(() => rig.Page.Tabs?.Connected is 1)).IsTrue();
-            await Assert.That(await evaluateAsync("() => document.querySelector('[data-usage=\"own\"]').textContent")).Contains("46 MB");
+            await page.NavigateAsync(address);
+            await page.ConnectsAsync(rig);
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('[data-usage=\"own\"]').textContent")).Contains("46 MB");
 
             // The draw also starts a measurement of the folders, and its result draws the page again.
             // It has to be in before the mark below, or the test sees a redraw that no reading caused.
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.getElementById('card-storage').textContent")).Contains("No session folder yet", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync("() => document.getElementById('card-storage').textContent", "No session folder yet");
 
             // The page's first check of the update and the sessions, a second in, also sends a new
             // state. That one has to be drawn too before the mark.
-            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.first = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.first = 'yes'; return 'marked'; }");
 
             rig.Clock.Advance(PageService.UsageInterval);
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('[data-first]') ? 'old' : 'replaced'")).Contains("replaced", StringComparison.Ordinal))).IsTrue();
+            await page.ShowsAsync("() => document.querySelector('[data-first]') ? 'old' : 'replaced'", "replaced");
 
             // 0.4 s of CPU in two seconds on four processors. The figure changes and the page is not
             // drawn again.
-            _ = await evaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
+            _ = await page.EvaluateAsync("() => { document.querySelector('#main > *').dataset.old = 'yes'; return 'marked'; }");
 
             rig.Usage.Reading = new UsageReading(new ProcessCounters(4_000_000, 52 * 1024 * 1024, 30 * 1024 * 1024), [], [], 4);
             rig.Clock.Advance(PageService.UsageInterval);
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('[data-usage=\"cpu\"]').textContent + ' ' + document.querySelector('[data-usage=\"own\"]').textContent"))
-                    .Contains("5.0% 52 MB", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync("() => document.querySelector('[data-old]') ? 'kept' : 'replaced'")).Contains("kept");
-            await Assert.That(await evaluateAsync("() => 'paths=' + document.querySelectorAll('[data-usage-chart=\"cpu\"] svg path').length")).DoesNotContain("paths=0");
+            await page.ShowsAsync("() => document.querySelector('[data-usage=\"cpu\"]').textContent + ' ' + document.querySelector('[data-usage=\"own\"]').textContent", "5.0% 52 MB");
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('[data-old]') ? 'kept' : 'replaced'")).Contains("kept");
+            await Assert.That(await page.EvaluateAsync("() => 'paths=' + document.querySelectorAll('[data-usage-chart=\"cpu\"] svg path').length")).DoesNotContain("paths=0");
 
             // A reading that Windows would not give takes the place of the figures and of the card's sentence, and the
             // next one that it gives puts them back.
@@ -118,17 +89,15 @@ internal sealed class HomeBrowserTests
                 rig.Usage.Reading = reading;
                 rig.Clock.Advance(PageService.UsageInterval);
 
-                await Assert.That(await WaitForAsync(async () =>
-                    (await evaluateAsync("() => document.querySelector('[data-usage=\"own\"]').textContent + ' ' + document.getElementById('usage-caption').textContent"))
-                        .Contains(shown, StringComparison.Ordinal), TestDefaults.InProcessHang)).IsTrue().Because("the figure and the card's sentence follow a reading at once, and this one says: " + shown);
+                await page.ShowsAsync("() => document.querySelector('[data-usage=\"own\"]').textContent + ' ' + document.getElementById('usage-caption').textContent", shown, because: "the figure and the card's sentence follow a reading at once, and this one says: " + shown, patience: TestDefaults.InProcessHang);
             }
 
-            await Assert.That(await evaluateAsync("() => document.querySelector('[data-old]') ? 'kept' : 'replaced'")).Contains("kept");
+            await Assert.That(await page.EvaluateAsync("() => document.querySelector('[data-old]') ? 'kept' : 'replaced'")).Contains("kept");
 
             // The notice folds and its action is sent. The fold is paused, so the new state arrives
             // while it still folds.
-            await Assert.That(await evaluateAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'")).Contains("notice");
-            await Assert.That(await evaluateAsync("() => { document.getElementById('b-dismiss-updated').click(); const folding = document.getElementById('fold-updated').getAnimations(); folding.forEach((animation) => animation.pause()); return 'folding=' + folding.length; }"))
+            await Assert.That(await page.EvaluateAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'")).Contains("notice");
+            await Assert.That(await page.EvaluateAsync("() => { document.getElementById('b-dismiss-updated').click(); const folding = document.getElementById('fold-updated').getAnimations(); folding.forEach((animation) => animation.pause()); return 'folding=' + folding.length; }"))
                 .DoesNotContain("folding=0").Because("the notice folds away with a transition, which a reduced-motion setting would switch off");
 
             // The record is written after the state went to every tab, so a reading sent after this
@@ -139,31 +108,18 @@ internal sealed class HomeBrowserTests
             rig.Usage.Reading = new UsageReading(new ProcessCounters(8_000_000, 61 * 1024 * 1024, 30 * 1024 * 1024), [], [], 4);
             rig.Clock.Advance(PageService.UsageInterval);
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.querySelector('[data-usage=\"own\"]').textContent")).Contains("61 MB", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'"))
+            await page.ShowsAsync("() => document.querySelector('[data-usage=\"own\"]').textContent", "61 MB");
+            await Assert.That(await page.EvaluateAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'"))
                 .Contains("notice").Because("a state that arrives while the notice folds waits for the fold to finish");
 
-            _ = await evaluateAsync("() => { document.getElementById('fold-updated').getAnimations().forEach((animation) => animation.finish()); return 'finished'; }");
+            _ = await page.EvaluateAsync("() => { document.getElementById('fold-updated').getAnimations().forEach((animation) => animation.finish()); return 'finished'; }");
 
-            await Assert.That(await WaitForAsync(async () =>
-                (await evaluateAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'")).Contains("none", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(await evaluateAsync("() => document.getElementById('banner').hidden ? 'quiet' : document.getElementById('banner').textContent")).Contains("quiet");
+            await page.ShowsAsync("() => document.getElementById('fold-updated') ? 'notice' : 'none'", "none");
+            await Assert.That(await page.EvaluateAsync("() => document.getElementById('banner').hidden ? 'quiet' : document.getElementById('banner').textContent")).Contains("quiet");
         }
         finally
         {
-            _ = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
-            {
-                ["directory"] = session,
-                [SessionToolSurface.WhyParameter] = "the home suite finished with its session",
-            });
+            await page.EndAsync();
         }
     }
-
-    private static async Task<bool> WaitForAsync(Func<bool> condition) =>
-        await WaitForAsync(() => Task.FromResult(condition()));
-
-    /// <summary>Waits for a condition for <paramref name="bound"/>, or for as long as a whole conversation with a browser may take.</summary>
-    private static Task<bool> WaitForAsync(Func<Task<bool>> condition, TimeSpan? bound = null) =>
-        Waits.WaitForAsync(condition, bound ?? TestDefaults.BrowserHang);
 }
