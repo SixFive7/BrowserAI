@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -22,8 +24,9 @@ namespace BrowserAI.Tests;
 /// <para>
 /// A test that no window opened also passes when no browser started. So a control child without the
 /// switches runs beside the product's child and has to show the window, and the product's child is
-/// read only after that. Chromium 154 opens the window headless too, so nothing shows on the
-/// screen. See <c>internals/facts/chromium.md</c>.
+/// read only after that. The control signs in when the product's child shows the page behind its own
+/// sign-in, so the product's child has had longer. Chromium 154 opens the window headless too, so
+/// nothing shows on the screen. See <c>internals/facts/chromium.md</c>.
 /// </para>
 /// </remarks>
 internal sealed class PasswordPromptTests
@@ -62,25 +65,31 @@ internal sealed class PasswordPromptTests
             .IsEquivalentTo([.. BrowserConfiguration.ChromiumArguments, BrowserConfiguration.AcceptLanguageSwitch + BrowserConfiguration.HostLocale]);
         await Assert.That(await ArgumentsOfAsync(control)).DoesNotContain("--enable-automation");
 
+        // By its own name as well: the list above comes from the product, so a switch that the product lost is in neither.
+        await Assert.That(await ArgumentsOfAsync(product)).Contains("--enable-automation");
+
         // The browsers are up before anything is counted. A child answers `initialize` without starting
         // a browser, so every window of the browser would count as new otherwise.
-        await Assert.That(await NavigateAsync(product, site)).IsTrue();
-        await Assert.That(await NavigateAsync(control, site)).IsTrue();
+        await NavigateAsync(product, site, "product");
+        await NavigateAsync(control, site, "control");
 
         var productBefore = WindowsOf(product);
+
+        await SignInAsync(product, site, "product");
+
+        // Read here and not before the product's sign-in, so that a window the control opened late for another reason is
+        // not taken for the one its sign-in opens.
         var controlBefore = WindowsOf(control);
+        var signsIn = Stopwatch.StartNew();
 
-        await Assert.That(await SubmitAsync(product)).IsTrue();
-        await Assert.That(await SubmitAsync(control)).IsTrue();
+        await SignInAsync(control, site, "control");
 
-        // Without a POST from each child there is no prompt to see. A child can answer the submit before its POST
-        // has come in.
-        await WaitUntilAsync(() => site.Posts >= 2, "the two children never sent their two POSTs", LaunchPatience);
-        await Assert.That(site.Posts).IsEqualTo(2);
-
-        // The control is the clock: the product's child is read once the control has its window, so it
-        // has had at least as long. LaunchPatience is a hang detector only.
+        // The control is the clock: the product's child is read once the control has its window, and it was behind its
+        // sign-in before the control began. LaunchPatience is a hang detector only.
         var appeared = await NewWindowAsync(control, controlBefore, LaunchPatience);
+
+        await (TestContext.Current?.OutputWriter.WriteLineAsync(
+            $"The control had its window {signsIn.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after it began to sign in: {string.Join("; ", appeared.Select(Named))}") ?? Task.CompletedTask);
 
         await Assert.That(appeared.Count)
             .IsGreaterThan(0)
@@ -90,8 +99,7 @@ internal sealed class PasswordPromptTests
 
         await Assert.That(string.Join(
             Environment.NewLine,
-            leaked.Select(window =>
-                $"the product child opened a window: handle 0x{window.ToString("X", CultureInfo.InvariantCulture)}, class '{TopLevelWindows.ClassNameOf(window)}', title '{MessageWindows.TitleOf(window)}'")))
+            leaked.Select(static window => $"the product child opened a window: {Named(window)}")))
             .IsEmpty()
             .Because($"a sign-in POST must open nothing in front of the caller; the control opened {appeared.Count.ToString(CultureInfo.InvariantCulture)}");
     }
@@ -172,37 +180,57 @@ internal sealed class PasswordPromptTests
             options.Environment,
             LaunchPatience);
 
-        _ = await child.InitializeAsync("2025-11-25");
-        return child;
-    }
-
-    /// <summary>Navigates to the login form, which is also what starts the browser.</summary>
-    private static async Task<bool> NavigateAsync(RawStdioClient child, LoginSite site)
-    {
-        var navigated = await child.RoundTripAsync("tools/call", new JsonObject
+        try
         {
-            ["name"] = "browser_navigate",
-            ["arguments"] = new JsonObject { ["url"] = site.Url },
-        });
-
-        return (bool?)navigated["isError"] is not true;
-    }
-
-    private static async Task<bool> SubmitAsync(RawStdioClient child)
-    {
-        var filled = await child.RoundTripAsync("tools/call", new JsonObject
+            _ = await child.InitializeAsync("2025-11-25");
+            return child;
+        }
+        catch
         {
-            ["name"] = "browser_evaluate",
-            ["arguments"] = new JsonObject
-            {
-                ["function"] = "() => { document.querySelector('#username').value = 'probe-user';"
-                    + " document.querySelector('#password').value = 'Sup3rSecret!probe';"
-                    + " document.querySelector('form').submit(); return 'submitted'; }",
-            },
-        });
-
-        return (bool?)filled["isError"] is not true;
+            // Nobody else has it yet, and its job would outlive the test.
+            await child.DisposeAsync();
+            throw;
+        }
     }
+
+    /// <summary>Navigates to a child's own login form, which is also what starts the browser.</summary>
+    private static async Task NavigateAsync(RawStdioClient child, LoginSite site, string name) =>
+        _ = await CallOkAsync(child, "browser_navigate", new JsonObject { ["url"] = site.UrlFor(name) });
+
+    /// <summary>Signs a child in at its own form, and waits until its browser shows the whole page behind that.</summary>
+    private static async Task SignInAsync(RawStdioClient child, LoginSite site, string name)
+    {
+        var submitted = await EvaluateAsync(
+            child,
+            name,
+            "() => { document.querySelector('#username').value = 'probe-user';"
+                + " document.querySelector('#password').value = 'Sup3rSecret!probe';"
+                + " document.querySelector('form').submit(); return 'submitted'; }");
+
+        await WaitUntilAsync(
+            async () => (await EvaluateAsync(child, name, "() => document.readyState + ' ' + document.title")).Contains($"complete {LoginSite.SignedIn}", StringComparison.Ordinal),
+            $"the {name} child never showed the page behind its sign-in, and the form's own answer was: {submitted}",
+            LaunchPatience);
+
+        await Assert.That(site.PostsFrom(name)).IsEqualTo(1).Because($"the {name} child signs in once, and without a POST there is no prompt to see");
+    }
+
+    /// <summary>
+    /// Runs a script in a child's page and gives the text of the answer. A page that goes on to another address while
+    /// Playwright asks it for its title gives an error, and the script has run by then, so that answer counts as well.
+    /// </summary>
+    private static async Task<string> EvaluateAsync(RawStdioClient child, string name, string script)
+    {
+        var answer = await CallAsync(child, "browser_evaluate", new JsonObject { ["function"] = script });
+
+        return (bool?)answer["isError"] is true && !AskedAgain.ThePageWentOn(answer)
+            ? throw new InvalidOperationException($"the {name} child could not run a script in its page: {LinesOf(answer)}")
+            : LinesOf(answer);
+    }
+
+    /// <summary>A window's handle, class and title, for a person who reads the output.</summary>
+    private static string Named(nint window) =>
+        $"handle 0x{window.ToString("X", CultureInfo.InvariantCulture)}, class '{TopLevelWindows.ClassNameOf(window)}', title '{MessageWindows.TitleOf(window)}'";
 
     /// <summary>The Chromium switches in the child's own resolved configuration, empty when the key is absent.</summary>
     private static async Task<IReadOnlyList<string>> ArgumentsOfAsync(RawStdioClient child)
@@ -225,21 +253,17 @@ internal sealed class PasswordPromptTests
     /// <remarks>The limit is a hang detector, never a claim about speed.</remarks>
     private static async Task<List<nint>> NewWindowAsync(RawStdioClient child, HashSet<nint> before, TimeSpan patience)
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        List<nint> now = [];
 
-        while (clock.Elapsed < patience)
-        {
-            var now = WindowsOf(child).Except(before).ToList();
-
-            if (now.Count > 0)
+        _ = await WaitForAsync(
+            () =>
             {
-                return now;
-            }
+                now = [.. WindowsOf(child).Except(before)];
+                return now.Count > 0;
+            },
+            patience);
 
-            await Task.Delay(100);
-        }
-
-        return [];
+        return now;
     }
 
     /// <summary>A session directory whose guard is taken and held, see <see cref="SessionGuards"/>.</summary>
@@ -288,26 +312,32 @@ internal sealed class PasswordPromptTests
         }
     }
 
-    /// <summary>A local site with one login form that posts to itself, and a count of the POSTs.</summary>
+    /// <summary>A local site with a login form for each child, which posts to its own address, and a count of the POSTs.</summary>
     /// <remarks>
     /// It answers a POST with a page without the form, because Chromium takes that for a sign-in that
     /// worked.
     /// </remarks>
     private sealed class LoginSite : IDisposable
     {
+        /// <summary>The title of the page behind the sign-in.</summary>
+        public const string SignedIn = "signed in";
+
         private readonly HttpListener _listener;
         private readonly CancellationTokenSource _stopping = new();
-        private int _posts;
+        private readonly ConcurrentDictionary<string, int> _posts = new(StringComparer.Ordinal);
+        private readonly string _url;
 
         private LoginSite(HttpListener listener, string url)
         {
             _listener = listener;
-            Url = url;
+            _url = url;
         }
 
-        public string Url { get; }
+        /// <summary>The address of a child's form.</summary>
+        public string UrlFor(string name) => _url + name;
 
-        public int Posts => Volatile.Read(ref _posts);
+        /// <summary>How often a child has sent its form.</summary>
+        public int PostsFrom(string name) => _posts.GetValueOrDefault("/" + name);
 
         /// <summary>Binds a loopback port and starts answering.</summary>
         public static LoginSite Start()
@@ -363,28 +393,30 @@ internal sealed class PasswordPromptTests
 
                 if (post)
                 {
-                    _ = Interlocked.Increment(ref _posts);
+                    _ = _posts.AddOrUpdate(context.Request.Url!.AbsolutePath, 1, static (_, times) => times + 1);
                 }
 
+                // A form without an address posts to the one it came from.
                 var body = Encoding.UTF8.GetBytes(post
-                    ? "<!doctype html><title>signed in</title><h1>signed in</h1>"
+                    ? $"<!doctype html><title>{SignedIn}</title><h1>{SignedIn}</h1>"
                     : "<!doctype html><title>BrowserAI password probe</title>"
-                        + "<form method=\"post\" action=\"/login\">"
+                        + "<form method=\"post\">"
                         + "<input id=\"username\" name=\"username\" autocomplete=\"username\">"
                         + "<input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">"
                         + "<button id=\"go\" type=\"submit\">sign in</button></form>");
 
-                context.Response.ContentType = "text/html; charset=utf-8";
-                context.Response.ContentLength64 = body.Length;
-
                 try
                 {
+                    context.Response.ContentType = "text/html; charset=utf-8";
+                    context.Response.ContentLength64 = body.Length;
+
                     await context.Response.OutputStream.WriteAsync(body);
                     context.Response.Close();
                 }
                 catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
                 {
-                    return;
+                    // The browser dropped this request, as it does with one for an icon when its page goes on. The next one
+                    // still wants its answer.
                 }
             }
         }
