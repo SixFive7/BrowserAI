@@ -410,7 +410,7 @@ internal static partial class BackgroundLog
     [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The background's record at {Record} could not be written ({Why}), so it serves without one and goes on trying: if it crashes before that succeeds, relays will name the task's state and not the crash.")]
     public static partial void RecordNotWritten(ILogger logger, string record, string why);
 
-    [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "The background's record at {Record}, which could not be written when it started, is written now.")]
+    [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "The background's record at {Record} is written now. Until this try it did not tell of this background.")]
     public static partial void RecordWrittenLate(ILogger logger, string record);
 
     [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "The background's record at {Path} could not be written, so a relay does not know that this start was refused and holds its calls as though no background had started.")]

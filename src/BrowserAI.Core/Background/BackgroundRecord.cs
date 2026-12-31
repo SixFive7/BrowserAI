@@ -132,53 +132,62 @@ internal static class BackgroundRecord
     /// <param name="image">Its executable.</param>
     /// <param name="now">When it started.</param>
     /// <param name="patience">How long it waits for another change and for a reader. Only a test gives another time than <see cref="WriteBound"/>.</param>
+    /// <returns>
+    /// What it wrote, and whether it had the lock. Without it another process may be putting back what it read before, so
+    /// <see cref="StartedLateAsync"/> has to look once more.
+    /// </returns>
     /// <exception cref="IOException">Somebody kept the record open for longer than that.</exception>
     /// <exception cref="UnauthorizedAccessException">The record may not be written.</exception>
-    public static async Task<BackgroundRecordState> StartedAsync(string path, string build, string image, DateTimeOffset now, TimeSpan? patience = null)
+    public static async Task<(BackgroundRecordState State, bool Locked)> StartedAsync(string path, string build, string image, DateTimeOffset now, TimeSpan? patience = null)
     {
         var state = Running(build, image, now);
+        var locked = await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state, patience), patience).ConfigureAwait(false);
 
-        await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state, patience), patience).ConfigureAwait(false);
-        return state;
+        return (state, locked);
     }
 
     /// <summary>
-    /// Tries once to write the record that this process could not write when it started, and answers whether it did.
-    /// The record of a background that started later stays, and so does everything once this one has recorded its end.
+    /// Tries once to make the record tell of this process, which it did not or may not have done since the start. The
+    /// record of a background that started later stays, and so does everything once this one has recorded its end.
     /// </summary>
     /// <param name="path">The record.</param>
     /// <param name="build">The version that runs.</param>
     /// <param name="image">Its executable.</param>
     /// <param name="startedAt">When it started.</param>
     /// <param name="hasEnded">Whether this process is recording its end, or has.</param>
+    /// <returns><see langword="true"/> when it wrote the record, <see langword="false"/> when the record was this process's already, and <see langword="null"/> when it has to be tried again.</returns>
     /// <remarks>
     /// It waits for nobody and writes nothing without the lock, because the end of this process waits for that lock
     /// while Windows waits for the process.
     /// </remarks>
-    public static async Task<bool> StartedLateAsync(string path, string build, string image, DateTimeOffset startedAt, Func<bool> hasEnded)
+    public static async Task<bool?> StartedLateAsync(string path, string build, string image, DateTimeOffset startedAt, Func<bool> hasEnded)
     {
         ArgumentNullException.ThrowIfNull(hasEnded);
 
         var state = Running(build, image, startedAt);
-        var written = false;
+        bool? written = null;
 
         try
         {
-            await WhileNobodyElseChangesItAsync(path, async () =>
+            _ = await WhileNobodyElseChangesItAsync(path, async () =>
             {
                 var there = await ReadUnlessHeldAsync(path).ConfigureAwait(false);
 
-                // The end is noted before it asks for this lock, so one that is not seen here still finds the record.
-                if (!hasEnded() && !(there?.CreatedFileTime > state.CreatedFileTime))
+                if (there is not null && IsOf(there, state.ProcessId, state.CreatedFileTime))
                 {
-                    await WriteAsync(path, state, TimeSpan.Zero).ConfigureAwait(false);
-                    written = true;
+                    written = false;
+                }
+
+                // The end is noted before it asks for this lock, so one that is not seen here still finds the record.
+                else if (!hasEnded() && !(there?.CreatedFileTime > state.CreatedFileTime))
+                {
+                    written = await WriteAsync(path, state, TimeSpan.Zero).ConfigureAwait(false);
                 }
             }, TimeSpan.Zero, onlyWithTheLock: true).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
 
         return written;
@@ -214,12 +223,11 @@ internal static class BackgroundRecord
 
         try
         {
-            await WhileNobodyElseChangesItAsync(path, async () =>
+            _ = await WhileNobodyElseChangesItAsync(path, async () =>
             {
-                if (await ReadAsync(path).ConfigureAwait(false) is { } state && IsOf(state, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess()))
+                if (await ReadAsync(path).ConfigureAwait(false) is { } state && isOurs(state))
                 {
-                    await WriteAsync(path, state with { Ended = how, EndedAt = now }, patience).ConfigureAwait(false);
-                    ended = true;
+                    ended = await WriteAsync(path, state with { Ended = how, EndedAt = now }, patience, over: isOurs).ConfigureAwait(false);
                 }
             }, patience).ConfigureAwait(false);
         }
@@ -229,6 +237,9 @@ internal static class BackgroundRecord
         }
 
         return ended;
+
+        static bool isOurs(BackgroundRecordState? there) =>
+            there is not null && IsOf(there, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
     }
 
     /// <summary>
@@ -236,9 +247,15 @@ internal static class BackgroundRecord
     /// before it exits, because no relay has a handle on a background that never opened its pipe. Without a
     /// record a relay would hold each call for its whole bound and then say that no background runs.
     /// </summary>
+    /// <param name="path">The record.</param>
+    /// <param name="build">The version that runs.</param>
+    /// <param name="image">Its executable.</param>
+    /// <param name="refusal">What was refused, and how to put it right.</param>
+    /// <param name="now">When it started and ended.</param>
+    /// <param name="patience">How long it waits for another change and for a reader. Only a test gives another time than <see cref="WriteBound"/>.</param>
     /// <exception cref="IOException">The record could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The record's folder may not be written.</exception>
-    public static async Task<BackgroundRecordState> RefusedAsync(string path, string build, string image, RootRefusal refusal, DateTimeOffset now)
+    public static async Task<BackgroundRecordState> RefusedAsync(string path, string build, string image, RootRefusal refusal, DateTimeOffset now, TimeSpan? patience = null)
     {
         ArgumentNullException.ThrowIfNull(refusal);
 
@@ -254,13 +271,13 @@ internal static class BackgroundRecord
             ExitedAt: null,
             Refusal: refusal);
 
-        await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state)).ConfigureAwait(false);
+        _ = await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state, patience), patience).ConfigureAwait(false);
         return state;
     }
 
     /// <summary>
     /// Writes what a relay saw of its background's end. Answers whether the record tells of it, which it does not when it
-    /// is another background's or already says that it ended cleanly.
+    /// is another background's, already says that it ended cleanly, or is being changed for the whole of the patience.
     /// </summary>
     /// <param name="path">The record.</param>
     /// <param name="processId">The background's pid.</param>
@@ -272,25 +289,25 @@ internal static class BackgroundRecord
     /// <remarks>
     /// Several relays write, some of them days later, and all of them have to name one time and the log of that day. So a
     /// find leaves alone what stands there, and the time at which the process ended is the same whoever reads it.
+    /// <para>
+    /// The next background needs its record more than anybody needs this line, so without the lock nothing is written. A
+    /// background that did not get the lock writes its start all the same, so the record is looked at again right before
+    /// it is replaced.
+    /// </para>
     /// </remarks>
     public static async Task<bool> ExitedAsync(string path, int processId, long createdFileTime, int? exitCode, DateTimeOffset? endedAt, DateTimeOffset now, TimeSpan? patience = null)
     {
         var tells = false;
 
-        await WhileNobodyElseChangesItAsync(path, async () =>
+        _ = await WhileNobodyElseChangesItAsync(path, async () =>
         {
             if (await ReadAsync(path).ConfigureAwait(false) is { Ended: null } state && IsOf(state, processId, createdFileTime))
             {
                 var told = state with { ExitCode = state.ExitCode ?? exitCode, ExitedAt = endedAt ?? state.ExitedAt ?? now };
 
-                if (told != state)
-                {
-                    await WriteAsync(path, told, patience).ConfigureAwait(false);
-                }
-
-                tells = true;
+                tells = told == state || await WriteAsync(path, told, patience, over: there => there == state).ConfigureAwait(false);
             }
-        }, patience).ConfigureAwait(false);
+        }, patience, onlyWithTheLock: true).ConfigureAwait(false);
 
         return tells;
     }
@@ -308,13 +325,24 @@ internal static class BackgroundRecord
     {
         ArgumentNullException.ThrowIfNull(of);
 
-        await WhileNobodyElseChangesItAsync(path, async () =>
+        _ = await WhileNobodyElseChangesItAsync(path, async () =>
         {
-            if (await ReadAsync(path).ConfigureAwait(false) is { } state && IsOf(state, of.ProcessId, of.CreatedFileTime))
+            if (isTheirs(await ReadAsync(path).ConfigureAwait(false)))
             {
-                await WaitingAReaderOutAsync(() => FileSystemThread.DeleteFileAsync(path), patience).ConfigureAwait(false);
+                // Looked at again before each try, because the next background can have written its record meanwhile.
+                await WaitingAReaderOutAsync(
+                    async () =>
+                    {
+                        if (isTheirs(await ReadUnlessHeldAsync(path).ConfigureAwait(false)))
+                        {
+                            await FileSystemThread.DeleteFileAsync(path).ConfigureAwait(false);
+                        }
+                    },
+                    patience).ConfigureAwait(false);
             }
         }, patience).ConfigureAwait(false);
+
+        bool isTheirs(BackgroundRecordState? there) => there is not null && IsOf(there, of.ProcessId, of.CreatedFileTime);
     }
 
     /// <summary>Reads a record, or <see langword="null"/> when there is none or it cannot be read.</summary>
@@ -419,7 +447,15 @@ internal static class BackgroundRecord
     private static DateTimeOffset? Time(JsonElement root, string name) =>
         WireJson.TextMember(root, name) is { } text ? DateTimeOffset.Parse(text, CultureInfo.InvariantCulture) : null;
 
-    private static async Task WriteAsync(string path, BackgroundRecordState state, TimeSpan? patience = null)
+    /// <summary>Writes a record in one step, and answers whether it did.</summary>
+    /// <param name="path">The record.</param>
+    /// <param name="state">What it is to say.</param>
+    /// <param name="patience">How long it waits for a reader.</param>
+    /// <param name="over">
+    /// Which record it may replace, or <see langword="null"/> for any. Asked right before each try, because the write of
+    /// the file beside the record can take a slow disk seconds.
+    /// </param>
+    private static async Task<bool> WriteAsync(string path, BackgroundRecordState state, TimeSpan? patience = null, Func<BackgroundRecordState?, bool>? over = null)
     {
         _ = await FileSystemThread.CreateDirectoryAsync(Path.GetDirectoryName(path)!).ConfigureAwait(false);
 
@@ -475,39 +511,52 @@ internal static class BackgroundRecord
 
         // Written beside the record and renamed over it, so a reader never finds half a file.
         var temporary = path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
+        var replaced = false;
 
         await File.WriteAllBytesAsync(temporary, buffer.ToArray()).ConfigureAwait(false);
 
         try
         {
-            await WaitingAReaderOutAsync(() => FileSystemThread.MoveFileAsync(temporary, path, overwrite: true), patience).ConfigureAwait(false);
+            await WaitingAReaderOutAsync(
+                async () =>
+                {
+                    if (over is null || over(await ReadUnlessHeldAsync(path).ConfigureAwait(false)))
+                    {
+                        await FileSystemThread.MoveFileAsync(temporary, path, overwrite: true).ConfigureAwait(false);
+                        replaced = true;
+                    }
+                },
+                patience).ConfigureAwait(false);
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        finally
         {
-            // A write that gives up removes its own file.
-            try
+            // A write that does not go through removes its own file.
+            if (!replaced)
             {
-                await FileSystemThread.DeleteFileAsync(temporary).ConfigureAwait(false);
+                try
+                {
+                    await FileSystemThread.DeleteFileAsync(temporary).ConfigureAwait(false);
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                    // Why the record was not replaced is the one worth reporting.
+                }
             }
-            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-            {
-                // The rename's failure is the one worth reporting.
-            }
-
-            throw;
         }
+
+        return replaced;
     }
 
     private static bool IsOf(BackgroundRecordState state, int processId, long createdFileTime) =>
         state.ProcessId == processId && state.CreatedFileTime == createdFileTime;
 
-    /// <summary>Makes one change to a record under its lock.</summary>
+    /// <summary>Makes one change to a record under its lock, and answers whether it had that lock.</summary>
     /// <remarks>
     /// Without the lock when Windows does not give it, or when somebody has it for longer than <see cref="WriteBound"/>:
-    /// a background that wrote no record would be worse than two changes that meet. A change that can be made later is
+    /// a background that wrote no record would be worse than two changes that meet. A change that can wait or be missed is
     /// made <paramref name="onlyWithTheLock"/>, and not at all without it.
     /// </remarks>
-    private static async Task WhileNobodyElseChangesItAsync(string path, Func<Task> change, TimeSpan? patience = null, bool onlyWithTheLock = false)
+    private static async Task<bool> WhileNobodyElseChangesItAsync(string path, Func<Task> change, TimeSpan? patience = null, bool onlyWithTheLock = false)
     {
         MachineMutex? mutex = null;
         MutexHold? hold = null;
@@ -524,10 +573,14 @@ internal static class BackgroundRecord
 
         try
         {
-            if (hold is { Held: true } || !onlyWithTheLock)
+            var locked = hold is { Held: true };
+
+            if (locked || !onlyWithTheLock)
             {
                 await change().ConfigureAwait(false);
             }
+
+            return locked;
         }
         finally
         {

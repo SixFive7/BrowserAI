@@ -60,7 +60,8 @@ internal static class ProcessBounds
 
     /// <summary>
     /// The pause between two tries of a background that serves to write the record it could not write when it started.
-    /// Another program has the file open for as long as it likes, so this is no wait for a moment.
+    /// Another program has the file open for as long as it likes, so this is no wait for a moment. As long after a start
+    /// that was written without the record's lock the background looks whether its record is still there.
     /// </summary>
     public static TimeSpan BackgroundRecordLateRetry { get; } = TimeSpan.FromSeconds(10);
 

@@ -3,6 +3,7 @@
 
 using BrowserAI.Background;
 using BrowserAI.Interop;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -155,6 +156,47 @@ internal sealed class BackgroundEndingTests
         await ending.EverySessionIsClosedAsync(stopped: true);
 
         await Assert.That((await BackgroundRecord.ReadAsync(record))!.Ended).IsEqualTo(BackgroundEnd.Stopped);
+    }
+
+    /// <summary>
+    /// A background that did not get the record's lock in time writes its start without it. Whoever had the lock can put back
+    /// what it read before that, so the background looks once more.
+    /// </summary>
+    /// <param name="putBack">Whether that happens.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AStartThatWasWrittenWithoutTheLockIsLookedAtOnceMore(bool putBack)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("background-start-no-lock");
+        using var log = new CapturingLoggerProvider();
+        var record = Path.Combine(scratch.Path, "background.json");
+        var clock = new ManualClock();
+
+        await HandWrittenRecord.GoneAsync(record);
+
+        await using var ending = Ending(record, static () => Task.CompletedTask, clock, log.CreateLogger("background"));
+
+        using (var mutex = MachineMutex.Create(BackgroundRecord.LockNameFor(record)))
+        await using (var hold = await mutex.HoldAsync(TimeSpan.Zero))
+        {
+            await Assert.That(hold.Held).IsTrue();
+
+            await ending.RecordTheStartAsync("1.2.3", Image, Started, TimeSpan.Zero);
+
+            await Assert.That(ending.LateStart.IsCompleted).IsFalse().Because("the record of a background that is gone would stand there for as long as this one runs");
+
+            if (putBack)
+            {
+                await HandWrittenRecord.GoneAsync(record);
+            }
+        }
+
+        clock.Advance(ProcessBounds.BackgroundRecordLateRetry);
+        await ending.LateStart.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That((await BackgroundRecord.ReadAsync(record))!.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess());
+        await Assert.That(log.Logged("is written now")).IsEqualTo(putBack);
     }
 
     /// <summary>A start that is written after the end would read as a crash, and so would one over the record of the next background.</summary>

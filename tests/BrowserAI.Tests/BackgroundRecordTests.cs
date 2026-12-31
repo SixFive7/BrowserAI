@@ -22,6 +22,12 @@ internal sealed class BackgroundRecordTests
 {
     private static readonly DateTimeOffset StartedAt = HandWrittenRecord.StartedAt;
 
+    /// <summary>
+    /// What a write gets that is to go through. A virus scanner can hold a file that was just written for longer than
+    /// <see cref="BackgroundRecord.WriteBound"/>.
+    /// </summary>
+    private static readonly TimeSpan Patient = TestDefaults.InProcessHang;
+
     [Test]
     public async Task AStartedRecordNamesThisProcessWholeAndReadsBackAsRunning()
     {
@@ -32,8 +38,9 @@ internal sealed class BackgroundRecordTests
 
         await Assert.That(path).IsEqualTo(Path.Combine(data.Path, BackgroundRecord.DirectoryName, pipe[(pipe.LastIndexOf('\\', StringComparison.Ordinal) + 1)..] + ".json"));
 
-        var written = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", @"C:\Users\someone\BrowserAI\current\BrowserAI.exe", StartedAt);
+        var (written, locked) = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", @"C:\Users\someone\BrowserAI\current\BrowserAI.exe", StartedAt, Patient);
 
+        await Assert.That(locked).IsTrue();
         await Assert.That(written.ProcessId).IsEqualTo(Environment.ProcessId);
         await Assert.That(written.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess());
         await Assert.That(written.Ended).IsNull();
@@ -91,11 +98,11 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await File.ReadAllBytesAsync(path)).SequenceEqual(before)).IsTrue().Because("a record that was not this write's to touch was rewritten");
 
         // This process's own: marked, with how and when.
-        _ = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt);
+        _ = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt, Patient);
 
         var endedAt = StartedAt.AddHours(3);
 
-        await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.EndCommand, endedAt)).IsTrue();
+        await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.EndCommand, endedAt, Patient)).IsTrue();
 
         var read = (await BackgroundRecord.ReadAsync(path))!;
 
@@ -132,7 +139,7 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await File.ReadAllBytesAsync(path)).SequenceEqual(before)).IsTrue().Because("a record that was not this write's to touch was rewritten");
 
         // Its own: the exit code and the time.
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, unchecked((int)0xC0000005), exitedAt, found)).IsTrue();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, unchecked((int)0xC0000005), exitedAt, found, Patient)).IsTrue();
 
         var crashed = (await BackgroundRecord.ReadAsync(path))!;
 
@@ -143,17 +150,17 @@ internal sealed class BackgroundRecordTests
         // A relay that found it gone and could read no code writes the time alone.
         await HandWrittenRecord.WriteAsync(path, Pid, Created);
 
-        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found)).IsTrue();
+        await Assert.That(await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found, Patient)).IsTrue();
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitCode).IsNull();
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(found);
 
         // The next one that finds it gone keeps that time. One that was connected knows when it ended, and that time
         // and the code stay.
-        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found.AddDays(1));
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found.AddDays(1), Patient);
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(found);
 
-        await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt, found.AddDays(2));
-        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found.AddDays(3));
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, 3, exitedAt, found.AddDays(2), Patient);
+        await BackgroundRecord.ExitedAsync(path, Pid, Created, exitCode: null, endedAt: null, found.AddDays(3), Patient);
 
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitCode).IsEqualTo(3);
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.ExitedAt).IsEqualTo(exitedAt);
@@ -174,19 +181,19 @@ internal sealed class BackgroundRecordTests
         using var data = await ScratchDirectory.CreateAsync("background-record-clear");
 
         var path = Path.Combine(data.Path, BackgroundRecord.DirectoryName, "cleared.json");
-        var record = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt);
+        var (record, _) = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt, Patient);
 
         // The record of another background, which started after the caller looked, stays.
         await BackgroundRecord.ClearAsync(path, record with { CreatedFileTime = record.CreatedFileTime - 1 });
         await Assert.That(await BackgroundRecord.ReadAsync(path)).IsEqualTo(record);
 
-        await BackgroundRecord.ClearAsync(path, record);
+        await BackgroundRecord.ClearAsync(path, record, Patient);
 
         await Assert.That(File.Exists(path)).IsFalse();
         await Assert.That(await BackgroundRecord.ReadAsync(path)).IsNull();
 
         // Again, with the folder still there and the file gone.
-        await BackgroundRecord.ClearAsync(path, record);
+        await BackgroundRecord.ClearAsync(path, record, Patient);
 
         // And with no folder at all.
         await BackgroundRecord.ClearAsync(Path.Combine(data.Path, "no-such-folder", BackgroundRecord.DirectoryName, "never.json"), record);
@@ -211,23 +218,108 @@ internal sealed class BackgroundRecordTests
         await HandWrittenRecord.WriteAsync(path, Gone, Created);
 
         using var mutex = MachineMutex.Create(BackgroundRecord.LockNameFor(path));
-        var hold = await mutex.HoldAsync(TimeSpan.Zero);
+        var exiting = Task.FromResult(true);
+        byte[] written;
 
-        await Assert.That(hold.Held).IsTrue();
+        try
+        {
+            await using var hold = await mutex.HoldAsync(TimeSpan.Zero);
 
-        // The relay waits for the lock for as long as the write below can take. After its own bound it would go on
-        // without the lock, and find the old record when that write is late.
-        var exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), TestDefaults.InProcessHang);
+            await Assert.That(hold.Held).IsTrue();
 
-        // The next background's own write, which has the lock.
-        await HandWrittenRecord.WriteAsync(path, Next, Created);
-        var written = await File.ReadAllBytesAsync(path);
+            // The relay waits for the lock for as long as the write below can take, and so looks at the record after it.
+            exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), Patient);
 
-        await hold.DisposeAsync();
+            // The next background's own write, which has the lock.
+            await HandWrittenRecord.WriteAsync(path, Next, Created);
+            written = await File.ReadAllBytesAsync(path);
+        }
+        finally
+        {
+            // A test that failed above lets the relay end before its folder goes.
+            await ((Task)exiting.WaitAsync(TestDefaults.InProcessHang)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
 
         await Assert.That(await exiting.WaitAsync(TestDefaults.InProcessHang)).IsFalse()
             .Because("the end of one background was written although the record was already the next one's");
         await Assert.That((await File.ReadAllBytesAsync(path)).SequenceEqual(written)).IsTrue();
+    }
+
+    /// <summary>
+    /// Without the lock a relay cannot know what another process is writing at that moment. The next background needs its
+    /// record more than anybody needs the line of the last one's end, so the relay leaves the record as it is.
+    /// </summary>
+    [Test]
+    public async Task AnExitThatDoesNotGetTheLockWritesNothing()
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-record-no-lock");
+
+        var path = Path.Combine(data.Path, BackgroundRecord.DirectoryName, "no-lock.json");
+        const int Gone = 31337;
+        const long Created = 133_700_000_000_000_000;
+
+        await HandWrittenRecord.WriteAsync(path, Gone, Created);
+        var before = await File.ReadAllBytesAsync(path);
+
+        using var mutex = MachineMutex.Create(BackgroundRecord.LockNameFor(path));
+
+        await using (var hold = await mutex.HoldAsync(TimeSpan.Zero))
+        {
+            await Assert.That(hold.Held).IsTrue();
+            await Assert.That(await BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), TimeSpan.Zero)).IsFalse();
+        }
+
+        await Assert.That((await File.ReadAllBytesAsync(path)).SequenceEqual(before)).IsTrue()
+            .Because("a relay that did not get the lock wrote into a record that somebody else was changing");
+    }
+
+    /// <summary>
+    /// A background that waited its whole time for the lock writes its start without it. A relay that has the lock can
+    /// have looked at the record before that and be late with its own write, for as long as a slow disk takes.
+    /// </summary>
+    [Test]
+    public async Task AnExitThatIsLateLeavesTheRecordThatTheNextBackgroundWroteWithoutTheLock()
+    {
+        using var data = await ScratchDirectory.CreateAsync("background-record-late-exit");
+
+        var path = Path.Combine(data.Path, BackgroundRecord.DirectoryName, "late-exit.json");
+        const int Gone = 31337;
+        const int Next = 31341;
+        const long Created = 133_700_000_000_000_000;
+
+        await HandWrittenRecord.WriteAsync(path, Gone, Created);
+
+        Task<bool> exiting;
+
+        // Open to a reader, so that the relay gets as far as the last step of its write and no further.
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 1, FileOptions.Asynchronous))
+        {
+            exiting = BackgroundRecord.ExitedAsync(path, Gone, Created, 3, StartedAt.AddMinutes(42), StartedAt.AddMinutes(43), Patient);
+
+            await WaitUntilAsync(() => exiting.IsCompleted || Beside(path).Contains(".tmp", StringComparison.Ordinal), "the relay never came to its write");
+
+            // The relay looks at the record now and then, and nobody can write into it in that moment.
+            await WaitUntilAsync(
+                async () =>
+                {
+                    try
+                    {
+                        await HandWrittenRecord.WriteAsync(path, Next, Created);
+                        return true;
+                    }
+                    catch (IOException)
+                    {
+                        return false;
+                    }
+                },
+                "the next background's record could not be written");
+
+        }
+
+        await Assert.That(await exiting.WaitAsync(TestDefaults.InProcessHang)).IsFalse()
+            .Because("the end of one background was written over the record of the next one, which then has no record to end in");
+        await Assert.That((await BackgroundRecord.ReadAsync(path))!.ProcessId).IsEqualTo(Next);
+        await Assert.That(Beside(path)).IsEqualTo(Path.GetFileName(path)).Because("a write that was not made left a file of its own beside the record");
     }
 
     /// <summary>
@@ -335,7 +427,7 @@ internal sealed class BackgroundRecordTests
             "it is outside this user's profile, so it is not per-user storage",
             @"give BrowserAI a data root under 'C:\Users\someone'.");
 
-        var written = await BackgroundRecord.RefusedAsync(path, "9.9.9-record-tests", "image", refusal, StartedAt);
+        var written = await BackgroundRecord.RefusedAsync(path, "9.9.9-record-tests", "image", refusal, StartedAt, Patient);
         var read = (await BackgroundRecord.ReadAsync(path))!;
 
         await Assert.That(read).IsEqualTo(written);
@@ -384,7 +476,7 @@ internal sealed class BackgroundRecordTests
 
         var path = Path.Combine(data.Path, BackgroundRecord.DirectoryName, "whole.json");
 
-        _ = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt);
+        _ = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt, Patient);
 
         var old = await File.ReadAllBytesAsync(path);
         string written;
@@ -417,7 +509,7 @@ internal sealed class BackgroundRecordTests
         // The reader has gone: the write goes through, whole.
         var endedAt = StartedAt.AddHours(2);
 
-        await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Stopped, endedAt)).IsTrue();
+        await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Stopped, endedAt, Patient)).IsTrue();
 
         var record = (await BackgroundRecord.ReadAsync(path))!;
 
@@ -434,7 +526,7 @@ internal sealed class BackgroundRecordTests
 
         var path = Path.Combine(data.Path, BackgroundRecord.DirectoryName, "waits.json");
 
-        _ = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt);
+        _ = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt, Patient);
 
         Task<bool> ending;
 
@@ -475,7 +567,7 @@ internal sealed class BackgroundRecordTests
         using var data = await ScratchDirectory.CreateAsync("background-record-clear-waits");
 
         var path = Path.Combine(data.Path, BackgroundRecord.DirectoryName, "clear-waits.json");
-        var record = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt);
+        var (record, _) = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt, Patient);
 
         Task clearing;
 
@@ -492,6 +584,20 @@ internal sealed class BackgroundRecordTests
 
         await clearing.WaitAsync(TestDefaults.InProcessHang);
         await Assert.That(File.Exists(path)).IsFalse();
+
+        // As a person's start calls it, with the program's own bound: it waits for that long before it gives up.
+        (record, _) = await BackgroundRecord.StartedAsync(path, "9.9.9-record-tests", "image", StartedAt, Patient);
+
+        await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            var waited = Stopwatch.StartNew();
+            var refused = await Assert.That(() => BackgroundRecord.ClearAsync(path, record)).Throws<Exception>();
+
+            await Assert.That(refused is IOException or UnauthorizedAccessException).IsTrue().Because(refused!.ToString());
+            await Assert.That(waited.Elapsed).IsGreaterThan(BackgroundRecord.WriteBound / 2).Because("a reader that has the record for a moment kept a person's start from clearing it");
+        }
+
+        await Assert.That(await BackgroundRecord.ReadAsync(path)).IsEqualTo(record);
     }
 
     /// <summary>Every name in the record's folder, joined.</summary>

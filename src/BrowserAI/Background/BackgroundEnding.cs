@@ -44,12 +44,13 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
     /// <summary>Asks for the end, and runs nothing that waits for it inside this call.</summary>
     public Task StopAsync() => _stopping.CancelAsync();
 
-    /// <summary>What still tries to write the start that could not be written, or a task that has ended. It never throws.</summary>
+    /// <summary>What still sees to it that the record tells of this start, or a task that has ended. It never throws.</summary>
     internal Task LateStart { get; private set; } = Task.CompletedTask;
 
     /// <summary>
     /// Writes the start into the record. While another program holds that file the background serves without a record
-    /// and goes on trying, because an end that no record names is a crash that nobody can explain.
+    /// and goes on trying, because an end that no record names is a crash that nobody can explain. It looks once more as
+    /// well when it wrote without the record's lock, because a relay that had it can have put the record before this one back.
     /// </summary>
     /// <param name="build">The version that runs.</param>
     /// <param name="image">Its executable.</param>
@@ -60,27 +61,39 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
     {
         try
         {
-            _ = await BackgroundRecord.StartedAsync(recordPath, build, image, startedAt, patience).ConfigureAwait(false);
+            if (await BackgroundRecord.StartedAsync(recordPath, build, image, startedAt, patience).ConfigureAwait(false) is { Locked: true })
+            {
+                return;
+            }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             BackgroundLog.RecordNotWritten(logger, recordPath, failure.Message);
-            LateStart = RecordTheStartLateAsync(build, image, startedAt);
         }
+
+        LateStart = RecordTheStartLateAsync(build, image, startedAt);
     }
 
-    /// <summary>Tries to write the start until that is done or the background stops.</summary>
+    /// <summary>Looks at the record, and writes the start into it where it is not there, until that is done or the background stops.</summary>
     private async Task RecordTheStartLateAsync(string build, string image, DateTimeOffset startedAt)
     {
+        bool? written;
+
         try
         {
             do
             {
                 await Task.Delay(ProcessBounds.BackgroundRecordLateRetry, clock, _stopping.Token).ConfigureAwait(false);
+                written = await BackgroundRecord.StartedLateAsync(recordPath, build, image, startedAt, () => Volatile.Read(ref _end) is not null).ConfigureAwait(false);
             }
-            while (!await BackgroundRecord.StartedLateAsync(recordPath, build, image, startedAt, () => Volatile.Read(ref _end) is not null).ConfigureAwait(false));
+            while (written is null);
         }
         catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (written is false)
         {
             return;
         }
