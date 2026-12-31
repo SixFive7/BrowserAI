@@ -112,12 +112,14 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// whole second for RegisterAI.
     /// </summary>
     /// <remarks>
-    /// The install hook makes up to three runs in one budget, so what is left is never rounded up.
+    /// The install hook makes up to three runs in one budget, so what is left is never rounded up. What RegisterAI gets to
+    /// end after its own timeout is the same for every run. It is not taken from this budget, whose timeout can be rounded
+    /// down: a second rounding on top of that would refuse a run that still fits.
     /// </remarks>
     public RegistrationBudget? After(TimeSpan spent)
     {
         var left = Wait - spent;
-        var timeout = TimeSpan.FromSeconds(Math.Floor((left - (Wait - Timeout)).TotalSeconds));
+        var timeout = TimeSpan.FromSeconds(Math.Floor((left - (Unbounded.Wait - Unbounded.Timeout)).TotalSeconds));
 
         return timeout > TimeSpan.Zero ? new(timeout, left) : null;
     }

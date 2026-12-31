@@ -422,6 +422,13 @@ internal sealed class RegistrationBudgetTests
                 .IsEqualTo(left < RegistrationBudget.Uninstall.Wait ? left : RegistrationBudget.Uninstall.Wait);
         }
 
+        // Two runs in one rest: the second still fits, although both timeouts are rounded down to whole seconds.
+        var rest = RegistrationBudget.ForInstallAfter(TimeSpan.FromSeconds(23.2))!;
+
+        await Assert.That(rest).IsEqualTo(new RegistrationBudget(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3.8)));
+        await Assert.That(rest.After(TimeSpan.FromSeconds(0.1))).IsEqualTo(new RegistrationBudget(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3.7)));
+        await Assert.That(rest.After(TimeSpan.FromSeconds(0.9)) is null).IsTrue();
+
         // A task that takes its whole bound costs the run nothing.
         await Assert.That(RegistrationBudget.ForInstallAfter(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
         await Assert.That(RegistrationBudget.ForInstallAfter(task)).IsEqualTo(RegistrationBudget.Install);
@@ -556,9 +563,20 @@ internal sealed class RegistrationBudgetTests
 
         // Read from the source, because no test can see what Windows takes between two calls.
         var launcher = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "Interop", "JobLauncher.cs"));
+        var steps = ((string[])["ChildPipes.Create()", "ProcessAttributeList.For(", "BuildEnvironmentBlock(environment)", "BuildCommandLine(command, arguments())", "if (!CreateProcessW"])
+            .Select(step => launcher.IndexOf(step, StringComparison.Ordinal))
+            .ToList();
 
-        await Assert.That(launcher.IndexOf("BuildCommandLine(command, arguments())", StringComparison.Ordinal))
-            .IsGreaterThan(launcher.IndexOf("BuildEnvironmentBlock(environment)", StringComparison.Ordinal));
+        await Assert.That(steps).DoesNotContain(-1);
+        await Assert.That(string.Join(", ", steps)).IsEqualTo(string.Join(", ", steps.Order()));
+
+        // What a hook has left reaches RegisterAI of the shipping pack too, and is asked anew each time.
+        var left = TimeSpan.FromSeconds(9);
+        var tool = AppHomes.ToolFor(OutputHolder.Program, StandardLocation.ShippingPackId, AppHomes.None, () => left) as RegisterAiTool;
+
+        await Assert.That(tool?.HookLeft?.Invoke()).IsEqualTo(TimeSpan.FromSeconds(9));
+        left = TimeSpan.FromSeconds(4);
+        await Assert.That(tool?.HookLeft?.Invoke()).IsEqualTo(TimeSpan.FromSeconds(4));
     }
 
     /// <summary>
