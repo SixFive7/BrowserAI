@@ -40,8 +40,7 @@ internal sealed partial class HouseRuleTests
     /// </summary>
     /// <remarks>
     /// <see cref="EveryMoveIntoPlaceWaitsOutAHolderOfTheFileItReplaces"/> checks it against <c>src</c> in
-    /// both directions. The tool list's record is not tried again: a record it cannot replace is removed,
-    /// so the client's next relay finds none and refuses its first call once.
+    /// both directions.
     /// </remarks>
     private static MovedRecord[] MovedRecords { get; } =
     [
@@ -53,7 +52,7 @@ internal sealed partial class HouseRuleTests
         new(@"BrowserAI\Runtime\HeadedUserAgent.cs", "HeadedUserAgent.ForAsync", ["HeadedUserAgent.CacheFileName", "browserai-user-agent.txt"], Keeps: null),
         new(@"BrowserAI.Core\Background\BackgroundRecord.cs", "BackgroundRecord.ReadAsync", ["BackgroundRecord.PathFor", "BackgroundRecord.DirectoryName"], Keeps: "a loop of its own, bounded by BackgroundRecord.WriteBound"),
         new(@"BrowserAI\Sessions\SessionIndex.cs", "SessionIndex.FollowAsync", [".IndexDirectory", ".IndexKey"], Keeps: "a loop of its own, bounded by SessionIndex.MoveBudget"),
-        new(@"BrowserAI\Relay\ToolListRecord.cs", "ToolListRecordFile.ReadAsync", ["ToolListRecordFile.PathFor", "ToolListRecordFile.DirectoryName"], Keeps: "one try, removing the record it could not replace (127 c)"),
+        new(@"BrowserAI\Relay\ToolListRecord.cs", "ToolListRecordFile.ReadAsync", ["ToolListRecordFile.PathFor", "ToolListRecordFile.DirectoryName"], Keeps: null),
         new(@"BrowserAI.Core\Registration\SignInTask.cs", "SignInTask.SavedDefinitionAsync", ["SignInTask.SavedDefinitionFileName", "background-task.xml"], Keeps: null),
         new(@"BrowserAI.Core\Registration\RegistrationSettings.cs", "RegistrationSettingsFile.ReadAsync", ["RegistrationSettingsFile.FileName", "RegistrationSettingsFile.In", ".Settings.Where"], Keeps: null),
         new(@"BrowserAI.Core\Sessions\OwnCodeSwitch.cs", "OwnCodeSwitch.ReadAsync", ["OwnCodeSwitch.FileName", "OwnCodeSwitch.In", ".OwnCode.Where", "own-code.txt"], Keeps: null),

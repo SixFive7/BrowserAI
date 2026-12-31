@@ -58,8 +58,8 @@ internal static class ToolListDigest
 /// <para>
 /// The file is <c>&lt;client pid&gt;-&lt;client creation FILETIME&gt;-&lt;SHA-256 of the relay's command
 /// line&gt;.json</c> in <see cref="DirectoryName"/>. It is written beside itself and renamed over, so a reader meets
-/// the old record or the new one. A write that fails removes the record it could not replace, because that one names a
-/// list the client no longer holds.
+/// the old record or the new one, and the rename waits for a program that has either file open. A write that fails
+/// removes the record it could not replace, because that one names a list the client no longer holds.
 /// </para>
 /// <para>
 /// The first write of a relay also removes the records of clients that have gone, by the process their names carry.
@@ -74,18 +74,21 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
 
     private readonly string _directory;
     private readonly Lazy<string?> _path;
+    private readonly TimeSpan? _patience;
     private int _pruned;
 
     /// <summary>Creates the record of one relay's client.</summary>
     /// <param name="dataRoot">The data root the relay serves.</param>
     /// <param name="client">Reads the client process, the relay's parent, or answers <see langword="null"/> when it cannot be read. Asked once, on first use.</param>
     /// <param name="commandLine">The relay's own command line, as Windows handed it.</param>
-    public ToolListRecordFile(string dataRoot, Func<ProcessStamp?> client, string commandLine)
+    /// <param name="patience">How long a write waits for a program that has the record open, or <see langword="null"/> for the time every record has.</param>
+    public ToolListRecordFile(string dataRoot, Func<ProcessStamp?> client, string commandLine, TimeSpan? patience = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(commandLine);
 
+        _patience = patience;
         _directory = Path.Combine(dataRoot, DirectoryName);
         _path = new Lazy<string?>(() => client() is { } stamp ? PathFor(dataRoot, stamp, commandLine) : null);
     }
@@ -168,7 +171,7 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
         try
         {
             await File.WriteAllBytesAsync(temporary, Serialised(listed)).ConfigureAwait(false);
-            await FileSystemThread.MoveFileAsync(temporary, path, overwrite: true).ConfigureAwait(false);
+            await FileSystemThread.ReplaceFileAsync(temporary, path, _patience).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {

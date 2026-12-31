@@ -230,7 +230,7 @@ ToastCallsTests 3
 ToastInteropTests 4
 ToastPageStartTests 2
 ToolListInRefusalsTests 3
-ToolListRecordTests 8
+ToolListRecordTests 9
 ToolVerdictTests 14
 TraceViewerTests 10
 TreeDeleteTests 11

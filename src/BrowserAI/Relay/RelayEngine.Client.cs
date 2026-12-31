@@ -282,7 +282,7 @@ internal sealed partial class RelayEngine
     /// </summary>
     /// <remarks>
     /// It runs after the answer and off the loop, so the client's next frame never waits on a disk. A write
-    /// that fails is logged and not tried again, and the file store removes the record it could not
+    /// that fails is logged and not made again, and the file store removes the record it could not
     /// replace. Only an answered <c>tools/list</c> writes, because a call changes nothing the client holds.
     /// </remarks>
     private void RecordTheList()

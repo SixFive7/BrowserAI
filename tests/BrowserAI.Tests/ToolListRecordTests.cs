@@ -244,10 +244,10 @@ internal sealed class ToolListRecordTests
         var client = ThisProcess;
         var path = ToolListRecordFile.PathFor(data.Path, client, CommandLine);
         var folder = Path.Combine(data.Path, ToolListRecordFile.DirectoryName);
-        var record = new ToolListRecordFile(data.Path, () => client, CommandLine);
 
-        await record.WriteAsync(Listed);
+        await new ToolListRecordFile(data.Path, () => client, CommandLine).WriteAsync(Listed);
 
+        var record = new ToolListRecordFile(data.Path, () => client, CommandLine, patience: TimeSpan.Zero);
         Exception? failed = null;
 
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous))
@@ -267,6 +267,36 @@ internal sealed class ToolListRecordTests
 
         await Assert.That(await record.ReadAsync()).IsNull().Because("a write that failed left the record of the list before it");
         await Assert.That(Directory.GetFiles(folder)).IsEmpty().Because("a write that failed left a file in the folder");
+    }
+
+    /// <summary>
+    /// A program that has the record open for a moment, such as a virus scanner, does not cost the record: the write waits
+    /// for it. Without a record the relay's next start refuses its client's first call.
+    /// </summary>
+    [Test]
+    public async Task AWriteWaitsForAProgramThatHasTheRecordOpen()
+    {
+        using var data = await ScratchDirectory.CreateAsync("tool-list-record-held");
+
+        var client = ThisProcess;
+        var path = ToolListRecordFile.PathFor(data.Path, client, CommandLine);
+        var record = new ToolListRecordFile(data.Path, () => client, CommandLine);
+        var later = Listed with { Digest = new string('f', 64) };
+
+        await record.WriteAsync(Listed);
+
+        Task writing;
+
+        await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            writing = record.WriteAsync(later);
+
+            // Long enough for the first try. When that comes later, the write goes through and this shows nothing.
+            _ = await Task.WhenAny(writing, Task.Delay(TimeSpan.FromSeconds(1)));
+        }
+
+        await writing;
+        await Assert.That(await record.ReadAsync()).IsEqualTo(later);
     }
 
     /// <summary>A record's file name names its client, and no other file name names one.</summary>
