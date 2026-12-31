@@ -298,7 +298,7 @@ internal static partial class Program
 
         var page = new PageService(
             await PageOpener.FactsForAsync(paths, RelayConstants.IdleCountdown).ConfigureAwait(false) with { StartedAt = startedAt, StartedHow = BackgroundStartOf(startedBy) },
-            await FirstOccasionAsync(startedBy, tries, BuildVersion.Current).ConfigureAwait(false),
+            FirstOccasion(startedBy),
             new BackgroundPageSessions(host, roster, clock),
             new RegisterAiPageRegistration(tool, Environment.ProcessPath, () => AppState.ReadAsync(tool, paths.RootAppDir), registrationLogger, following),
             new DesktopPageHost(backgroundLogger),
@@ -332,7 +332,7 @@ internal static partial class Program
         host.Sessions.WhenAnIdleCountdownIsOver = updates.Changed;
 
         server.Start();
-        await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);
+        await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate or PersonStart.StartedAfterAFailedUpdate).ConfigureAwait(false);
 
         // Every start runs it, and nothing waits for it: an app that hangs must not hold up the background.
         _ = following.FollowAfterStartingAsync();
@@ -360,15 +360,13 @@ internal static partial class Program
 
     /// <summary>What the first tab greets the person with.</summary>
     /// <remarks>
-    /// A failed apply starts the version it was to replace in the same way as a good one starts the new version. Only the
-    /// record of the last try tells the two apart here: a try of another version than this one failed.
+    /// After a failed apply nothing is new. The start that Velopack made knows that, and no record is asked: the one of the
+    /// last try can be held by another program, or not be written.
     /// </remarks>
-    internal static async Task<Occasion> FirstOccasionAsync(string? startedBy, IUpdateTries tries, string running) => startedBy switch
+    internal static Occasion FirstOccasion(string? startedBy) => startedBy switch
     {
         PersonStart.StartedByTheInstaller => Occasion.FirstRun,
-        PersonStart.StartedAfterAnUpdate => (await tries.ReadAsync().ConfigureAwait(false)).Last is { } last && AfterUpdate.Judge(last.Version, running) is AfterUpdateOutcome.Failed
-            ? Occasion.Ordinary
-            : Occasion.AfterUpdate,
+        PersonStart.StartedAfterAnUpdate => Occasion.AfterUpdate,
         _ => Occasion.Ordinary,
     };
 
@@ -390,6 +388,7 @@ internal static partial class Program
         PersonStart.StartedByPerson => BackgroundStart.Person,
         PersonStart.StartedByTheInstaller => BackgroundStart.Installer,
         PersonStart.StartedAfterAnUpdate => BackgroundStart.AfterUpdate,
+        PersonStart.StartedAfterAFailedUpdate => BackgroundStart.AfterFailedUpdate,
         _ => BackgroundStart.Unknown,
     };
 
@@ -401,6 +400,7 @@ internal static partial class Program
         PersonStart.StartedByPerson => "by a person's start",
         PersonStart.StartedByTheInstaller => "by the installer after an install",
         PersonStart.StartedAfterAnUpdate => "by Velopack after an update",
+        PersonStart.StartedAfterAFailedUpdate => "by Velopack after an update that failed",
         _ => $"with {StartedByArgument} '{startedBy}'",
     };
 }

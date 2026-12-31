@@ -573,6 +573,7 @@ internal sealed class PageBoardTests
     [Arguments(PersonStart.StartedByPerson, BackgroundStart.Person)]
     [Arguments(PersonStart.StartedByTheInstaller, BackgroundStart.Installer)]
     [Arguments(PersonStart.StartedAfterAnUpdate, BackgroundStart.AfterUpdate)]
+    [Arguments(PersonStart.StartedAfterAFailedUpdate, BackgroundStart.AfterFailedUpdate)]
     [Arguments(null, BackgroundStart.Unknown)]
     [Arguments("something-else", BackgroundStart.Unknown)]
     public async Task HowTheBackgroundStartedIsReadFromWhatItsTaskHandedIt(string? startedBy, BackgroundStart expected) =>

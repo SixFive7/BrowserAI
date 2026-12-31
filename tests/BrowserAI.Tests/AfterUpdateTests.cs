@@ -117,19 +117,17 @@ internal sealed class AfterUpdateTests
 
     /// <summary>
     /// A failed apply starts the old version again in the same way as a good one starts the new version. The page
-    /// announces an update only for the good one, which the record of the last try tells.
+    /// announces an update only for the good one. The start itself tells the two apart and hands that on, because the
+    /// record of the last try can be unreadable or missing.
     /// </summary>
     [Test]
     [Arguments("1.2.0", "1.1.0", nameof(Occasion.Ordinary))]
     [Arguments("1.2.0", "1.2.0", nameof(Occasion.AfterUpdate))]
-    [Arguments(null, "1.2.0", nameof(Occasion.AfterUpdate))]
-    public async Task ThePageAnnouncesNoUpdateThatFailed(string? tried, string running, string occasion)
+    public async Task ThePageAnnouncesNoUpdateThatFailed(string target, string running, string occasion)
     {
-        var tries = new MemoryTries { Reading = new UpdateTriesReading(tried is null ? null : new UpdateTry(tried, 1, DateTimeOffset.UnixEpoch), null) };
-
-        await Assert.That((await Program.FirstOccasionAsync(PersonStart.StartedAfterAnUpdate, tries, running)).ToString()).IsEqualTo(occasion);
-        await Assert.That(await Program.FirstOccasionAsync(PersonStart.StartedByTheInstaller, tries, running)).IsEqualTo(Occasion.FirstRun);
-        await Assert.That(await Program.FirstOccasionAsync(null, tries, running)).IsEqualTo(Occasion.Ordinary);
+        await Assert.That(Program.FirstOccasion(BrowserAI.Page.Start.Program.StartedByAfterAnApply(target, running)).ToString()).IsEqualTo(occasion);
+        await Assert.That(Program.FirstOccasion(PersonStart.StartedByTheInstaller)).IsEqualTo(Occasion.FirstRun);
+        await Assert.That(Program.FirstOccasion(null)).IsEqualTo(Occasion.Ordinary);
     }
 
     /// <summary>

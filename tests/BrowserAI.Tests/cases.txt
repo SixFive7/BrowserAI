@@ -1,6 +1,6 @@
 ActionLimitTests 14
 AfterUpdateAskTests 11
-AfterUpdateTests 9
+AfterUpdateTests 8
 AnswerBytesNotKeptTests 7
 AppBinaryTests 10
 AppHomesTests 12
@@ -127,7 +127,7 @@ OutputFolderTests 2
 OwnCodeSwitchTests 21
 PackComparisonTests 6
 PageAssetsTests 2
-PageBoardTests 26
+PageBoardTests 27
 PageBrowserTests 31
 PageLinkTests 4
 PageListenerTests 5

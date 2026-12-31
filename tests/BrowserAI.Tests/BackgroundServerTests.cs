@@ -2209,6 +2209,7 @@ internal sealed class BackgroundServerTests
         await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedByPerson)).IsEqualTo("by a person's start");
         await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedByTheInstaller)).IsEqualTo("by the installer after an install");
         await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedAfterAnUpdate)).IsEqualTo("by Velopack after an update");
+        await Assert.That(Program.HowStarted(BrowserAI.Page.Start.PersonStart.StartedAfterAFailedUpdate)).IsEqualTo("by Velopack after an update that failed");
         await Assert.That(Program.HowStarted(null)).IsEqualTo($"with no {Program.StartedByArgument}");
         await Assert.That(Program.HowStarted("a scheduler of its own")).IsEqualTo($"with {Program.StartedByArgument} 'a scheduler of its own'");
 

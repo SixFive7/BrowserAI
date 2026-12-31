@@ -167,6 +167,9 @@ internal static partial class PersonStart
     /// <summary>What it carries for the start that Velopack makes after an update.</summary>
     public const string StartedAfterAnUpdate = "after-update";
 
+    /// <summary>What it carries for that start when the update failed, so that it is the old version that starts again.</summary>
+    public const string StartedAfterAFailedUpdate = "after-failed-update";
+
     /// <summary>
     /// Opens a tab on the background's page, starting the background first when none runs, and says whether it
     /// opened. A <paramref name="page"/> of <see langword="null"/> is the status page.

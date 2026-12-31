@@ -63,6 +63,9 @@ internal enum BackgroundStart
 
     /// <summary>Velopack's restart after an update.</summary>
     AfterUpdate,
+
+    /// <summary>Velopack's restart of the version that an update did not replace.</summary>
+    AfterFailedUpdate,
 }
 
 /// <summary>

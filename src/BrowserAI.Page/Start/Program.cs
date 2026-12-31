@@ -164,7 +164,7 @@ internal static class Program
                     ? AfterUpdate.VelopackLogPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), packId)
                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "velopack"),
                 UpdateToasts.ForThisProcess(null, paths, logger),
-                () => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, paths.RootAppDir, logger),
+                () => AskTheTaskForTheBackgroundAsync(StartedByAfterAnApply(target, BuildVersion.Current), paths.RootAppDir, logger),
                 logger).ConfigureAwait(false);
 
             return 0;
@@ -233,6 +233,10 @@ internal static class Program
         InstallLocation.RootAppDir is { } root && InstallLocation.AppId is { Length: > 0 } appId
             ? SignInTask.NameFor(appId, root)
             : null;
+
+    /// <summary>What the background is told that starts after an apply. It says nothing of an update that failed.</summary>
+    internal static string StartedByAfterAnApply(string target, string running) =>
+        AfterUpdate.Judge(target, running) is AfterUpdateOutcome.Failed ? PersonStart.StartedAfterAFailedUpdate : PersonStart.StartedAfterAnUpdate;
 
     private static async Task AskTheTaskForTheBackgroundAsync(string startedBy, string dataRoot, ILogger logger)
     {

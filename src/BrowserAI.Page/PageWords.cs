@@ -102,6 +102,7 @@ internal static class PageWords
         BackgroundStart.Person => "when you opened BrowserAI",
         BackgroundStart.Installer => "by the installer",
         BackgroundStart.AfterUpdate => "again after an update",
+        BackgroundStart.AfterFailedUpdate => "again after an update that failed",
         _ => null,
     };
 

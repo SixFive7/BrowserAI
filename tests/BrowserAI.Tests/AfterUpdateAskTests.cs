@@ -241,12 +241,12 @@ internal sealed class AfterUpdateAskTests
     {
         var start = await CodeOfAsync("BrowserAI.Page", Path.Combine("Start", "Program.cs"));
 
-        await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, paths.RootAppDir, logger), logger).ConfigureAwait(false); return 0;");
+        await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(StartedByAfterAnApply(target, BuildVersion.Current), paths.RootAppDir, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
             "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.DefinitionToRegisterAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), ScheduledTasks.StateOfAsync, startedBy, ProcessBounds.AfterUpdateAskPause, AwakeClock.OfThisPc, logger).ConfigureAwait(false);");
 
         await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
-            .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
+            .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate or PersonStart.StartedAfterAFailedUpdate).ConfigureAwait(false);");
     }
 
     /// <summary>A product file's lines without the ones that are comments, joined by one space.</summary>
