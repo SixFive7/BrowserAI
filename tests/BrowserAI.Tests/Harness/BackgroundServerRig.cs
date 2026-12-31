@@ -417,6 +417,14 @@ internal sealed class ScriptedLogonTasks(ConcurrentQueue<string>? events = null)
     }
 
     /// <inheritdoc />
+    public Task<TaskReport> RegisterMissingAsync(string name, string definition)
+    {
+        Events.Enqueue($"register {name}");
+        _ = Registered.TryAdd(name, definition);
+        return Task.FromResult(new TaskReport(TaskChange.Registered, $"The task '{name}' is registered."));
+    }
+
+    /// <inheritdoc />
     public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false)
     {
         Events.Enqueue($"replace {name}");

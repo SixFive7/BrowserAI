@@ -33,7 +33,10 @@ internal sealed record PersonStartSettings
     /// <summary>The task the background runs as, or <see langword="null"/> when its name cannot be told.</summary>
     public required string? TaskName { get; init; }
 
-    /// <summary>Reads the saved definition, to register the task again when it is missing.</summary>
+    /// <summary>
+    /// Gives the definition to register the task from when it is missing, or <see langword="null"/> when there is none. An
+    /// <see cref="IOException"/> says that it is there and could not be read now.
+    /// </summary>
     public required Func<Task<string?>> Definition { get; init; }
 
     /// <summary>The Task Scheduler, which the suite replaces.</summary>
@@ -556,7 +559,18 @@ internal static partial class PersonStart
 
         if (run.Change is TaskChange.NotRegistered)
         {
-            var definition = await settings.Definition().ConfigureAwait(false);
+            string? definition;
+
+            try
+            {
+                definition = await settings.Definition().ConfigureAwait(false);
+            }
+            catch (IOException held)
+            {
+                // The copy is there, and a program has it open. So nobody has to install again before it was read again.
+                PersonStartLog.DefinitionHeld(logger, taskName, held.Message);
+                return new TaskAsk(WhyNoPage.NoSavedTask(), CanStillCome: true, AgainAtOnce: true);
+            }
 
             if (definition is null)
             {
@@ -564,7 +578,7 @@ internal static partial class PersonStart
                 return new TaskAsk(WhyNoPage.NoSavedTask(), CanStillCome: false);
             }
 
-            var registered = await settings.Tasks.RegisterAsync(taskName, definition).ConfigureAwait(false);
+            var registered = await settings.Tasks.RegisterMissingAsync(taskName, definition).ConfigureAwait(false);
 
             if (registered is { Change: not TaskChange.Registered, CanStillCome: true })
             {
@@ -785,6 +799,9 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6103, Level = LogLevel.Error, Message = "The task '{Task}' is missing and its saved copy, background-task.xml, could not be read, so it was not registered again. Reinstalling BrowserAI registers it.")]
     public static partial void NoDefinition(ILogger logger, string task);
+
+    [LoggerMessage(EventId = 6130, Level = LogLevel.Warning, Message = "The task '{Task}' is missing. {Detail} It is tried again for as long as this start waits.")]
+    public static partial void DefinitionHeld(ILogger logger, string task, string detail);
 
     [LoggerMessage(EventId = 6104, Level = LogLevel.Information, Message = "The task '{Task}' was missing and is registered again from its saved copy, background-task.xml.")]
     public static partial void Registered(ILogger logger, string task);

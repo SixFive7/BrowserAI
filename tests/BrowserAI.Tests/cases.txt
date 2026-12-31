@@ -1,5 +1,5 @@
 ActionLimitTests 10
-AfterUpdateAskTests 7
+AfterUpdateAskTests 9
 AfterUpdateTests 5
 AnswerBytesNotKeptTests 7
 AppBinaryTests 10
@@ -140,7 +140,7 @@ ParentProcessTests 1
 PasswordPromptTests 2
 PatienceTests 3
 PayloadTests 22
-PersonStartTests 40
+PersonStartTests 42
 PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2

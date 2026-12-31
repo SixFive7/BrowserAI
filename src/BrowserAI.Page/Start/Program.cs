@@ -184,7 +184,7 @@ internal static class Program
                 DataRoot = paths.RootAppDir,
                 Executable = Environment.ProcessPath ?? RegistrationTarget.AppFileName,
                 TaskName = TaskNameForThisInstall(),
-                Definition = () => installRoot is null ? Task.FromResult<string?>(null) : SignInTask.SavedDefinitionAsync(installRoot),
+                Definition = () => installRoot is null ? Task.FromResult<string?>(null) : SignInTask.DefinitionToRegisterAsync(installRoot, InstallLocation.AppId),
                 Tasks = ScheduledTasks.Instance,
                 StartedBy = firstRun ? PersonStart.StartedByTheInstaller : PersonStart.StartedByPerson,
 
@@ -243,7 +243,7 @@ internal static class Program
         _ = await AskTheTaskForTheBackgroundAsync(
             ScheduledTasks.Instance,
             name,
-            () => SignInTask.SavedDefinitionAsync(installRoot),
+            () => SignInTask.DefinitionToRegisterAsync(installRoot),
             () => SignInTask.NeverHadOne(dataRoot),
             ScheduledTasks.StateOfAsync,
             startedBy,
@@ -296,13 +296,22 @@ internal static class Program
                     return false;
                 }
 
-                if (await definition().ConfigureAwait(false) is not { } saved)
+                try
                 {
-                    PersonStartLog.NoDefinition(logger, name);
-                    return false;
-                }
+                    if (await definition().ConfigureAwait(false) is not { } saved)
+                    {
+                        PersonStartLog.NoDefinition(logger, name);
+                        return false;
+                    }
 
-                run = await tasks.RegisterAsync(name, saved).ConfigureAwait(false);
+                    run = await tasks.RegisterMissingAsync(name, saved).ConfigureAwait(false);
+                }
+                catch (IOException held)
+                {
+                    // The copy is there, and a program has it open. It is read again at the next ask.
+                    AppLog.TaskAsked(logger, held.Message);
+                    run = new TaskReport(TaskChange.Failed, held.Message, CanStillCome: true);
+                }
 
                 if (run.Change is TaskChange.Registered)
                 {

@@ -484,7 +484,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   that long, the task that starts BrowserAI was never made. The Start Menu then asked you to install again,
   and your AI apps got no browser. The task now comes first, and with it what else only the installer does:
   the notifications, the folder links and your PATH. An app that was not reached in time is set up when
-  BrowserAI starts. The installer also counts the seconds that a busy PC takes to start a program.
+  BrowserAI starts. The installer also counts the seconds that a busy PC takes to start a program. If the
+  task is missing all the same, opening BrowserAI from the Start Menu makes it.
 
 - 🐛 **An AI app that was too slow while BrowserAI set itself up gets it a little later.**
   On a busy PC an app can take too long to answer. It then had no browser until the next start of

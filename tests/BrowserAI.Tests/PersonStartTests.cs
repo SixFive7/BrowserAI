@@ -192,6 +192,50 @@ internal sealed class PersonStartTests
         }
     }
 
+    /// <summary>
+    /// A saved copy that a program has open is there, and is not one that is missing: it is read again at the next look, and
+    /// nobody is told to install BrowserAI again. A task that has come by then, from a call that an earlier start gave up on,
+    /// stays as the person left it.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASavedCopyThatCannotBeReadAtFirstIsReadAgain(bool theTaskCameMeanwhile)
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-held-copy");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var tasks = new ScriptedLogonTasks();
+        var reads = 0;
+
+        // Nothing serves the pipe here, so the start ends at its bound, which is a few looks.
+        var settings = scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.LookInterval * 5, Definition = definitionAsync };
+
+        _ = await OpenAsync(settings, page: null, logs, opening => UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval));
+
+        await Assert.That(reads).IsEqualTo(2);
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson} | run {TaskName} {PersonStart.StartedByPerson} | register {TaskName} | run {TaskName} {PersonStart.StartedByPerson}");
+        await Assert.That(tasks.Registered[TaskName]).IsEqualTo(theTaskCameMeanwhile ? "what the person left" : "what the install saved");
+        await Assert.That(Lines(logs, 6130)).IsEqualTo($"The task '{TaskName}' is missing. A program has it open. It is tried again for as long as this start waits.");
+        await Assert.That(Lines(logs, 6103)).IsEmpty();
+
+        Task<string?> definitionAsync()
+        {
+            if (++reads is 1)
+            {
+                return Task.FromException<string?>(new IOException("A program has it open."));
+            }
+
+            if (theTaskCameMeanwhile)
+            {
+                tasks.Registered[TaskName] = "what the person left";
+            }
+
+            return Task.FromResult<string?>("what the install saved");
+        }
+    }
+
     /// <summary>A saved copy without text, as an interrupted write leaves it, is the same as none: the start says so and registers nothing.</summary>
     [Test]
     [Arguments("")]
@@ -1352,6 +1396,11 @@ internal sealed class PersonStartTests
             await caseAsync(
                 "a missing task without its saved copy",
                 scratch => Task.FromResult(scratch.Settings(new ScriptedLogonTasks()) with { Definition = static () => Task.FromResult<string?>(null) }),
+                _ => $"The task that starts BrowserAI is missing, and the copy of it that the install saved could not be read.\n\n{Reinstall}");
+
+            await caseAsync(
+                "a missing task whose saved copy a program has open all the time",
+                scratch => Task.FromResult(scratch.Settings(new ScriptedLogonTasks()) with { Definition = static () => Task.FromException<string?>(new IOException("A program has it open.")), StartBound = PersonStart.LookInterval }),
                 _ => $"The task that starts BrowserAI is missing, and the copy of it that the install saved could not be read.\n\n{Reinstall}");
 
             await caseAsync(

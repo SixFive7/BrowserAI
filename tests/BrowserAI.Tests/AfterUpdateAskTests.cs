@@ -115,6 +115,62 @@ internal sealed class AfterUpdateAskTests
     }
 
     /// <summary>
+    /// A saved copy that a program has open is there, and is not one that is missing. So it is read again for as long as
+    /// the scheduler is asked, and the log says no word of installing again.
+    /// </summary>
+    [Test]
+    public async Task ASavedCopyThatCannotBeReadAtFirstIsReadAgain()
+    {
+        using var log = new CapturingLoggerProvider();
+        var tasks = new ScratchLogonTasks();
+        var reads = 0;
+
+        var asked = await Page.Start.Program.AskTheTaskForTheBackgroundAsync(
+            tasks,
+            Name,
+            () => ++reads < 3 ? Task.FromException<string?>(new IOException("a program has it open")) : Task.FromResult<string?>("<Task />"),
+            static () => true,
+            static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Missing, null)),
+            PersonStart.StartedAfterAnUpdate,
+            TimeSpan.Zero,
+            new ManualClock(),
+            log.CreateLogger("BrowserAI.App"));
+
+        await Assert.That(asked).IsTrue().Because(string.Join(" | ", log.Records.Select(static record => record.Message)));
+        await Assert.That(reads).IsEqualTo(3);
+        await Assert.That(tasks.Registered[Name]).IsEqualTo("<Task />");
+        await Assert.That(log.Records.Any(record => record.EventId.Id is 6103 or 6010)).IsFalse();
+    }
+
+    /// <summary>
+    /// A call that an earlier ask gave up on can still register the task, and the person can disable it. The ask after that
+    /// leaves it so.
+    /// </summary>
+    [Test]
+    public async Task ATaskThatCameWhileItWasAskedForIsLeftAsItIs()
+    {
+        using var log = new CapturingLoggerProvider();
+        var tasks = new ScratchLogonTasks();
+
+        _ = await Page.Start.Program.AskTheTaskForTheBackgroundAsync(
+            tasks,
+            Name,
+            () =>
+            {
+                tasks.Registered[Name] = "what the person left";
+                return Task.FromResult<string?>("<Task />");
+            },
+            static () => true,
+            static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Ready, null)),
+            PersonStart.StartedAfterAnUpdate,
+            TimeSpan.Zero,
+            new ManualClock(),
+            log.CreateLogger("BrowserAI.App"));
+
+        await Assert.That(tasks.Registered[Name]).IsEqualTo("what the person left");
+    }
+
+    /// <summary>
     /// A task that is missing in an install that had one was deleted by a person. It is not put back, although its
     /// saved copy is there.
     /// </summary>
@@ -150,7 +206,7 @@ internal sealed class AfterUpdateAskTests
 
         await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, paths.RootAppDir, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
-            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), ScheduledTasks.StateOfAsync, startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
+            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.DefinitionToRegisterAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), ScheduledTasks.StateOfAsync, startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
 
         await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
             .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
