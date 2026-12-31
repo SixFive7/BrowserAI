@@ -36,12 +36,15 @@ internal static class RelayErrors
     /// <summary>The background crashed, and the call was never passed on.</summary>
     /// <remarks>
     /// Said at once to every call until the person's Start Menu start clears the crash record, because nothing else
-    /// restarts a crashed background. A process that ends by a fail-fast leaves no exit code of its own, which reads
-    /// as <c>unknown</c>.
+    /// restarts a crashed background. Without an exit code nobody held the process when it ended, and then the moment is
+    /// the one at which a relay found it gone, which can be days later.
     /// </remarks>
     public static string Crashed(DateTimeOffset at, int? exitCode, string logPath, string? developerStart = null) =>
-        $"BrowserAI's background process crashed at {When(at)} (exit code {Code(exitCode)}). Nothing was run. "
-        + ReportAndStartAgain(logPath, developerStart);
+        exitCode is null
+            ? $"BrowserAI's background process crashed, and was found gone at {When(at)}. Nothing was run. "
+                + ReportAndStartAgain($"{logPath} or an earlier day's log beside it", developerStart)
+            : $"BrowserAI's background process crashed at {When(at)} (exit code {Code(exitCode)}). Nothing was run. "
+                + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>The background crashed while a call it had been given was running.</summary>
     public static string CrashedDuringTheCall(string tool, DateTimeOffset at, int? exitCode, string logPath, string? developerStart = null) =>
@@ -190,15 +193,22 @@ internal static class RelayErrors
     /// <summary>The background was passed the call and has not answered it in time, nor said that it is still running.</summary>
     /// <remarks>
     /// Nothing is ended, and no person is sent anywhere: that is for <see cref="Hung"/>. A call may have run, so its
-    /// reader is sent to the session's record before it repeats anything. A wait for a result runs nothing, and is
-    /// called again.
+    /// reader is sent to the session's record before it repeats anything. A wait for a result and a list change nothing,
+    /// and are called again. A reinstall has no session, and what it did shows in the next call that needs the browser.
     /// </remarks>
     public static string Unanswered(string tool, TimeSpan since) =>
         $"BrowserAI's background process has not answered '{tool}' in the {Seconds(since)} seconds since that call came in, "
         + (IsTheWait(tool)
             ? $"so whether the result is ready is not known. Nothing was stopped. Call {WaitForResult} again with the same 'call'."
             : "so what became of it is not known. Nothing was stopped, and its answer will not reach you any more. "
-                + $"The call had already been passed on, so it may have run, in part or in full, and may still be running: read {SessionToolSurface.CatchUp} for its session before you repeat it.");
+                + tool switch
+                {
+                    SessionToolSurface.List => "It changes nothing: call it again.",
+                    SessionToolSurface.ReinstallBrowser =>
+                        "The call had already been passed on, so it may have removed the browser and may still be downloading a new one. "
+                        + "Go on with your work before you repeat it: a call that needs that browser waits for its download, or says what is wrong with it.",
+                    _ => $"The call had already been passed on, so it may have run, in part or in full, and may still be running: read {SessionToolSurface.CatchUp} for its session before you repeat it.",
+                });
 
     /// <summary>No background process appeared while the call was held, and the task says why, or says nothing.</summary>
     /// <remarks>

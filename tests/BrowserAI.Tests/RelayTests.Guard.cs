@@ -173,6 +173,29 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// A list and a reinstall name no session, so there is no session's record to send their reader to. A list is called
+    /// again, and what a reinstall did shows in the next call that needs the browser.
+    /// </summary>
+    [Test]
+    [Arguments(SessionToolSurface.List, "Nothing was stopped, and its answer will not reach you any more. It changes nothing: call it again.")]
+    [Arguments(SessionToolSurface.ReinstallBrowser, "Nothing was stopped, and its answer will not reach you any more. The call had already been passed on, so it may have removed the browser and may still be downloading a new one. Go on with your work before you repeat it: a call that needs that browser waits for its download, or says what is wrong with it.")]
+    public async Task AnUnansweredCallWithoutASessionSendsNobodyToASessionsRecord(string tool, string ending)
+    {
+        await using var rig = RelayRig.Start();
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("1", tool));
+        await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
+        await rig.StepAsync(RelayConstants.AnswerWithin);
+
+        var said = (await OnlyAnswerAsync(rig, "1")).ToolText;
+
+        await Assert.That(said).EndsWith(ending);
+        await Assert.That(said).DoesNotContain(SessionToolSurface.CatchUp);
+    }
+
+    /// <summary>
     /// The bound counts from the call's arrival at the relay and not from when it was passed on, so a
     /// call that was held first has its answer no later than any other.
     /// </summary>

@@ -12,7 +12,7 @@ internal sealed partial class RelayTests
 {
     /// <summary>
     /// The person is sent to the log of the moment the background was last heard. The relay lives as long as its app,
-    /// and each day has a log of its own.
+    /// each day has a log of its own, and the PC can have slept for days since that moment.
     /// </summary>
     [Test]
     public async Task TheHangSentenceNamesTheLogOfTheMomentTheBackgroundWasLastHeard()
@@ -24,6 +24,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(TimeSpan.FromDays(1));
         await rig.SendAsync(RelayRig.CallFrame("1"));
         _ = await rig.BarrierAsync();
+        rig.Clock.Sleep(TimeSpan.FromDays(2));
         await rig.StepAsync(RelayConstants.HangBound);
         _ = await rig.BarrierAsync();
 

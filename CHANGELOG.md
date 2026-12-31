@@ -602,7 +602,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   When your PC had slept since you signed in, the agent was told that BrowserAI was not running. And a
   conversation that was open past midnight named the log file of the day it began. The same goes for the
   sentence that BrowserAI does not answer any more. A conversation that asks days after the crash now
-  names the time of the crash too, and no longer the time at which it asked. On a day with more than one
+  names the time of the crash too, and no longer the time at which it asked. When no conversation was open
+  at the crash, it says that it only knows when BrowserAI was found gone. On a day with more than one
   log file it names them all, also when one in between is missing. And when another program had the file
   open in which BrowserAI notes that it runs, no crash of that BrowserAI was named. It now goes on trying
   to write that file. A conversation that noted a crash late could also do so in the file of the BrowserAI

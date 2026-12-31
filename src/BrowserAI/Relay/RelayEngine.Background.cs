@@ -33,6 +33,7 @@ internal sealed partial class RelayEngine
     private bool _hung;
     private long _probeCount;
     private DateTimeOffset _lastLife;
+    private DateTimeOffset _lastLifeOnTheWall;
     private DateTimeOffset _nextProbeAt;
 
     /// <summary>Where the relay stands with its background.</summary>
@@ -534,6 +535,7 @@ internal sealed partial class RelayEngine
         {
             _probing = true;
             _lastLife = Now;
+            _lastLifeOnTheWall = WallNow;
             _nextProbeAt = _lastLife + RelayConstants.ProbeInterval;
             Arm(RelayTimer.Probe, _nextProbeAt);
             Arm(RelayTimer.Hang, _lastLife + RelayConstants.HangBound);
@@ -574,7 +576,8 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>The log of the moment the background was last heard, which is where a person finds what it was doing.</summary>
-    private string LogOfTheHang => _facts.LogAt(WallNow - (Now - _lastLife));
+    /// <remarks>By the time on the wall at that moment: the relay's own clock leaves out a sleep of the PC, and each day has a log of its own.</remarks>
+    private string LogOfTheHang => _facts.LogAt(_lastLifeOnTheWall);
 
     /// <summary>
     /// The background has answered no probe for the hang bound: every call it was carrying is answered with
@@ -621,6 +624,7 @@ internal sealed partial class RelayEngine
     private void SignOfLife()
     {
         _lastLife = Now;
+        _lastLifeOnTheWall = WallNow;
         _doubted = false;
 
         if (_hung)

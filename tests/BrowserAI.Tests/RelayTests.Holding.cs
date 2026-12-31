@@ -386,12 +386,14 @@ internal sealed partial class RelayTests
 
         Match(second.ToolText, nameof(RelayErrors.Crashed), RelayErrors.Crashed(at, -1073741819, Log));
 
-        // A crash that recorded no exit code says so.
+        // A crash that nobody saw was found later, which can be days: the log of that day need not have it.
         rig.Finder.Absence = new BackgroundAbsence.Crashed(at, null, Log);
         await rig.SendAsync(RelayRig.CallFrame("3"));
         var third = await rig.NextAsync();
 
-        await Assert.That(third.ToolText).Contains("(exit code unknown)");
+        await Assert.That(third.ToolText).StartsWith(
+            "BrowserAI's background process crashed, and was found gone at 2026-10-08T13:21:17.0000000+00:00. Nothing was run. "
+            + @"The person at this computer needs to read C:\Data\BrowserAI-relay-tests\logs\browserai-20261008.log or an earlier day's log beside it, report the bug at ");
         Match(third.ToolText, nameof(RelayErrors.Crashed), RelayErrors.Crashed(at, null, Log));
     }
 
