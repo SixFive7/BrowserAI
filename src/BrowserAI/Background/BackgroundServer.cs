@@ -381,6 +381,11 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
                         await AnswerShowAsync(stream, request).ConfigureAwait(false);
                         return;
 
+                    case BackgroundPipe.Alive:
+                        // Of the pipe alone: whatever the page or a session waits for, it says that this process serves.
+                        await WriteAsync(stream, new JsonRpcResponse { Id = request.Id, Result = new JsonObject { ["pid"] = Environment.ProcessId } }).ConfigureAwait(false);
+                        return;
+
                     case BackgroundPipe.Stop:
                         await AnswerStopAsync(stream, request, client).ConfigureAwait(false);
                         return;
@@ -394,7 +399,7 @@ internal sealed partial class BackgroundServer : IAsyncDisposable
                         return;
 
                     default:
-                        await WriteAsync(stream, Refusal(request.Id, (int)McpErrorCode.MethodNotFound, $"A connection to the background's pipe starts with '{RelayProtocol.Hello}', '{BackgroundPipe.Show}', '{BackgroundPipe.Stop}' or '{BackgroundPipe.Link}', and this one sent '{request.Method}'.", "method")).ConfigureAwait(false);
+                        await WriteAsync(stream, Refusal(request.Id, (int)McpErrorCode.MethodNotFound, $"A connection to the background's pipe starts with '{RelayProtocol.Hello}', '{BackgroundPipe.Show}', '{BackgroundPipe.Alive}', '{BackgroundPipe.Stop}' or '{BackgroundPipe.Link}', and this one sent '{request.Method}'.", "method")).ConfigureAwait(false);
                         return;
                 }
             }

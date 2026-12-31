@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using BrowserAI.Relay;
+using BrowserAI.Runtime;
 using BrowserAI.Updates;
 
 namespace BrowserAI.Tests.Harness;

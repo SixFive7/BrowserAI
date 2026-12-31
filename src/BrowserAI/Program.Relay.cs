@@ -8,6 +8,7 @@ using BrowserAI.Logging;
 using BrowserAI.Protocol;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging;

@@ -12,7 +12,7 @@ BackgroundPageFoldersTests 8
 BackgroundPageUsageTests 5
 BackgroundProcessTests 10
 BackgroundRecordTests 29
-BackgroundServerTests 46
+BackgroundServerTests 47
 BackgroundStopTests 10
 BackgroundUpdatesTests 46
 BackgroundVerbsTests 5
@@ -138,7 +138,7 @@ ParentProcessTests 1
 PasswordPromptTests 2
 PatienceTests 3
 PayloadTests 22
-PersonStartTests 30
+PersonStartTests 34
 PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2

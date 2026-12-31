@@ -468,6 +468,29 @@ internal sealed class BackgroundServerTests
     }
 
     /// <summary>
+    /// Asked whether it answers at all, the background does so while its page does not come, and opens nothing for it.
+    /// </summary>
+    [Test]
+    public async Task TheBackgroundSaysThatItLivesWhileItsPageDoesNotCome()
+    {
+        await using var rig = await BackgroundServerRig.StartAsync(verbs: new FakeBackgroundVerbs { HoldsShow = true });
+
+        var page = AskAsync(rig, BackgroundPipe.Show, parameters: null);
+
+        await WaitUntilAsync(() => rig.Verbs.Pages.Count is 1, "the background never heard that a page was asked for");
+
+        var alive = await AskAsync(rig, BackgroundPipe.Alive, parameters: null);
+
+        await Assert.That((int?)alive.Result?["pid"]).IsEqualTo(Environment.ProcessId).Because(alive.Text);
+        await Assert.That(page.IsCompleted).IsFalse();
+        await Assert.That(string.Join(" | ", rig.Verbs.Events)).IsEqualTo("show status");
+
+        rig.Verbs.Release();
+
+        await Assert.That(Json.Text((await page).Result, "address")).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
+    }
+
+    /// <summary>
     /// The background reads the stop only once its asker has closed the pipe, so that writing the answer fails. A
     /// background that stopped only after that write would run on.
     /// </summary>

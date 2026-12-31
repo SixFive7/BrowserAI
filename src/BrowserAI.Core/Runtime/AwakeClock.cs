@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-namespace BrowserAI.Relay;
+namespace BrowserAI.Runtime;
 
 /// <summary>A clock whose timestamp stands still while the PC sleeps, as its timers do.</summary>
 /// <remarks>
 /// <para>
 /// With <see cref="TimeProvider.System"/> the timers stand still and the timestamp goes on (.NET 11.0.1). A deadline that
 /// is set by the one and compared with the other has passed by hours at the wake, and its grace with it: the relay then
-/// answers a call itself that the background was about to answer.
+/// answers a call itself that the background was about to answer, and a person's start ends a background that had none of
+/// its time.
 /// </para>
 /// <para>
 /// The time of day is the PC's own, and counts the sleep.

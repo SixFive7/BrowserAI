@@ -65,7 +65,7 @@ internal sealed partial class BackgroundVerbs(ILogger logger) : IBackgroundVerbs
 
             return address is null ? (null, Stops) : (address, null);
         }
-#pragma warning disable CA1031 // Whatever it was, it gets an answer: a person's start takes a background that gives none for one that hangs, and ends it with every browser.
+#pragma warning disable CA1031 // Whatever it was, it gets an answer: without one a person's start waits for minutes, and then only knows that no page came.
         catch (Exception failure)
 #pragma warning restore CA1031
         {

@@ -266,8 +266,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
             // The next background goes on numbering from here. The wait is short, because the record is
             // moved into place on the file-system thread, which can be busy for minutes with a large
-            // session folder. A start left unanswered for ProcessBounds.PersonStartHungBound ends the
-            // background with every browser.
+            // session folder. A start that is left without an answer opens no page, after
+            // ProcessBounds.PersonStartHungBound.
             _ = await _patience.EndsInTimeAsync(_writes.Add(() => RememberAsync(gate, tab))).ConfigureAwait(false);
 
             var route = PageNames.RouteOf(kind);
@@ -733,8 +733,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
     /// <remarks>
     /// The read runs on the thread pool, because opening a file holds the thread that asks. It is waited for no
     /// longer than <see cref="ProcessBounds.PageRecallPatience"/>: a start left unanswered for
-    /// <see cref="ProcessBounds.PersonStartHungBound"/> ends the background with every browser. A listener that
-    /// starts without the record writes a new one, so what a late read brings is of no use.
+    /// <see cref="ProcessBounds.PersonStartHungBound"/> opens no page. A listener that starts without the record
+    /// writes a new one, so what a late read brings is of no use.
     /// </remarks>
     private async Task<PageListenerRecall> RecallAsync()
     {

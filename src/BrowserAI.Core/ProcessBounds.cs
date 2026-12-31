@@ -68,13 +68,19 @@ internal static class ProcessBounds
 
     /// <summary>
     /// How long a background may leave a person's start unanswered before that start judges it hung and
-    /// ends it. As long as a relay waits before it does so.
+    /// ends it, when it answered nothing else either. As long as a relay waits before it calls it hung.
     /// </summary>
     /// <remarks>
     /// Long, because ending it closes every browser of every session, and the background runs at a low
     /// priority, so a busy computer alone makes it slow.
     /// </remarks>
     public static TimeSpan PersonStartHungBound { get; } = ClientLimits.StricterToolCall / 2;
+
+    /// <summary>
+    /// The pause before a person's start that waits for its page asks whether the background answers at
+    /// all. As often as a relay asks that.
+    /// </summary>
+    public static TimeSpan PersonStartAliveInterval { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>How often a person's start looks for the pipe while it waits.</summary>
     public static TimeSpan PersonStartLookInterval { get; } = TimeSpan.FromMilliseconds(100);

@@ -116,9 +116,9 @@ internal static class RelayErrors
 
     /// <summary>The background has answered no liveness probe for <see cref="RelayConstants.HangBound"/>.</summary>
     /// <remarks>
-    /// Nothing is ended and nothing restarts by itself: the person's Start Menu start ends a stuck background and
-    /// starts a new one. For a build that is not installed that start ends nothing, because there is no install root
-    /// to check the process against.
+    /// Nothing is ended and nothing restarts by itself: the person's Start Menu start ends a background that still answers
+    /// nothing at all for <see cref="ProcessBounds.PersonStartHungBound"/>, and starts a new one. For a build that is not
+    /// installed that start ends nothing, because there is no install root to check the process against.
     /// </remarks>
     public static string Hung(string tool, bool wasPassedOn, string logPath, string? developerStart = null) =>
         (wasPassedOn
@@ -129,7 +129,7 @@ internal static class RelayErrors
         + (developerStart is { Length: > 0 } command
             ? $"The person at this computer needs to read {logPath} and report the bug at {IssuesUrl}. "
                 + $"This BrowserAI is not installed, so nothing ends the stuck process or starts another for it: a developer ends it and starts one with {command}. "
-            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu, which ends the stuck process and starts a new one. "
+            : $"The person at this computer needs to read {logPath}, report the bug at {IssuesUrl}, and then start BrowserAI from the Start Menu. When the process still answers nothing for {Seconds(ProcessBounds.PersonStartHungBound)} seconds, that start ends it and starts a new one. "
                 + "Only that person can do that: do not start BrowserAI yourself. ")
         + "If the background process answers again first, the next call goes through.";
 

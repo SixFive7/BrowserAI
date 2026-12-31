@@ -34,6 +34,12 @@ internal static class BackgroundPipe
     /// <summary>A person's start: hand out a tab, and answer its address.</summary>
     public const string Show = MethodPrefix + "show";
 
+    /// <summary>
+    /// A person's start that waits for its page: whether the background answers at all. It is answered from the
+    /// pipe alone, so that a page that does not come is not taken for a background that hangs.
+    /// </summary>
+    public const string Alive = MethodPrefix + "alive";
+
     /// <summary>Close every session cleanly and end, for the uninstall hook and the suite.</summary>
     public const string Stop = MethodPrefix + "stop";
 

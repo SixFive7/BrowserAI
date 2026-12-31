@@ -38,6 +38,18 @@ internal static class WhyNoPage
             "BrowserAI's page did not open in a browser.",
             "Look in Windows Settings, under Apps, Default apps, whether a web browser is chosen. Then start BrowserAI from the Start Menu again.\n\n" + Log(logPath));
 
+    /// <summary>The background answers, and only its page stays away. A person can end it, and then loses the browsers.</summary>
+    public static NoPage WorksWithoutAPage(string logPath) =>
+        new(
+            "BrowserAI works, but its page has not opened. The browsers it drives go on.",
+            "Start BrowserAI from the Start Menu again in a moment. When its page still does not open, restart the PC, which closes every browser it drives.\n\n" + Log(logPath));
+
+    /// <inheritdoc cref="WorksWithoutAPage"/>
+    public static NoPage WorksAndNotInstalled(string command) =>
+        new(
+            "BrowserAI works, but its page has not opened. The browsers it drives go on.",
+            $"Start this copy again in a moment. When its page still does not open, end its background in Task Manager, which closes every browser it drives, and start that with this command:\n\n{command}");
+
     public static NoPage HungAndNotEnded(string logPath) =>
         new(
             "BrowserAI is running and does not answer, and this start could not end it.",

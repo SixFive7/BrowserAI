@@ -10,6 +10,7 @@ using BrowserAI.Interop;
 using BrowserAI.Page;
 using BrowserAI.Page.Start;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -576,7 +577,7 @@ internal sealed class PersonStartTests
             .Because(string.Join(Environment.NewLine, logs.Records.Select(line => line.Message)));
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
-            + "\n\nIf there is no answer within 150 seconds of your click, BrowserAI is restarted, which closes every browser it drives.");
+            + "\n\nIf nothing at all comes back within 150 seconds of your click, BrowserAI is restarted, which closes every browser it drives. If it is only slow, its browsers stay open.");
         await Assert.That(Lines(logs, 6114)).IsEqualTo("The background has not answered within 0.1 s. This start goes on waiting, up to 150 s, and opens the page when it answers.");
         await Assert.That(logs.Records.Count(line => line.EventId.Id is 6108)).IsEqualTo(0);
         await Assert.That(ended).IsEmpty();
@@ -584,6 +585,155 @@ internal sealed class PersonStartTests
         await Assert.That(background.Verbs.Stops).IsEqualTo(0);
         await Assert.That(background.Verbs.Pages.Count).IsEqualTo(1).Because("the question stays open, and is not asked again of a background that has it");
         await Assert.That((await File.ReadAllBytesAsync(scratch.RecordPath)).SequenceEqual(record)).IsTrue();
+    }
+
+    /// <summary>
+    /// A background whose page does not come, and that answers beside it, is never ended: its browsers work. The person
+    /// reads that, and what to do. So it is for one that runs, for one that the task started, and for a copy that is not
+    /// installed.
+    /// </summary>
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task ABackgroundThatAnswersBesideItsPageIsNotEndedAndThePersonReadsThatItWorks(bool installed, bool runs)
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-alive");
+
+        var verbs = new FakeBackgroundVerbs { HoldsShow = true };
+        await using var running = runs ? await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs) : null;
+        BackgroundServerRig? started = null;
+
+        try
+        {
+            if (runs)
+            {
+                await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+            }
+
+            var clock = new ManualClock();
+            var told = new ConcurrentQueue<string>();
+            var ended = new ConcurrentQueue<int>();
+            var tasks = new ScriptedLogonTasks { Started = async (_, _) => started = await BackgroundServerRig.StartAsync(scratch.PipeName, verbs: verbs) };
+
+            tasks.Registered[TaskName] = "the suite's task";
+
+            using var logs = new CapturingLoggerProvider();
+
+            var settings = scratch.Settings(tasks) with
+            {
+                InstallRoot = installed ? scratch.InstallRoot : null,
+                Clock = clock,
+                TellThePerson = (title, message) =>
+                {
+                    told.Enqueue($"{title}: {message}");
+                    return Task.CompletedTask;
+                },
+                EndProcess = (processId, _, _) =>
+                {
+                    ended.Enqueue(processId);
+                    return "the suite ends nothing";
+                },
+            };
+
+            var opening = OpenAsync(settings, page: null, logs);
+
+            await UntilAsync(clock, () => verbs.Pages.Count is 1, "the start never asked for the page");
+            clock.Advance(PersonStart.AliveInterval);
+            await UntilAsync(clock, () => Lines(logs, 6124).Length > 0, "the background never answered beside its page");
+            clock.Advance(settings.HungBound);
+
+            await Assert.That(await opening).IsNull();
+            await Assert.That(ended).IsEmpty().Because("ending a background that works closes every browser of every session");
+            await Assert.That(string.Join(" | ", told)).IsEqualTo(
+                "BrowserAI could not open its page: BrowserAI works, but its page has not opened. The browsers it drives go on.\n\n"
+                + (installed
+                    ? $"Start BrowserAI from the Start Menu again in a moment. When its page still does not open, restart the PC, which closes every browser it drives.\n\nBrowserAI's log:\n\n{LogPath}"
+                    : "Start this copy again in a moment. When its page still does not open, end its background in Task Manager, which closes every browser it drives, and start that with this command:"
+                        + $"\n\n\"{Executable}\" --background --data-root \"{scratch.DataRoot}\""));
+            await Assert.That(Lines(logs, 6125)).IsEqualTo(
+                "The background answers, and handed out no page within 150 s, so this start opens none. Nothing is ended, and the browsers go on. The background's own lines in this log say what its page waits for.");
+            await Assert.That(logs.Records.Count(record => record.EventId.Id is 6108 or 6111)).IsEqualTo(0).Because("a background that answers was judged hung");
+            await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo(runs ? string.Empty : $"run {TaskName} {PersonStart.StartedByPerson}");
+        }
+        finally
+        {
+            if (started is not null)
+            {
+                await started.DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// A background that answers nothing at all is judged hung at the bound and not before, and is asked one question at a
+    /// time beside the page. The time that the PC slept is not its time.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundThatAnswersNothingAtAllIsJudgedHungAtTheBoundAndASleepOfThePcDoesNotCount()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-silent");
+
+        var connections = 0;
+        var letGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // It takes every connection and reads none of them.
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName, serving: () =>
+        {
+            _ = Interlocked.Increment(ref connections);
+            return letGo.Task.WaitAsync(TestDefaults.InProcessHang);
+        });
+
+        try
+        {
+            await HandWrittenRecord.WriteAsync(scratch.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess());
+
+            var clock = new ManualClock();
+            var ended = new ConcurrentQueue<int>();
+            var tasks = new ScriptedLogonTasks();
+            using var logs = new CapturingLoggerProvider();
+
+            var settings = scratch.Settings(tasks);
+
+            await Assert.That(settings.Clock).IsSameReferenceAs(AwakeClock.OfThisPc);
+
+            var opening = OpenAsync(
+                settings with
+                {
+                    Clock = new AwakeClock(clock, clock.AwakeTimestamp),
+                    EndProcess = (processId, _, _) =>
+                    {
+                        ended.Enqueue(processId);
+                        return "the suite ends nothing";
+                    },
+                },
+                page: null,
+                logs);
+
+            await UntilAsync(clock, () => Volatile.Read(ref connections) is 1, "the start never asked for the page");
+            clock.Sleep(settings.HungBound);
+
+            for (var waited = PersonStart.AliveInterval; waited < settings.HungBound; waited += PersonStart.AliveInterval)
+            {
+                clock.Advance(PersonStart.AliveInterval);
+                await UntilAsync(clock, () => Volatile.Read(ref connections) >= 2, "the start never asked whether the background answers at all");
+            }
+
+            await Assert.That(ended).IsEmpty();
+            await Assert.That(opening.IsCompleted).IsFalse();
+            await Assert.That(Volatile.Read(ref connections)).IsEqualTo(2).Because("a second question has to wait for the answer to the first");
+
+            clock.Advance(PersonStart.AliveInterval);
+
+            await Assert.That(await opening).IsNull();
+            await Assert.That(ended.ToList()).IsEquivalentTo([Environment.ProcessId]);
+            await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {Environment.ProcessId}) is judged hung: No answer came within 150 s.");
+            await Assert.That(logs.Records.Count(record => record.EventId.Id is 6124 or 6125)).IsEqualTo(0);
+        }
+        finally
+        {
+            _ = letGo.TrySetResult();
+        }
     }
 
     /// <summary>
@@ -745,7 +895,7 @@ internal sealed class PersonStartTests
         await Assert.That(closed).Contains(PersonStart.NoPageTitle).Because("the last box would go with the process before anybody has read it");
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI has not answered yet: BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
-            + (installed ? "\n\nIf there is no answer within 1 seconds of your click, BrowserAI is restarted, which closes every browser it drives." : string.Empty)
+            + (installed ? "\n\nIf nothing at all comes back within 1 seconds of your click, BrowserAI is restarted, which closes every browser it drives. If it is only slow, its browsers stay open." : string.Empty)
             + " | BrowserAI could not open its page: "
             + (installed
                 ? $"BrowserAI was started and does not answer.\n\nStart BrowserAI from the Start Menu again. That start ends the one that does not answer and starts another.\n\nBrowserAI's log:\n\n{LogPath}"
@@ -1235,6 +1385,19 @@ internal sealed class PersonStartTests
 
         return addresses.SingleOrDefault();
     }
+
+    /// <summary>
+    /// Waits for what a start does next on a clock that only the test moves. Meanwhile only a question that met a busy pipe
+    /// is moved on, so that no bound of the start runs out here.
+    /// </summary>
+    private static Task UntilAsync(ManualClock clock, Func<bool> condition, string whatWentWrong) =>
+        WaitUntilAsync(
+            () =>
+            {
+                _ = clock.FireTheNextWithin(ProcessBounds.PipeBusyRetry);
+                return condition();
+            },
+            whatWentWrong);
 
     /// <summary>Every line one event wrote, in order, joined with <c> | </c>.</summary>
     private static string Lines(CapturingLoggerProvider logs, int eventId) =>

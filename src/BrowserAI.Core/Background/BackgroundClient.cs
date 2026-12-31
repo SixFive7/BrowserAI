@@ -55,8 +55,8 @@ internal sealed record BackgroundAnswer(BackgroundAnswerOutcome Outcome, string?
 }
 
 /// <summary>
-/// One question to the background from a process that is not a relay: a person's <c>show</c>, the
-/// uninstall hook's <c>stop</c>, a folder link's <c>link</c>.
+/// One question to the background from a process that is not a relay: a person's <c>show</c> and
+/// <c>alive</c>, the uninstall hook's <c>stop</c>, a folder link's <c>link</c>.
 /// </summary>
 /// <remarks>
 /// A pipe that stays busy for the whole bound counts as a background that does not answer, and not as no
