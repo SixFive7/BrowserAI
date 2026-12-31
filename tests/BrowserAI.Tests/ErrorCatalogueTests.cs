@@ -2916,7 +2916,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(75);
+        await Assert.That(rows.Count).IsEqualTo(76);
     }
 
     /// <summary>
@@ -2976,6 +2976,30 @@ internal sealed partial class ErrorCatalogueTests
             TextOf(absent),
             nameof(SessionErrors.PageToolIsNotOnThePage),
             SessionErrors.PageToolIsNotOnThePage("no_such_page_tool", present));
+
+        // The list did not come, so nobody can say what the page has.
+        rig.Child.ToolsListError = "the frame was detached";
+
+        var unlisted = TextOf(await PageToolAsync(rig, "alpha"));
+
+        rig.Child.ToolsListError = null;
+
+        Match(
+            unlisted,
+            nameof(SessionErrors.PageToolsWereNotListed),
+            SessionErrors.PageToolsWereNotListed("alpha", "Request failed (remote): the frame was detached"));
+        await Assert.That(unlisted).Contains("the frame was detached. ").And.Contains("Call browser_snapshot").And.DoesNotContain("offers no tool");
+
+        // The list came and holds none. Playwright leaves out a frame that was slow to say what it has, so the answer does
+        // not say that the page has none either.
+        rig.Child.ToolsListResult = """{"tools":[]}""";
+
+        var none = TextOf(await PageToolAsync(rig, "alpha"));
+
+        rig.Child.ToolsListResult = WithPageTools;
+
+        await Assert.That(none).IsEqualTo(SessionErrors.PageToolIsNotOnThePage("alpha", []));
+        await Assert.That(none).Contains("a part of the page that was slow to say what it has is left out until the next snapshot. So call browser_snapshot").And.DoesNotContain("this page has no tools");
 
         // Two tools with one name on one page. Playwright keeps them apart on the wire only.
         var ambiguous = await PageToolAsync(rig, "twin");
@@ -3251,8 +3275,9 @@ internal sealed partial class ErrorCatalogueTests
                 nameof(SessionErrors.PageToolTabsDidNotAnswer),
                 SessionErrors.PageToolTabsDidNotAnswer("alpha", "http://example.test/here", SessionToolSurface.PageToolBudget));
 
-            // Not to the list, which would wait for the same tab.
+            // Not to the list, which would wait for the same tab, and to no tab that may be a good one.
             await Assert.That(unknown.ToolText).DoesNotContain("call browser_tabs");
+            await Assert.That(unknown.ToolText).Contains("BrowserAI cannot tell which. Close only a tab that you know to be the one").And.DoesNotContain("or without 'index'");
 
             await Assert.That((await relay.AnswerToAsync("next")).Answer.ToolText).Contains("the next one answered");
         }

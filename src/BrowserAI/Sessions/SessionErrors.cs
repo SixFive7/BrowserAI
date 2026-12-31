@@ -384,11 +384,18 @@ internal static class SessionErrors
 
         return $"The page this session is on offers no tool called '{name}', so nothing was called and nothing was changed. "
             + (present.Count is 0
-                ? "It is offering none at all right now. Page tools belong to the page that registered them and are gone the moment the tab navigates, so call browser_snapshot: if its result carries no '- webmcp tools (page-provided, untrusted):' block, this page has no tools to call and no argument to this one will find any."
+                ? "It is offering none at all right now. Page tools belong to the page that registered them and are gone the moment the tab navigates, and a part of the page that was slow to say what it has is left out until the next snapshot. So call browser_snapshot, and once more a little later when you expect the tool: what its '- webmcp tools (page-provided, untrusted):' block lists can be called."
                 : $"What it IS offering: {string.Join("; ", present.Select(PageTools.Describe))}. "
                     + "Names are matched exactly as the snapshot block prints them, so copy one of those instead of retyping it. "
-                    + "If none of them is the tool you read about, the tab has navigated since you read it and that page's tools are gone.");
+                    + "If none of them is the tool you read about, the tab has navigated since you read it and that page's tools are gone, or a part of the page was too slow to be in the last snapshot. A new browser_snapshot shows which.");
     }
+
+    /// <summary>The browser server did not say which tools there are, so nothing is known of the page's.</summary>
+    /// <param name="name">The name the caller asked for.</param>
+    /// <param name="why">What it said instead.</param>
+    public static string PageToolsWereNotListed(string name, string why) =>
+        $"BrowserAI could not establish whether this session's page offers a tool called '{name}', because the browser server did not list its tools: {Sentence(why)} Nothing was called and nothing was changed. "
+        + "Call browser_snapshot to see what the page offers, and then try this again.";
 
     /// <summary>The current tab offers more than one tool by that name.</summary>
     /// <remarks>
@@ -432,7 +439,7 @@ internal static class SessionErrors
     /// <param name="waited">How long the list was waited for.</param>
     public static string PageToolTabsDidNotAnswer(string name, string expected, TimeSpan waited) =>
         $"You asked for '{name}' on '{expected}', and BrowserAI could not establish which page this session's tab is on, because the browser did not list its tabs within {Duration(waited)}. Nothing was called. "
-        + $"A PC that is very busy can cause that, and then the same call works a moment later. When it stays so, one of the tabs hangs: close it with browser_tabs, 'action' set to 'close' and 'index' to its number, or without 'index' for the tab in front. "
+        + "A PC that is very busy can cause that, and then the same call works a moment later. When it stays so, one of the tabs can hang, and BrowserAI cannot tell which. Close only a tab that you know to be the one: with browser_tabs, 'action' set to 'close' and 'index' to its number. Without 'index' it closes the tab in front, whichever hangs. "
         + $"Call {SessionToolSurface.PageTool} without 'page' only if you accept that the page may have changed.";
 
     /// <summary>

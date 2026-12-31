@@ -737,8 +737,12 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **A tool of a web page no longer waits without end for a tab that hangs.**
   An agent can say which page it means, and BrowserAI then asks the browser what is open. A tab whose
   script never ends kept that question waiting. The agent is now told after 20 seconds, and its next
-  calls to the session go on. It also hears that the list of tabs did not come, and which call closes a tab
-  that hangs.
+  calls to the session go on. It also hears that the list of tabs did not come, and to close a tab only
+  when it knows that this one hangs.
+
+- 🐛 **An agent no longer hears that a page has no tools when a part of the page was only slow.**
+  The answer said so also when the browser had not said which tools there are. The agent is now told to
+  look at the page again, and what the browser said.
 
 - 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
   On a full disk the close was refused, and the browser stayed open. The answer now says that the

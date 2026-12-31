@@ -198,7 +198,7 @@ internal static class PageTools
         if (listed.Response?.Result is not JsonObject list)
         {
             return PageToolResolution.Refused(
-                SessionErrors.PageToolIsNotOnThePage(name, []));
+                SessionErrors.PageToolsWereNotListed(name, listed.ProtocolFailure?.Message ?? listed.TransportFailure?.Message ?? "it gave no answer"));
         }
 
         var present = In(list);
