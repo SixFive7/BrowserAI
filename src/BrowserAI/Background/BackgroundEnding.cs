@@ -109,15 +109,15 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
 
     /// <summary>Writes a clean end into the record. No start is written over it afterwards.</summary>
     /// <param name="how">How the background ends.</param>
-    /// <returns>Completes once the record is written or cannot be.</returns>
-    public async Task RecordTheEndAsync(BackgroundEnd how)
+    /// <returns>Whether the record names that end now.</returns>
+    public async Task<bool> RecordTheEndAsync(BackgroundEnd how)
     {
         var end = new RecordedEnd(how, clock.GetUtcNow());
 
         // Before the record is asked for: a late start looks at this under the record's lock.
         Volatile.Write(ref _end, end);
 
-        _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, end.How, end.At).ConfigureAwait(false);
+        return await BackgroundRecord.EndedCleanlyAsync(recordPath, end.How, end.At).ConfigureAwait(false);
     }
 
     /// <summary>Creates the hidden window through which Windows tells of an end. The start has to be recorded before, or to have failed once.</summary>
@@ -149,13 +149,19 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
             // A stop or an update has taken the sessions it closes, so the close above does not wait for them.
             othersClose = _stopping.IsCancellationRequested || state() is not BackgroundState.Serving;
 
-            await RecordTheEndAsync(signsOut ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand).ConfigureAwait(false);
+            var recorded = await RecordTheEndAsync(signsOut ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand).ConfigureAwait(false);
+            var why = signsOut
+                ? "the session is ending, for a sign-out or a shutdown"
+                : "its window was asked to close, by the Task Scheduler's End, by schtasks /end or by another program";
 
-            BackgroundLog.EndingBecause(
-                logger,
-                signsOut
-                    ? "the session is ending, for a sign-out or a shutdown"
-                    : "its window was asked to close, by the Task Scheduler's End, by schtasks /end or by another program");
+            if (recorded)
+            {
+                BackgroundLog.EndingBecause(logger, why);
+            }
+            else
+            {
+                BackgroundLog.EndNotRecorded(logger, why, recordPath);
+            }
 
             await closing.ConfigureAwait(false);
         }
@@ -180,7 +186,7 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
         // An end that Windows told of is in the record already.
         if (stopped && Volatile.Read(ref _toldByWindows) is 0)
         {
-            await RecordTheEndAsync(BackgroundEnd.Stopped).ConfigureAwait(false);
+            _ = await RecordTheEndAsync(BackgroundEnd.Stopped).ConfigureAwait(false);
         }
     }
 

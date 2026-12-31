@@ -60,7 +60,7 @@ internal sealed class BackgroundFinderTests
 
         // An updater that cannot be looked for.
         seams.UpdaterUnreadable = true;
-        await BackgroundRecord.ClearAsync(settings.RecordPath, (await BackgroundRecord.ReadAsync(settings.RecordPath))!);
+        _ = await BackgroundRecord.ClearAsync(settings.RecordPath, (await BackgroundRecord.ReadAsync(settings.RecordPath))!);
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null));
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 23 && record.Level is LogLevel.Warning)).IsEqualTo(1);

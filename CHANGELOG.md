@@ -632,7 +632,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   log file it names them all, also when one in between is missing. And when another program had the file
   open in which BrowserAI notes that it runs, no crash of that BrowserAI was named. It now goes on trying
   to write that file. A conversation that noted a crash late could also do so in the file of the BrowserAI
-  that you had started since. It no longer does.
+  that you had started since. It no longer does. And a sign-out is no longer called a crash when another
+  program had that file open for a moment.
 
 - 🐛 **A clock that is set back no longer keeps an update waiting.**
   A conversation counted as busy until the clock had caught up with its last call.

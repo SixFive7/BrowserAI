@@ -140,8 +140,7 @@ internal sealed class BackgroundEndingTests
 
         await Assert.That((await BackgroundRecord.ReadAsync(record))!.CreatedFileTime).IsNotEqualTo(ProcessLiveness.CreationTimeOfThisProcess());
 
-        clock.Advance(ProcessBounds.BackgroundRecordLateRetry);
-        await ending.LateStart.WaitAsync(TestDefaults.InProcessHang);
+        await TriesUntilItIsRecordedAsync(clock, ending);
 
         var written = (await BackgroundRecord.ReadAsync(record))!;
 
@@ -192,8 +191,7 @@ internal sealed class BackgroundEndingTests
             }
         }
 
-        clock.Advance(ProcessBounds.BackgroundRecordLateRetry);
-        await ending.LateStart.WaitAsync(TestDefaults.InProcessHang);
+        await TriesUntilItIsRecordedAsync(clock, ending);
 
         await Assert.That((await BackgroundRecord.ReadAsync(record))!.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess());
         await Assert.That(log.Logged("is written now")).IsEqualTo(putBack);
@@ -206,11 +204,15 @@ internal sealed class BackgroundEndingTests
     public async Task ALateStartIsNotRecordedOverAnEndOrOverALaterBackground(bool ended)
     {
         using var scratch = await ScratchDirectory.CreateAsync("background-late-start-end");
+        using var scope = new JobObjectScope();
         var record = Path.Combine(scratch.Path, "background.json");
         var clock = new ManualClock();
-        var theirs = ProcessLiveness.CreationTimeOfThisProcess() + (ended ? -1 : 1);
 
-        await HandWrittenRecord.WriteAsync(record, Environment.ProcessId, theirs);
+        // It waits for its input and so runs until the test ends.
+        var later = ended ? null : await scope.LaunchAsync(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"), scratch.Path);
+        var theirs = later is null ? ProcessLiveness.CreationTimeOfThisProcess() - 1 : ProcessIdentity.CreationTimeOf(later.Id);
+
+        await HandWrittenRecord.WriteAsync(record, later?.Id ?? Environment.ProcessId, theirs);
 
         await using var ending = Ending(record, static () => Task.CompletedTask, clock);
 
@@ -234,6 +236,60 @@ internal sealed class BackgroundEndingTests
         await Assert.That((await BackgroundRecord.ReadAsync(record))!.CreatedFileTime).IsEqualTo(theirs);
     }
 
+    /// <summary>
+    /// Windows can set the PC's clock back between two backgrounds, and the one that is gone then seems to have started
+    /// later. The one that runs is recorded all the same, or its crash would have no record.
+    /// </summary>
+    [Test]
+    public async Task ALateStartIsRecordedOverABackgroundThatIsGoneWhateverItsTimeSays()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("background-late-start-clock");
+        var record = Path.Combine(scratch.Path, "background.json");
+        var clock = new ManualClock();
+
+        await HandWrittenRecord.WriteAsync(record, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() + TimeSpan.TicksPerHour);
+
+        await using var ending = Ending(record, static () => Task.CompletedTask, clock);
+
+        await using (Held(record))
+        {
+            await ending.RecordTheStartAsync("1.2.3", Image, Started, TimeSpan.Zero);
+        }
+
+        await TriesUntilItIsRecordedAsync(clock, ending);
+
+        await Assert.That((await BackgroundRecord.ReadAsync(record))!.CreatedFileTime).IsEqualTo(ProcessLiveness.CreationTimeOfThisProcess());
+    }
+
+    /// <summary>The log calls an end recorded only when the record names it, because whoever reads of a crash looks there first.</summary>
+    [Test]
+    public async Task AnEndThatTheRecordDoesNotNameIsNotSaidToBeRecorded()
+    {
+        const string Recorded = "It is recorded as a clean end.";
+
+        using var scratch = await ScratchDirectory.CreateAsync("background-end-not-recorded");
+        using var log = new CapturingLoggerProvider();
+        var record = await StartedAsync(scratch.Path);
+
+        await using var ending = Ending(record, static () => Task.CompletedTask, logger: log.CreateLogger("background"));
+
+        await using (Held(record))
+        {
+            await ending.ToldAsync(SessionEndNotice.CloseRequested);
+        }
+
+        await Assert.That((await BackgroundRecord.ReadAsync(record))!.Ended).IsNull();
+        await Assert.That(log.Logged(Recorded)).IsFalse();
+        await Assert.That(log.Logged("could not be written into its record")).IsTrue();
+
+        // The control: with nobody at the record.
+        await TestFiles.WaitUntilOthersLetGoAsync(record);
+        await ending.ToldAsync(SessionEndNotice.CloseRequested);
+
+        await Assert.That((await BackgroundRecord.ReadAsync(record))!.Ended).IsEqualTo(BackgroundEnd.EndCommand);
+        await Assert.That(log.Logged(Recorded)).IsTrue();
+    }
+
     private const string Image = @"C:\nowhere\BrowserAI.exe";
 
     private static readonly DateTimeOffset Started = HandWrittenRecord.StartedAt;
@@ -241,6 +297,12 @@ internal sealed class BackgroundEndingTests
     /// <summary>The record open in another program, so that nobody can replace it.</summary>
     private static FileStream Held(string record) =>
         new(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
+
+    /// <summary>
+    /// Lets the background try until the record tells of its start. Another program can have the file open at any one try.
+    /// </summary>
+    private static Task TriesUntilItIsRecordedAsync(ManualClock clock, BackgroundEnding ending) =>
+        clock.AdvanceUntilAsync(ending.LateStart, ProcessBounds.BackgroundRecordLateRetry);
 
     /// <summary>Lets the background try that often to write its start, and waits until the last of those tries is over.</summary>
     private static async Task TriesAsync(ManualClock clock, BackgroundEnding ending, int tries)

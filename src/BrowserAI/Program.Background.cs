@@ -267,7 +267,7 @@ internal static partial class Program
             async () =>
             {
                 verbs.State = BackgroundState.Updating;
-                await ending.RecordTheEndAsync(BackgroundEnd.Update).ConfigureAwait(false);
+                _ = await ending.RecordTheEndAsync(BackgroundEnd.Update).ConfigureAwait(false);
                 await ending.StopAsync().ConfigureAwait(false);
             },
             clock,
@@ -415,6 +415,9 @@ internal static partial class BackgroundLog
 
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Windows is ending the background: {How}. It is recorded as a clean end.")]
     public static partial void EndingBecause(ILogger logger, string how);
+
+    [LoggerMessage(EventId = 15, Level = LogLevel.Warning, Message = "Windows is ending the background: {How}. That could not be written into its record at {Record}, so BrowserAI can tell an agent that it crashed.")]
+    public static partial void EndNotRecorded(ILogger logger, string how, string record);
 
     [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The background's record at {Record} could not be written ({Why}), so it serves without one and goes on trying: if it crashes before that succeeds, relays will name the task's state and not the crash.")]
     public static partial void RecordNotWritten(ILogger logger, string record, string why);
