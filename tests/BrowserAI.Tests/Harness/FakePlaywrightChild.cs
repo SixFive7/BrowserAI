@@ -53,6 +53,9 @@ internal sealed record FakeToolBehaviour
     /// </summary>
     public Task? HoldUntil { get; init; }
 
+    /// <summary>As <see cref="HoldUntil"/>, for a wait that begins with the call: it is asked for at each call.</summary>
+    public Func<Task>? HoldFor { get; init; }
+
     /// <summary>
     /// How many <c>notifications/progress</c> to send before answering, with the caller's own
     /// <c>progressToken</c>.
@@ -623,7 +626,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
             return true;
         }
 
-        if (behaviour.HoldUntil is { } held)
+        if ((behaviour.HoldFor?.Invoke() ?? behaviour.HoldUntil) is { } held)
         {
             HoldOpen(held, () => AnswerAsync(id, request, behaviour));
             return true;

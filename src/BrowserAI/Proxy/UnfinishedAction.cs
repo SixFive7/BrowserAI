@@ -21,6 +21,10 @@ namespace BrowserAI.Proxy;
 /// answer gets no note. For text and choices the log does not say it. An answer without a log of the action is about what
 /// came after it: Playwright reads the page once more before it answers, and a busy page lets that run out of time too.
 /// </para>
+/// <para>
+/// Playwright writes each line of that log in the codes with which a terminal shows it dimmed, so a line begins and ends
+/// with one.
+/// </para>
 /// </remarks>
 internal static partial class UnfinishedAction
 {
@@ -62,10 +66,10 @@ internal static partial class UnfinishedAction
     private static partial Regex RanOutOfTime();
 
     /// <summary>The line that Playwright writes into the log of an action just before it moves the mouse.</summary>
-    [GeneratedRegex(@"^ *(?:-|\d+ \u00D7) performing [^\n]+ action\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    [GeneratedRegex(@"^(?:\x1B\[\d+m)* *(?:-|\d+ \u00D7) performing [^\n]+ action(?:\x1B\[\d+m)*\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex ReachedThePage();
 
     /// <summary>A line of the log of an action itself, from before the mouse moves.</summary>
-    [GeneratedRegex(@"^ *(?:-|\d+ \u00D7) (?:waiting for|attempting) ", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    [GeneratedRegex(@"^(?:\x1B\[\d+m)* *(?:-|\d+ \u00D7) (?:waiting for|attempting) ", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex LooksForItsTarget();
 }

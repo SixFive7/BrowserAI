@@ -57,7 +57,7 @@ internal sealed class ActionLimitTests
     [Property("Ring", "Browser")]
     [Arguments(ProvisionedBrowsers.Chromium)]
     [Arguments(ProvisionedBrowsers.Firefox)]
-    public async Task AButtonThatStaysCoveredIsExplainedInTheFirstAnswer(string browser)
+    public async Task AButtonThatStaysCoveredIsExplainedAndNotSaidToHaveBeenPressed(string browser)
     {
         await using var open = await OpenAsync(browser, "covered");
 
@@ -109,6 +109,12 @@ internal sealed class ActionLimitTests
             (Click, Covered, true, false),
             (Click, RanOut + "  - waiting for locator('#gone')\n", true, false),
 
+            // As Playwright writes them, each line of the log dimmed for a terminal.
+            (Click, Dimmed(Reached), true, true),
+            (Click, Dimmed(Twice), true, true),
+            (Click, Dimmed(Covered), true, false),
+            (Click, Dimmed(RanOut + "  - waiting for locator('#gone')\n"), true, false),
+
             // The click was over, and reading the page after it was not.
             (Click, RanOut, true, true),
             (Click, "### Error\nTimeoutError: browserBackend.callTool: Timeout 30000ms exceeded.", true, true),
@@ -140,6 +146,10 @@ internal sealed class ActionLimitTests
         await Assert.That(UnfinishedAction.NoteBehind(Click, new JsonObject { ["isError"] = true })).IsNull();
         await Assert.That(UnfinishedAction.NoteBehind(Click, new JsonObject { ["isError"] = true, ["content"] = new JsonArray() })).IsNull();
     }
+
+    /// <summary>The same answer with the codes in which Playwright writes every line of its log.</summary>
+    private static string Dimmed(string answer) =>
+        string.Join('\n', answer.Split('\n').Select(static line => line.StartsWith(' ') ? $"\u001B[2m{line}\u001B[22m" : line));
 
     /// <summary>A name that upstream or the verdicts drop would leave a click without its note.</summary>
     [Test]

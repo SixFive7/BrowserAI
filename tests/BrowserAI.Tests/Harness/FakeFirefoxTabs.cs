@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -146,6 +147,28 @@ internal sealed class FakeFirefoxTabs
         RawResultFor = Answer,
         HoldUntil = holdUntil,
     };
+
+    /// <summary>
+    /// The behaviour for <c>browser_tabs</c> of a browser that needs <paramref name="start"/> on <paramref name="clock"/> to
+    /// start, counted from the first call.
+    /// </summary>
+    /// <remarks>
+    /// It waits in steps, because a test moves the clock each time that something begins to wait on it.
+    /// </remarks>
+    public FakeToolBehaviour SlowToStart(TimeSpan start, TimeProvider clock)
+    {
+        var started = new Lazy<Task>(async () =>
+        {
+            var began = clock.GetTimestamp();
+
+            while (clock.GetElapsedTime(began) < start)
+            {
+                await Task.Delay(SessionTimes.TabRestorePoll, clock);
+            }
+        });
+
+        return new() { RawResultFor = Answer, HoldFor = () => started.Value };
+    }
 
     public string Answer(JsonNode? arguments)
     {

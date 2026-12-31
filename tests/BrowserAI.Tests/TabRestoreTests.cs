@@ -159,7 +159,7 @@ internal sealed partial class TabRestoreTests
     {
         var clock = new ManualClock();
 
-        await using var sessions = await FirefoxRigAsync(tabs.Behaviour(start is { } needed ? Task.Delay(needed, clock) : null), tabs.DocumentRead(), clock);
+        await using var sessions = await FirefoxRigAsync(start is { } needed ? tabs.SlowToStart(needed, clock) : tabs.Behaviour(), tabs.DocumentRead(), clock);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, name, holdsASession: true);
