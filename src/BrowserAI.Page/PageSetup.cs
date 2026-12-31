@@ -313,6 +313,7 @@ internal sealed class PageSetup : IDisposable
         // The settings are read again here, so that the sentence and the switch it speaks of reach the page
         // in one state. The apps' entries follow in the read below.
         var settings = await _registrar.ReadSettingsAsync(CancellationToken.None).ConfigureAwait(false);
+        bool starts;
 
         lock (_gate)
         {
@@ -323,10 +324,18 @@ internal sealed class PageSetup : IDisposable
             {
                 _registration = shown with { Settings = settings };
             }
+
+            // Asked for under this lock: a read that ends right after it has the settings from before the change, and
+            // would turn the switch back.
+            starts = _reads.Starts();
         }
 
         _push();
-        _ = StartRead();
+
+        if (starts)
+        {
+            _ = Task.Run(ReadAsync, CancellationToken.None);
+        }
     }
 
     /// <summary>

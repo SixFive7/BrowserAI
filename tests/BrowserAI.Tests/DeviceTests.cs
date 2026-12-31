@@ -355,7 +355,7 @@ internal sealed partial class DeviceTests
 
     /// <summary>
     /// Lists the session's tabs until each of these is among them. The first call after a resume starts Chromium, and
-    /// when Chromium reopens the tabs after Playwright has connected, Playwright waits for the first of them only.
+    /// when an ordinary Chromium reopens the tabs after Playwright has connected, Playwright waits for the first only.
     /// </summary>
     private static async Task EveryTabIsListedAsync(RawStdioClient client, string directory, LoopbackSite site, string[] tabs)
     {

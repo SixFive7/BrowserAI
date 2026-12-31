@@ -373,6 +373,10 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   second tab while BrowserAI is still busy with another change now gets the answer that BrowserAI did not
   take it. Before, nothing happened and nothing was said.
 
+- 🐛 **A switch on the page about your AI apps no longer turns back for a moment.**
+  Very rarely it showed its old position right after you turned it, until BrowserAI had read the
+  apps again.
+
 - 🐛 **A trace that BrowserAI needs a second to find opens.**
   Its tab could say for good that BrowserAI is busy, because BrowserAI began the search anew at each try.
 

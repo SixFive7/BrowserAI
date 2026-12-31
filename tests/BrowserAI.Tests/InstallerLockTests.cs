@@ -273,11 +273,19 @@ internal sealed class InstallerLockTests
         _ = Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(lockFile, "holder=gate " + InstallerLock.TokenOf(await ExitedChildAsync()) + " at=2026-09-24T00:00:00Z\n");
 
-        await using (how is "cannot be read"
-            ? await TestFiles.OpenAloneAsync(lockFile, FileAccess.Read)
-            : new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+        if (how is "cannot be read")
         {
-            await givesUpAsync();
+            await using (await TestFiles.OpenAloneAsync(lockFile, FileAccess.Read))
+            {
+                await givesUpAsync();
+            }
+        }
+        else
+        {
+            await using (new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+            {
+                await givesUpAsync();
+            }
         }
 
         await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.Taken);

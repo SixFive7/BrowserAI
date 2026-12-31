@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using BrowserAI.Background;
 using BrowserAI.Interop;
@@ -53,6 +54,48 @@ internal sealed class ObjectOwnerTests
         await Assert.That(missing.IsInvalid).IsTrue();
         await Assert.That(notFound).IsEqualTo(NamedPipes.ErrorFileNotFound);
         await Assert.That(nobody).IsNull();
+    }
+
+    /// <summary>
+    /// A busy pipe does not say whose it is, so a background that finds its name taken asks again, and does not take
+    /// another account's pipe for one of this user.
+    /// </summary>
+    /// <remarks>
+    /// One account cannot make another's pipe. A pipe that lets nobody in stands in for it, because a refusal counts as
+    /// another account's pipe.
+    /// </remarks>
+    [Test]
+    public async Task ABusyPipeIsAskedAgainWhoseItIs()
+    {
+        var name = PublishedBackground.NewPipeName();
+        var clock = new ManualClock();
+        Task<OtherAccount?> asking;
+
+        using (NamedPipes.CreateStreamServer(name))
+        using (var taker = NamedPipes.OpenClient(name, out var error, out _))
+        {
+            await Assert.That(taker.IsInvalid).IsFalse().Because(string.Create(CultureInfo.InvariantCulture, $"the one place on the pipe was not taken: Windows error {error}"));
+
+            asking = BackgroundPipe.WhoElseHasAsync(name, clock);
+
+            await Assert.That(asking.IsCompleted).IsFalse().Because("a busy pipe was taken for one of this user");
+
+            // One that stays busy counts as this user's.
+            var patient = new ManualClock();
+            var givingUp = BackgroundPipe.WhoElseHasAsync(name, patient);
+
+            patient.Advance(ProcessBounds.BackgroundBusyBound);
+            await Assert.That(await givingUp.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+        }
+
+        var nobody = new PipeSecurity();
+
+        nobody.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, domainSid: null), PipeAccessRights.FullControl, AccessControlType.Deny));
+
+        await using var closed = NamedPipeServerStreamAcl.Create(name[@"\\.\pipe\".Length..], PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, nobody);
+
+        clock.Advance(ProcessBounds.PipeBusyRetry);
+        await Assert.That(await asking.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(new OtherAccount(null));
     }
 
     /// <summary>

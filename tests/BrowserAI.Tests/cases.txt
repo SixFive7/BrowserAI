@@ -118,7 +118,7 @@ NeverByImageNameTests 4
 NoAppIsNamedTests 2
 NotAProgramTests 5
 NumbersIndexTests 8
-ObjectOwnerTests 15
+ObjectOwnerTests 16
 OutputFolderTests 2
 OwnCodeSwitchTests 19
 PackComparisonTests 6
@@ -129,7 +129,7 @@ PageLinkTests 4
 PageListenerTests 5
 PagePatienceTests 17
 PagePermissionTests 1
-PageRegistrationTests 38
+PageRegistrationTests 39
 PageRouteFailureTests 1
 PageServiceTests 25
 PageToolTests 24

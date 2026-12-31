@@ -60,6 +60,34 @@ internal static class BackgroundPipe
     }
 
     /// <summary>
+    /// The other account that has the name of the pipe, or <see langword="null"/> when that is this user, or nobody.
+    /// </summary>
+    /// <remarks>
+    /// The pipe is opened to see whose it is, and closed at once. A busy pipe does not say it, so it is opened again
+    /// until it has a place. One that has none for <see cref="ProcessBounds.BackgroundBusyBound"/> counts as this user's.
+    /// </remarks>
+    /// <param name="pipeName">The full name of the pipe.</param>
+    /// <param name="clock">The clock that the pauses and the bound run on.</param>
+    public static async Task<OtherAccount?> WhoElseHasAsync(string pipeName, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+
+        var began = clock.GetTimestamp();
+
+        while (true)
+        {
+            NamedPipes.OpenClient(pipeName, out var error, out var other).Dispose();
+
+            if (error is not NamedPipes.ErrorPipeBusy || clock.GetElapsedTime(began) >= ProcessBounds.BackgroundBusyBound)
+            {
+                return other;
+            }
+
+            await Task.Delay(ProcessBounds.PipeBusyRetry, clock).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// What to say when the name of the pipe is not this user's to connect to, as one sentence. Without a
     /// name for the account, the cause can also be on this side: a program that was started with fewer
     /// rights than its user has.

@@ -133,10 +133,7 @@ internal static partial class Program
                 {
                     var how = HowStarted(startedBy);
 
-                    // Opened to see whose it is, and closed at once.
-                    using var there = NamedPipes.OpenClient(pipeName, out _, out var other);
-
-                    if (other is not null)
+                    if (await BackgroundPipe.WhoElseHasAsync(pipeName, clock).ConfigureAwait(false) is { } other)
                     {
                         BackgroundLog.PipeNotOurs(backgroundLogger, how, BackgroundPipe.TakenBy(other));
                         return Refused;

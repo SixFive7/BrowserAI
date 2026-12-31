@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using BrowserAI.Interop;
@@ -690,6 +691,51 @@ internal sealed partial class PageRegistrationTests
             .Because("the page ended with what a read from before the change answered");
         await Assert.That(shown.Settings!.Value.Settings!.IsSetUpIn("codex")).IsFalse();
         await Assert.That(await StateContainingAsync(stream, "BrowserAI is not set up for your Codex projects.")).IsNotNull();
+    }
+
+    /// <summary>
+    /// A read that ends right after a switch was turned is not shown: it has the settings from before that, and the
+    /// switch would turn back until the next read.
+    /// </summary>
+    [Test]
+    public async Task AReadThatEndsRightAfterASwitchWasTurnedDoesNotTurnItBack()
+    {
+        const string Root = @"C:\double";
+
+        var registration = new FakeRegistration { State = StateFor(Root, InstalledLayout.ServerIn(Root), [ClientFor(TestApps.Codex, null, RegistrationOwnership.Absent)]) };
+
+        // It goes on in the call that lets it go, so the read ends inside the push.
+        var held = new TaskCompletionSource();
+        var shown = new ConcurrentQueue<bool>();
+        PageSetup? pushing = null;
+
+        // The state that says what the switch did is sent right after the lock in which the change ended.
+        using var setup = new PageSetup(registration, TimeProvider.System, () =>
+        {
+            if (pushing?.Last.Note is not null)
+            {
+                _ = held.TrySetResult();
+                shown.Enqueue(pushing.Last.Registration!.Settings!.Value.Settings!.IsSetUpIn(TestApps.Codex.Key));
+            }
+        });
+
+        pushing = setup;
+
+        await Assert.That(setup.StartRead()).IsTrue();
+        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were never read");
+
+        registration.ReadHeld = held;
+        await Assert.That(setup.StartRead()).IsTrue();
+        await WaitUntilAsync(() => registration.ReadsHeld is 1, "the second read never began");
+        registration.ReadHeld = null;
+
+        await Assert.That(setup.StartSettingChange(TestApps.Codex.Key, "false")).IsTrue();
+
+        // Once for the change, and once for the read that follows it.
+        await WaitUntilAsync(() => shown.Count > 1, "the page never sent the state after the change");
+
+        await Assert.That(shown).DoesNotContain(true).Because("the switch turned back");
+        await Assert.That(registration.Reads).IsEqualTo(3);
     }
 
     /// <summary>A pass that changes an entry while the page's very first read is under way is followed by another read.</summary>
