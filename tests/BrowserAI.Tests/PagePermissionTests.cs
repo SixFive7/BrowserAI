@@ -35,22 +35,29 @@ internal sealed class PagePermissionTests
     /// </summary>
     private static readonly string[] WithoutANameInPlaywright = ["background-fetch", "keyboard-lock", "pointer-lock"];
 
+    /// <summary>What stands in the place of a state for a question that the browser did not answer.</summary>
+    private const string NoAnswer = "no answer";
+
     /// <summary>The page: it reads every state and hands them to the site as a header of one request.</summary>
     /// <remarks>
-    /// A question without an answer is given up, so that the table names it. Its time begins when the browser has answered
-    /// another question that was put after it: a browser that is only slow, as at a cold start, answers both.
+    /// All questions are put at once, and each has the time in which a hang is told from a slow start of the browser. One
+    /// without an answer goes into the table as such, where it would keep the whole table from being sent.
     /// </remarks>
-    private const string Page =
+    private static readonly string Page =
         $$"""
         <!doctype html><title>permissions</title><script>
         (async () => {
-          const read = {};
-          for (const descriptor of {{Descriptors}}) {
+          const read = await Promise.all({{Descriptors}}.map(async (descriptor) => {
             const { name, ...rest } = descriptor;
-            read[[name, ...Object.keys(rest).filter((key) => rest[key] === true && key !== 'userVisibleOnly')].join('+')] =
-              await Promise.race([navigator.permissions.query(descriptor).then((status) => status.state, (refused) => refused.name), navigator.permissions.query({ name: 'geolocation' }).then(() => new Promise((late) => setTimeout(() => late('no answer'), 5000)))]);
-          }
-          await fetch('/read-by-' + location.pathname.slice(1), { headers: { 'x-permissions': JSON.stringify(read) } });
+            return [
+              [name, ...Object.keys(rest).filter((key) => rest[key] === true && key !== 'userVisibleOnly')].join('+'),
+              await Promise.race([
+                navigator.permissions.query(descriptor).then((status) => status.state, (refused) => refused.name),
+                new Promise((late) => setTimeout(() => late('{{NoAnswer}}'), {{(int)TestDefaults.InProcessHang.TotalMilliseconds}})),
+              ]),
+            ];
+          }));
+          await fetch('/read-by-' + location.pathname.slice(1), { headers: { 'x-permissions': JSON.stringify(Object.fromEntries(read)) } });
         })();
         </script>
         """;
@@ -131,6 +138,12 @@ internal sealed class PagePermissionTests
 
         await (TestContext.Current?.OutputWriter.WriteLineAsync(table) ?? Task.CompletedTask);
 
+        // Two that are missing would be equal below.
+        foreach (var (who, states) in new[] { ("the plain browser", plain), ("the session", session) })
+        {
+            await Assert.That(states.Where(static entry => entry.Value is NoAnswer).Select(static entry => entry.Key)).IsEmpty().Because($"{who} did not answer them. {table}");
+        }
+
         // The plain browser has to allow something and ask for something, or the comparison below
         // proves nothing.
         await Assert.That(plain.Values).Contains("granted").And.Contains("prompt").Because(table);
@@ -165,12 +178,14 @@ internal sealed class PagePermissionTests
     /// <returns>The states, by permission.</returns>
     private static async Task<SortedDictionary<string, string>> ReadAsync(LoopbackSite site, string page, Func<Task<string?>> gone)
     {
+        var what = $"what the page '{page}' reads";
         var waited = Stopwatch.StartNew();
 
         while (true)
         {
             if (site.Requests.FirstOrDefault(entry => entry.Name == "read-by-" + page).Headers is { } headers)
             {
+                Patience.WaitedFor(what, waited.Elapsed);
                 return new(JsonSerializer.Deserialize<Dictionary<string, string>>(headers["x-permissions"])!, StringComparer.Ordinal);
             }
 
@@ -181,7 +196,7 @@ internal sealed class PagePermissionTests
 
             if (waited.Elapsed > TestDefaults.BrowserHang)
             {
-                throw new TimeoutException($"the page '{page}' was asked for {site.Requests.Count(entry => entry.Name == page)} times and never said what it read");
+                throw new TimeoutException($"the page '{page}' was asked for {site.Requests.Count(entry => entry.Name == page)} times and never said what it read -- {Patience.RanOut(what, waited.Elapsed, TestDefaults.BrowserHang)}");
             }
 
             await Task.Delay(25);
