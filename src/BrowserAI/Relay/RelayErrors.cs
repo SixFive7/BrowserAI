@@ -244,7 +244,7 @@ internal static class RelayErrors
         + "Only that person can do this: do not start BrowserAI or change its task yourself, and do not retry this call until they have.";
 
     /// <summary>
-    /// The last background ended for an update a short while ago, and the start that Windows' installer made asks the Task
+    /// The last background ended for an update a short while ago, and the start that Velopack makes after it asks the Task
     /// Scheduler for the next one for <see cref="ProcessBounds.AfterUpdateAskBound"/>.
     /// </summary>
     /// <remarks>No person is asked for anything yet. When that time is over the answer is <see cref="NotRunning"/>.</remarks>

@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,6 +11,7 @@ using System.Text.RegularExpressions;
 using BrowserAI.Background;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -1269,6 +1271,28 @@ internal sealed partial class SlowCallTests
 
         await Assert.That((int?)JsonNode.Parse((await relay.AnswerToAsync("passed-on")).Answer.ToolText)!["runningSeconds"]).IsEqualTo(45);
     }
+
+    /// <summary>
+    /// The relay says a moment and the background compares it with its own clock, so both have to read one clock of the
+    /// PC. This process reads what Windows counts for every process: the time awake since Windows started.
+    /// </summary>
+    [Test]
+    public async Task TheClockThatARelayTellsAMomentOnIsWindowsOwnAndTheSameInEveryProcess()
+    {
+        // Windows moves the one it hands out only at a tick of its timer, so the two can differ by a tick.
+        var tick = TimeSpan.FromMilliseconds(16).Ticks;
+
+        await Assert.That(QueryUnbiasedInterruptTime(out var before)).IsTrue();
+        var read = AwakeClock.OfThisPc.GetTimestamp();
+        await Assert.That(QueryUnbiasedInterruptTime(out var after)).IsTrue();
+
+        await Assert.That(read).IsBetween((long)before - tick, (long)after + tick);
+    }
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial bool QueryUnbiasedInterruptTime(out ulong ticks);
 
     /// <summary>
     /// An app may send the calls of one turn without waiting in between, and a click has to come before the typing
