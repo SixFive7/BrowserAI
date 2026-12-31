@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using BrowserAI.Sessions;
+
 namespace BrowserAI.Registration;
 
 /// <summary>
@@ -27,13 +29,19 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     public static RegistrationBudget Uninstall { get; } = new(ProcessBounds.RegisterAiUninstallTimeout, ProcessBounds.RegisterAiUninstallBudget);
 
     /// <summary>
-    /// The longest the install hook waits for another pass (<see cref="RegistrationPassLock"/>).
+    /// What a hook that writes the sign-in task can wait for it: one call to the Task Scheduler, and a program that has the
+    /// saved copy open.
     /// </summary>
-    /// <remarks>
-    /// It is taken out of the run's budget, so the hook never takes longer than Velopack's 30 s for
-    /// having waited.
-    /// </remarks>
-    public static TimeSpan InstallPassWait => Install.Wait - Uninstall.Wait;
+    private static TimeSpan SignInTaskAndItsCopy => ProcessBounds.ScheduledTasksCallBound + ProcessBounds.SavedTaskPatience;
+
+    /// <summary>
+    /// The longest the install hook waits for another pass (<see cref="RegistrationPassLock"/>): what is left of
+    /// Velopack's 30 s after the sign-in task, the read of the settings, the least a run is given and
+    /// <see cref="ProcessBounds.HookMargin"/>.
+    /// </summary>
+    /// <param name="elapsed">How long the hook has run.</param>
+    public static TimeSpan InstallPassWaitAfter(TimeSpan elapsed) =>
+        LeftOf(ProcessBounds.VelopackInstallHookLimit, elapsed + SignInTaskAndItsCopy + SessionTimes.TextRecordPatience + Uninstall.Wait + ProcessBounds.HookMargin);
 
     /// <summary>
     /// The budget of the install hook's run: what is left of Velopack's 30 s, between
@@ -70,12 +78,8 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// Velopack's 30 s after <see cref="ProcessBounds.HookMargin"/>. With nothing left it tries once.
     /// </summary>
     /// <param name="elapsed">How long the hook has run.</param>
-    public static TimeSpan InstallFilePatienceAfter(TimeSpan elapsed)
-    {
-        var left = ProcessBounds.VelopackInstallHookLimit - elapsed - ProcessBounds.HookMargin;
-
-        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
-    }
+    public static TimeSpan InstallFilePatienceAfter(TimeSpan elapsed) =>
+        LeftOf(ProcessBounds.VelopackInstallHookLimit, elapsed + ProcessBounds.HookMargin);
 
     /// <summary>
     /// What is left of this budget for another run, or <see langword="null"/> when that is less than a
@@ -96,11 +100,23 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// The longest the update hook waits for another pass: what is left of Velopack's 15 s after the
     /// sign-in task and <see cref="ProcessBounds.HookMargin"/>.
     /// </summary>
-    public static TimeSpan UpdatePassWaitAfter(TimeSpan elapsed)
-    {
-        var left = ProcessBounds.VelopackUpdateHookLimit - elapsed - ProcessBounds.ScheduledTasksCallBound - ProcessBounds.HookMargin;
+    /// <param name="elapsed">How long the hook has run.</param>
+    public static TimeSpan UpdatePassWaitAfter(TimeSpan elapsed) =>
+        LeftOf(ProcessBounds.VelopackUpdateHookLimit, elapsed + SignInTaskAndItsCopy + ProcessBounds.HookMargin);
 
-        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    /// <summary>
+    /// The longest the uninstall hook waits for the background to stop: <see cref="ProcessBounds.BackgroundStopBound"/>, or
+    /// what is left when the hook has spent time before it. Never less than <see cref="ProcessBounds.HookMargin"/>, because
+    /// a background that is not asked at all is ended with its browsers open.
+    /// </summary>
+    /// <param name="elapsed">How long the hook has run.</param>
+    public static TimeSpan UninstallStopAfter(TimeSpan elapsed)
+    {
+        var left = UninstallPassWaitAfter(elapsed);
+
+        return left < ProcessBounds.HookMargin ? ProcessBounds.HookMargin
+            : left < ProcessBounds.BackgroundStopBound ? left
+            : ProcessBounds.BackgroundStopBound;
     }
 
     /// <summary>
@@ -108,12 +124,11 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// least a run is given, the sign-in task and <see cref="ProcessBounds.HookMargin"/>.
     /// </summary>
     /// <param name="elapsed">How long the hook has run, the stop of the background included.</param>
-    public static TimeSpan UninstallPassWaitAfter(TimeSpan elapsed)
-    {
-        var left = ProcessBounds.VelopackUninstallHookLimit - elapsed - ProcessBounds.ScheduledTasksCallBound - ProcessBounds.HookMargin - Uninstall.Wait;
+    public static TimeSpan UninstallPassWaitAfter(TimeSpan elapsed) =>
+        LeftOf(ProcessBounds.VelopackUninstallHookLimit, elapsed + ProcessBounds.ScheduledTasksCallBound + ProcessBounds.HookMargin + Uninstall.Wait);
 
-        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
-    }
+    /// <summary>What is left of a limit, and never less than nothing.</summary>
+    private static TimeSpan LeftOf(TimeSpan limit, TimeSpan taken) => limit > taken ? limit - taken : TimeSpan.Zero;
 
     /// <summary>
     /// The budget of the uninstall hook's run: what is left of Velopack's 60 s, between

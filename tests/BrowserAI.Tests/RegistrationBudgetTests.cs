@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -261,6 +262,7 @@ internal sealed class RegistrationBudgetTests
         var hook = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "Registration", "HookRegistration.cs"));
 
         await Assert.That(hook).Contains("elapsed: HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System));");
+        await Assert.That(hook).Contains("RegistrationBudget.UninstallStopAfter(elapsed())");
     }
 
     /// <summary>
@@ -306,32 +308,50 @@ internal sealed class RegistrationBudgetTests
     /// <remarks>
     /// The margin covers what is not counted here: the PATH entry, the record, the toast activator
     /// and the folder links' scheme, which are writes of milliseconds, and the end of the process. Its start
-    /// is in what a hook has spent (<see cref="AHookCountsItsTimeFromTheCreationOfItsProcess"/>). The uninstall's question about the data root is left out because it comes last and
-    /// may wait for a person.
+    /// is in what a hook has spent (<see cref="AHookCountsItsTimeFromTheCreationOfItsProcess"/>), and so is the first thing it
+    /// does: it reads the copy of the sign-in task beside the install, and waits for a program that has that open. The
+    /// uninstall's question about the data root is left out because it comes last and may wait for a person.
     /// </remarks>
     [Test]
     public async Task EveryHooksLongestPathFitsVelopacksLimitWithTheMargin()
     {
-        var task = ProcessBounds.ScheduledTasksCallBound;
+        var read = SessionTimes.TextRecordPatience;
         var margin = ProcessBounds.HookMargin;
 
+        // An install and an update write that copy too, once the task itself is registered.
+        var task = ProcessBounds.ScheduledTasksCallBound;
+        var taskAndCopy = task + ProcessBounds.SavedTaskPatience;
+
         await Assert.That(RegistrationBudget.Install.Wait + task + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit);
-        await Assert.That(task + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackUpdateHookLimit);
+        await Assert.That(read + taskAndCopy + margin).IsLessThanOrEqualTo(ProcessBounds.VelopackUpdateHookLimit);
 
         // The update's wait for another pass, whatever the hook has spent before it.
-        for (var spent = TimeSpan.Zero; spent + task + margin <= ProcessBounds.VelopackUpdateHookLimit; spent += TimeSpan.FromSeconds(1))
+        for (var spent = TimeSpan.Zero; spent + taskAndCopy + margin <= ProcessBounds.VelopackUpdateHookLimit; spent += TimeSpan.FromSeconds(1))
         {
-            await Assert.That(spent + RegistrationBudget.UpdatePassWaitAfter(spent) + task + margin)
+            await Assert.That(spent + RegistrationBudget.UpdatePassWaitAfter(spent) + taskAndCopy + margin)
                 .IsLessThanOrEqualTo(ProcessBounds.VelopackUpdateHookLimit)
                 .Because(string.Create(CultureInfo.InvariantCulture, $"an update hook that took {spent.TotalSeconds:F0} s before the wait"));
         }
 
-        await Assert.That(RegistrationBudget.UpdatePassWaitAfter(TimeSpan.Zero)).IsGreaterThan(TimeSpan.Zero);
+        await Assert.That(RegistrationBudget.UpdatePassWaitAfter(read)).IsGreaterThan(TimeSpan.Zero);
         await Assert.That(RegistrationBudget.UpdatePassWaitAfter(ProcessBounds.VelopackUpdateHookLimit)).IsEqualTo(TimeSpan.Zero);
 
-        // What the install has spent on the wait for another pass and on the task comes out of the run's budget, never
-        // on top of it.
-        for (var spent = TimeSpan.Zero; spent <= RegistrationBudget.InstallPassWait + task; spent += TimeSpan.FromSeconds(1))
+        // The install's wait for another pass leaves room for the task, for a program that has the settings open and for the
+        // least that a run is given.
+        for (var spent = TimeSpan.Zero; spent + taskAndCopy + read + RegistrationBudget.Uninstall.Wait + margin <= ProcessBounds.VelopackInstallHookLimit; spent += TimeSpan.FromSeconds(1))
+        {
+            var before = spent + RegistrationBudget.InstallPassWaitAfter(spent) + taskAndCopy + read;
+
+            await Assert.That(before + RegistrationBudget.ForInstallAfter(before).Wait + margin)
+                .IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit)
+                .Because(string.Create(CultureInfo.InvariantCulture, $"an install hook that took {spent.TotalSeconds:F0} s before the wait for another pass"));
+        }
+
+        await Assert.That(RegistrationBudget.InstallPassWaitAfter(read)).IsGreaterThan(TimeSpan.Zero);
+        await Assert.That(RegistrationBudget.InstallPassWaitAfter(ProcessBounds.VelopackInstallHookLimit)).IsEqualTo(TimeSpan.Zero);
+
+        // What the install has spent before the run comes out of the run's budget, never on top of it.
+        for (var spent = TimeSpan.Zero; spent + RegistrationBudget.Uninstall.Wait + margin <= ProcessBounds.VelopackInstallHookLimit; spent += TimeSpan.FromSeconds(1))
         {
             await Assert.That(spent + RegistrationBudget.ForInstallAfter(spent).Wait + margin)
                 .IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit)
@@ -346,6 +366,19 @@ internal sealed class RegistrationBudgetTests
         // A task that takes its whole bound costs the run nothing.
         await Assert.That(RegistrationBudget.ForInstallAfter(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
         await Assert.That(RegistrationBudget.ForInstallAfter(task)).IsEqualTo(RegistrationBudget.Install);
+
+        // The uninstall's stop of the background, after a hook that began late too.
+        for (var spent = TimeSpan.Zero; spent <= read; spent += TimeSpan.FromSeconds(1))
+        {
+            var stopped = spent + RegistrationBudget.UninstallStopAfter(spent);
+
+            await Assert.That(stopped + RegistrationBudget.ForUninstallAfter(stopped).Wait + task + margin)
+                .IsLessThanOrEqualTo(ProcessBounds.VelopackUninstallHookLimit)
+                .Because(string.Create(CultureInfo.InvariantCulture, $"an uninstall hook that took {spent.TotalSeconds:F0} s before the stop"));
+        }
+
+        await Assert.That(RegistrationBudget.UninstallStopAfter(TimeSpan.Zero)).IsEqualTo(ProcessBounds.BackgroundStopBound);
+        await Assert.That(RegistrationBudget.UninstallStopAfter(ProcessBounds.VelopackUninstallHookLimit)).IsEqualTo(margin);
 
         for (var stop = TimeSpan.Zero; stop <= ProcessBounds.BackgroundStopBound; stop += TimeSpan.FromSeconds(1))
         {

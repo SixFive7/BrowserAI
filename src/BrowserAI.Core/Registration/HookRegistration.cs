@@ -238,14 +238,12 @@ internal static class HookRegistration
                 steps.Ended("start");
 
                 // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it.
-                // What the tries take comes out of the wait for another pass, and at an install out of the run's budget.
-                var tries = TimeSpan.Zero;
-
+                // What the tries take comes out of the wait for another pass.
                 if (intent is not RegistrationIntent.Uninstall && located is not null)
                 {
-                    var most = intent is RegistrationIntent.Install ? RegistrationBudget.InstallPassWait : RegistrationBudget.UpdatePassWaitAfter(elapsed());
+                    var most = intent is RegistrationIntent.Install ? RegistrationBudget.InstallPassWaitAfter(elapsed()) : RegistrationBudget.UpdatePassWaitAfter(elapsed());
 
-                    tries = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger).ConfigureAwait(false);
+                    _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger).ConfigureAwait(false);
                     steps.Ended("sessions");
                 }
 
@@ -263,7 +261,7 @@ internal static class HookRegistration
                 if (intent is RegistrationIntent.Uninstall && located is not null)
                 {
                     var pipe = BackgroundPipe.NameFor(located.InstallRoot, paths.RootAppDir);
-                    var (_, detail) = await BackgroundStop.AskAndWaitAsync(pipe, BackgroundRecord.PathFor(paths.RootAppDir, pipe), BackgroundStop.Bound).ConfigureAwait(false);
+                    var (_, detail) = await BackgroundStop.AskAndWaitAsync(pipe, BackgroundRecord.PathFor(paths.RootAppDir, pipe), RegistrationBudget.UninstallStopAfter(elapsed())).ConfigureAwait(false);
 
                     RegistrationHookLog.BackgroundStopped(logger, detail);
                     steps.Ended("background");
@@ -279,7 +277,7 @@ internal static class HookRegistration
                     var spent = elapsed();
                     var wait = passWait ?? intent switch
                     {
-                        RegistrationIntent.Install => RegistrationBudget.InstallPassWait - tries,
+                        RegistrationIntent.Install => RegistrationBudget.InstallPassWaitAfter(spent),
                         RegistrationIntent.Update => RegistrationBudget.UpdatePassWaitAfter(spent),
                         _ => RegistrationBudget.UninstallPassWaitAfter(spent),
                     };
