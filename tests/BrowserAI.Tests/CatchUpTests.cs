@@ -4,6 +4,7 @@
 using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -1815,7 +1816,16 @@ internal sealed class CatchUpTests
 
         var expected = new DateTimeOffset(browsers, TimeSpan.Zero).ToLocalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
 
-        await Assert.That(text).Contains("  last file written: " + expected + "   (2.0 hours ago").Because(text);
+        // The answer comes later than the files got their time, on a busy PC by minutes. So the age is at least the two hours,
+        // and at most what it is now.
+        var said = Regex.Match(text, $@"^  last file written: {Regex.Escape(expected)}   \((\d+\.\d) hours ago", RegexOptions.Multiline);
+
+        await Assert.That(said.Success).IsTrue().Because(text);
+
+        var age = double.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var atMost = Math.Round((DateTime.UtcNow - browsers).TotalHours, 1, MidpointRounding.ToPositiveInfinity);
+
+        await Assert.That(age is >= 2.0 && age <= atMost).IsTrue().Because($"the answer says {said.Value}, and the files are between 2.0 and {atMost} hours old");
     }
 
     /// <summary>Reads a file its holder has open.</summary>

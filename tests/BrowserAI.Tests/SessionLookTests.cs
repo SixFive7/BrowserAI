@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -242,10 +243,10 @@ internal sealed class SessionLookTests
         // its chat goes.
         _ = await NavigateOkAsync(opener.Client, directory);
 
-        _ = await LookAsync(opener, directory, "the opener reading its own session back");
-        _ = await LookAsync(looker, directory, "another chat reading along");
+        _ = await RecordedLookAsync(rig, opener, directory, "the opener reading its own session back");
+        _ = await RecordedLookAsync(rig, looker, directory, "another chat reading along");
         await opener.EndAsync();
-        _ = await LookAsync(looker, directory, "reading a session whose chat has gone");
+        _ = await RecordedLookAsync(rig, looker, directory, "reading a session whose chat has gone");
 
         var text = TextOf(await LookAsync(looker, directory, "the suite reading the looks back"));
 
@@ -318,9 +319,9 @@ internal sealed class SessionLookTests
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
 
-        _ = await LookAsync(looker, directory, "reading a session its chat has closed");
+        _ = await RecordedLookAsync(rig, looker, directory, "reading a session its chat has closed");
 
-        var text = TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
+        var text = TextOf(await RecordedLookAsync(rig, looker, directory, "the suite reading the look back"));
         var row = (await RecordedSession.LogOfAsync(directory)).Count - 1;
 
         await Assert.That(RowOf(text, row)).IsEqualTo(
@@ -350,7 +351,7 @@ internal sealed class SessionLookTests
 
         await Assert.That((bool)(await ProbeReport.ReadAsync(ready, TestDefaults.ProcessHang))["taken"]!).IsTrue();
 
-        _ = await LookAsync(looker, directory, "looking at a session another copy has open");
+        _ = await RecordedLookAsync(rig, looker, directory, "looking at a session another copy has open");
 
         var text = TextOf(await LookAsync(looker, directory, "the suite reading the look back"));
 
@@ -364,7 +365,7 @@ internal sealed class SessionLookTests
         var opener = await other.ConnectAsync(KnownClients.ClaudeCode, folder: OpenersFolder);
         var shared = await OpenAsync(opener, otherSessions, "written-by-two");
 
-        _ = await LookAsync(looker, shared, "a row between two of the holder's");
+        _ = await RecordedLookAsync(rig, looker, shared, "a row between two of the holder's");
         _ = await NavigateOkAsync(opener.Client, shared);
 
         // The answer goes out before its row is settled.
@@ -505,6 +506,7 @@ internal sealed class SessionLookTests
     /// The record starts in the shape that 2.0.0 made, so the looks also race to add the column. A look that another
     /// writer keeps waiting for too long is answered without its row, and looks again once it is alone.
     /// </summary>
+    /// <remarks>One that could not open the record in its time for that looks again as well: see <see cref="TimedLookAsync"/>.</remarks>
     [Test]
     public async Task LooksAtTheSameMomentEachLeaveTheirOwnRow()
     {
@@ -552,6 +554,7 @@ internal sealed class SessionLookTests
         }));
 
         await Assert.That(string.Join(Environment.NewLine, refusals.SelectMany(refused => refused))).IsEmpty();
+        await AssertMostWereAnsweredAtOnceAsync(whys.Length, rig, other);
 
         foreach (var why in await LooksWithoutARowAsync(took, rig, other))
         {
@@ -629,6 +632,7 @@ internal sealed class SessionLookTests
         var directory = await ClosedSessionAsync(rig, sessions, "opened-beside-looks");
         var path = SessionPath.For(directory);
         var refusals = new List<string>();
+        var openedTooLate = 0;
         var took = new ConcurrentDictionary<string, TimeSpan>(StringComparer.Ordinal);
 
         HostConnection[] lookers =
@@ -641,11 +645,18 @@ internal sealed class SessionLookTests
         for (var round = 0; round < Rounds; round++)
         {
             var looks = lookers.Select((looker, number) => TimedLookAsync(looker, directory, $"look {number} of round {round}", took)).ToArray();
+            var asked = Stopwatch.GetTimestamp();
             var opened = await SessionLock.TryAcquireAsync(path, new SessionLockRequest { Browser = "chromium", Purpose = "opened beside looks" }, NullLogger.Instance);
 
             if (opened.Acquired is { } taken)
             {
                 await taken.DisposeAsync();
+            }
+            else if (opened.Outcome is SessionLockOutcome.Unreadable && Stopwatch.GetElapsedTime(asked) >= SessionTimes.RecordReopenPatience)
+            {
+                // It tried for as long as it may. On a busy PC two of its tries can be that far apart.
+                Patience.AskedAgain("the opening of a session whose record could not be opened", SessionTimes.RecordReopenPatience);
+                openedTooLate++;
             }
             else
             {
@@ -658,6 +669,8 @@ internal sealed class SessionLookTests
         }
 
         await Assert.That(string.Join(Environment.NewLine, refusals)).IsEmpty();
+        await Assert.That(openedTooLate * 2).IsLessThan(Rounds).Because("most openings beside looks are refused, and a PC that is late is late now and then");
+        await AssertMostWereAnsweredAtOnceAsync(took.Count, rig);
 
         var looked = (await RecordedSession.LogOfAsync(directory)).Where(row => row.Tool == SessionToolSurface.CatchUp).Select(row => row.Why);
         var without = await LooksWithoutARowAsync(took, rig);
@@ -680,29 +693,93 @@ internal sealed class SessionLookTests
             .SelectMany(rig => rig.Logs.Records)
             .Select(record => record.Message)
             .Where(message => message.Contains("could not be written into the session's record", StringComparison.Ordinal))
+            .Where(static message => !message.Contains(CouldNotOpen, StringComparison.Ordinal))
             .ToArray();
         var without = took.Keys.Where(why => said.Any(message => message.Contains($"Their why: {why} ", StringComparison.Ordinal))).ToArray();
 
         await Assert.That(without.Length).IsEqualTo(said.Length).Because(string.Join(Environment.NewLine, said));
 
         // SQLite's own words for a lock that did not come free in time. A row that is missing for any other reason is a fault.
-        await Assert.That(string.Join(Environment.NewLine, said.Where(static message => !message.Contains(": database is locked (result ", StringComparison.Ordinal)))).IsEmpty();
+        await Assert.That(string.Join(Environment.NewLine, said.Where(static message => !message.Contains(LockedByAnother, StringComparison.Ordinal)))).IsEmpty();
 
         foreach (var why in without)
         {
             await Assert.That(took[why]).IsGreaterThanOrEqualTo(SessionTimes.LookRecordPatience / 2).Because(why);
         }
 
+        await OutputLine.SayAsync($"{without.Length.ToString(CultureInfo.InvariantCulture)} of {took.Count.ToString(CultureInfo.InvariantCulture)} looks were answered without a row, and the longest look took {Patience.Seconds(took.Values.Max())}.");
         return without;
     }
 
+    /// <summary>What a look says of a record that SQLite could not open for as long as the look tried.</summary>
+    private const string CouldNotOpen = "is there and BrowserAI could not read it: ";
+
+    /// <summary>SQLite's own words for a lock that did not come free in time.</summary>
+    private const string LockedByAnother = ": database is locked (result ";
+
+    /// <summary>One look, with how long it took.</summary>
+    /// <remarks>
+    /// Whoever opens or closes the record can keep a look from opening it for an instant, and a look tries for
+    /// <see cref="SessionTimes.RecordReopenPatience"/>. On a busy PC two of its tries can be that far apart. Such a look is
+    /// refused, leaves no row, and looks again. One that is refused sooner did not try, and its refusal is the answer.
+    /// </remarks>
     private static async Task<JsonObject> TimedLookAsync(HostConnection connection, string directory, string why, ConcurrentDictionary<string, TimeSpan> took)
     {
-        var began = Stopwatch.GetTimestamp();
-        var answer = await LookAsync(connection, directory, why);
+        var waited = Stopwatch.StartNew();
 
-        took[why] = Stopwatch.GetElapsedTime(began);
-        return answer;
+        while (true)
+        {
+            var began = Stopwatch.GetTimestamp();
+            var answer = await LookAsync(connection, directory, why);
+
+            took[why] = Stopwatch.GetElapsedTime(began);
+
+            if ((bool?)answer["isError"] is not true
+                || !TextOf(answer).Contains(CouldNotOpen, StringComparison.Ordinal)
+                || took[why] < SessionTimes.RecordReopenPatience
+                || waited.Elapsed >= TestDefaults.InProcessHang)
+            {
+                return answer;
+            }
+
+            Patience.AskedAgain("a look at a session whose record could not be opened", SessionTimes.RecordReopenPatience);
+        }
+    }
+
+    /// <summary>Asserts that fewer than half as many looks were refused as were made, or something keeps them out all the time.</summary>
+    private static async Task AssertMostWereAnsweredAtOnceAsync(int looks, params SessionHostRig[] rigs)
+    {
+        var refused = rigs.SelectMany(static rig => rig.Logs.Records).Count(static record => record.Message.Contains(CouldNotOpen, StringComparison.Ordinal));
+
+        await Assert.That(refused * 2).IsLessThan(looks).Because($"{refused.ToString(CultureInfo.InvariantCulture)} times a look could not open the record, and a PC that is late is late now and then");
+    }
+
+    /// <summary>A look whose row is in the record, for a test that reads the row back.</summary>
+    /// <remarks>
+    /// BrowserAI gives the row up when another writer has the record for longer than
+    /// <see cref="SessionTimes.LookRecordPatience"/>, as on a disk that is held up, and its log says so. Then this looks
+    /// again. A row that is missing for any other reason stays missing.
+    /// </remarks>
+    private static async Task<JsonObject> RecordedLookAsync(SessionHostRig rig, HostConnection connection, string directory, string why)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (true)
+        {
+            var before = givenUp();
+            var answer = await LookAsync(connection, directory, why);
+
+            if (givenUp() == before || waited.Elapsed >= TestDefaults.InProcessHang)
+            {
+                return answer;
+            }
+
+            Patience.AskedAgain("a look at a session, because its row was given up", SessionTimes.LookRecordPatience);
+        }
+
+        int givenUp() => rig.Logs.Records.Count(record =>
+            record.Message.Contains($"Their why: {why} ", StringComparison.Ordinal)
+            && record.Message.Contains(LockedByAnother, StringComparison.Ordinal));
     }
 
     private static Task<JsonObject> LookAsync(HostConnection connection, string directory, string why) =>

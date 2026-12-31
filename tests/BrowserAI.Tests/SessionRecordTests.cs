@@ -118,18 +118,25 @@ internal sealed class SessionRecordTests
 
         var opened = await SessionLock.TryAcquireAsync(path, Request("a session with dates"), NullLogger.Instance);
         var held = opened.Acquired!;
-
-        var atOpen = (await SessionLock.ReadRecordAsync(path))!;
-        await Assert.That(atOpen.Created).IsLessThanOrEqualTo(atOpen.LastUsed);
-
-        // The store keeps the time as text, so one that is written and read in two ways sorts wrongly and
-        // raises no error. Two years, because a year can end between the opening and here.
-        await Assert.That(atOpen.Created.Year).IsGreaterThanOrEqualTo(before.Year).And.IsLessThanOrEqualTo(DateTimeOffset.Now.Year);
+        SessionRecord atOpen;
 
         try
         {
+            atOpen = (await SessionLock.ReadRecordAsync(path))!;
+            await Assert.That(atOpen.Created).IsLessThanOrEqualTo(atOpen.LastUsed);
+
+            // The store keeps the time as text, so one that is written and read in two ways sorts wrongly and
+            // raises no error. Two years, because a year can end between the opening and here.
+            await Assert.That(atOpen.Created.Year).IsGreaterThanOrEqualTo(before.Year).And.IsLessThanOrEqualTo(DateTimeOffset.Now.Year);
+
+            // The opening, the start of the call and its end each have a time of their own, or the last use could be any of
+            // the three.
+            await pastAsync(atOpen.LastUsed);
+
             // A forwarded call is one row and no statement.
             var row = await held.AppendAsync("browser_navigate", "checking that lastUsed moves");
+
+            await pastAsync(DateTimeOffset.Now);
             await held.SettleAsync(row, SessionStore.Successful, failure: null);
         }
         finally
@@ -139,11 +146,18 @@ internal sealed class SessionRecordTests
 
         var afterCall = (await SessionLock.ReadRecordAsync(path))!;
 
-        await Assert.That(afterCall.Created).IsEqualTo(atOpen.Created);
-        await Assert.That(afterCall.LastUsed).IsGreaterThanOrEqualTo(atOpen.LastUsed);
-
         // Only that row: this acquisition was made without an entry of its own.
         await Assert.That(afterCall.LogLength).IsEqualTo(1);
+
+        var call = (await RecordedSession.LogOfAsync(path)).Single();
+
+        await Assert.That(call.At).IsGreaterThan(atOpen.LastUsed);
+        await Assert.That(call.SettledAt!.Value).IsGreaterThan(call.At);
+        await Assert.That(afterCall.Created).IsEqualTo(atOpen.Created);
+        await Assert.That(afterCall.LastUsed).IsEqualTo(call.SettledAt.Value);
+
+        static Task pastAsync(DateTimeOffset moment) =>
+            WaitUntilAsync(() => DateTimeOffset.Now > moment, "the PC's clock stood still");
     }
 
     /// <summary>

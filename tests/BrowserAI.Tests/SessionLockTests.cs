@@ -35,23 +35,40 @@ internal sealed class SessionLockTests
     /// <summary>How many processes race one directory.</summary>
     private const int Contenders = 16;
 
-    /// <summary>How long a call that must not return is watched.</summary>
+    /// <summary>How long a call that must not return is watched at least.</summary>
     /// <remarks>
-    /// A slow machine can only make such a test pass, so the value is set against the defect: a call that does
-    /// not wait where it should answers in milliseconds.
+    /// Set against the defect: a call that does not wait where it should answers in milliseconds.
+    /// <see cref="FirstOfAsync"/> watches longer on a slow PC.
     /// </remarks>
     private static readonly TimeSpan StillBlocked = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Whichever finishes first, the call or <see cref="StillBlocked"/>. The delay's timer is stopped once the
-    /// answer is in, which CA2027 demands.
+    /// Whichever finishes first, the call or the watch over it. The watch lasts for <see cref="StillBlocked"/>, and at
+    /// least until a folder with a free gate has been taken and let go: on a PC where that takes long, a call that does not
+    /// wait at its gate needs as long to answer.
     /// </summary>
-    private static async Task<Task> FirstOfAsync(Task call)
+    /// <param name="call">The call that must wait at the gate.</param>
+    /// <param name="path">Its folder. The other one is made beside it.</param>
+    private static async Task<Task> FirstOfAsync(Task call, SessionPath path)
     {
+        // Stopped once the answer is in, which CA2027 demands.
         using var stop = new CancellationTokenSource();
-        var first = await Task.WhenAny(call, Task.Delay(StillBlocked, stop.Token));
+        var free = TakeAndLetGoAsync(SessionPath.For($"{path.FullPath}-with-a-free-gate"));
+        var first = await Task.WhenAny(call, Task.WhenAll(free, Task.Delay(StillBlocked, stop.Token)));
+
         await stop.CancelAsync();
+        await free;
         return first;
+    }
+
+    private static async Task TakeAndLetGoAsync(SessionPath path)
+    {
+        SessionFolders.Create(path);
+
+        var taken = await SessionLock.TryAcquireAsync(path, Request("a folder that nobody else asks for"), NullLogger.Instance);
+
+        await Assert.That(taken.Taken).IsTrue().Because(taken.Message ?? string.Empty);
+        await taken.Acquired.DisposeIfTakenAsync();
     }
 
     [Test]
@@ -220,7 +237,7 @@ internal sealed class SessionLockTests
 
             await entered.Task;
 
-            var blocked = await FirstOfAsync(call);
+            var blocked = await FirstOfAsync(call, path);
 
             await Assert.That(blocked).IsNotEqualTo((Task)call).Because(
                 "the per-directory gate is held by another process, so a TryAcquireAsync that reached it cannot have returned; "
@@ -338,7 +355,7 @@ internal sealed class SessionLockTests
 
             await entered.Task;
 
-            var first = await FirstOfAsync(call);
+            var first = await FirstOfAsync(call, path);
             var early = first == call ? await call : null;
 
             if (early is not null)
@@ -424,7 +441,7 @@ internal sealed class SessionLockTests
             try
             {
                 call = SessionLock.TryTakeWithoutWritingAsync(free, NullLogger.Instance);
-                waited = await FirstOfAsync(call) != call;
+                waited = await FirstOfAsync(call, free) != call;
             }
             finally
             {
@@ -1550,7 +1567,7 @@ internal sealed class SessionLockTests
 
         using var gate = MachineMutex.Create(path.MutexName);
         var hold = await gate.HoldAsync(LockScopes.PerDirectoryGate);
-        Task release;
+        Task<bool> release;
 
         try
         {
@@ -1574,8 +1591,8 @@ internal sealed class SessionLockTests
             await hold.DisposeAsync();
         }
 
-        await release.WaitAsync(TestDefaults.InProcessHang);
-
+        await Assert.That(await release.WaitAsync(TestDefaults.InProcessHang)).IsTrue()
+            .Because($"the release deletes nothing when it cannot have the gate, and it waits {LockScopes.PerDirectoryGate.TotalSeconds} s for that");
         await Assert.That(Directory.Exists(path.FullPath)).IsFalse();
     }
 
@@ -2057,20 +2074,8 @@ internal sealed class SessionLockTests
         await WaitUntilGoneAsync(pid, created);
     }
 
-    private static async Task WaitUntilGoneAsync(int processId, long createdFileTime)
-    {
-        var clock = Stopwatch.StartNew();
-
-        while (ProcessIdentity.IsAlive(processId, createdFileTime) && clock.Elapsed < Patience)
-        {
-            await Task.Delay(20);
-        }
-
-        if (ProcessIdentity.IsAlive(processId, createdFileTime))
-        {
-            throw new TimeoutException($"Process {processId} was still running {Patience} after being terminated.");
-        }
-    }
+    private static Task WaitUntilGoneAsync(int processId, long createdFileTime) =>
+        WaitUntilAsync(() => !ProcessIdentity.IsAlive(processId, createdFileTime), $"process {processId} still ran after it was terminated", Patience);
 
     /// <summary>
     /// Says why a read found no record: the name does not resolve, the file is empty, or a rename is in flight,
@@ -2128,6 +2133,7 @@ internal sealed class SessionLockTests
             try
             {
                 File.Move(from, to, overwrite: true);
+                Harness.Patience.WaitedFor("a rename over a file that another program had open", waited.Elapsed);
                 return;
             }
             catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
@@ -2147,18 +2153,10 @@ internal sealed class SessionLockTests
     private static async Task WaitForAllAsync(IEnumerable<string> paths)
     {
         var wanted = paths.ToList();
-        var clock = Stopwatch.StartNew();
 
-        while (clock.Elapsed < Patience && wanted.Exists(path => !File.Exists(path)))
+        if (!await WaitForAsync(() => wanted.TrueForAll(File.Exists), Patience))
         {
-            await Task.Delay(10);
-        }
-
-        var missing = wanted.Where(path => !File.Exists(path)).ToList();
-
-        if (missing.Count is not 0)
-        {
-            throw new TimeoutException($"{missing.Count} of {wanted.Count} probes never reported ready within {Patience}.");
+            throw new TimeoutException($"{wanted.Count(static path => !File.Exists(path))} of {wanted.Count} probes never reported ready within {Patience}.");
         }
     }
 }
