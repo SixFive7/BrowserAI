@@ -207,6 +207,9 @@ internal sealed partial class FirefoxSessionTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await SuiteEnvironment.RequireProvisionedFirefoxAsync();
 
+        // The limit runs out on purpose here, which says nothing about this PC.
+        _ = Patience.KeepApart();
+
         using var scratch = await ScratchDirectory.CreateAsync("firefox-shot-timeout");
 
         await using var client = await RawStdioClient.StartAsync(

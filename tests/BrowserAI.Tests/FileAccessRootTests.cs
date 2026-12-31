@@ -148,6 +148,9 @@ internal sealed partial class FileAccessRootTests
     {
         const string TimedOut = "### Error\nTimeoutError: browserBackend.callTool: Timeout 5000ms exceeded.\nCall log:\n  - taking page screenshot";
 
+        // Asked again on purpose, which says nothing about this PC.
+        _ = Patience.KeepApart();
+
         var calls = 0;
         var whole = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("a stand-in", () => Task.FromResult(answer(++calls < 3 ? TimedOut : "It is there.", isError: calls < 3)));
 
