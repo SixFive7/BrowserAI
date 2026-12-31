@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
@@ -1428,14 +1429,19 @@ internal sealed class PageBrowserTests
         }));
 
     /// <summary>Makes one of the session's tabs the one later calls act on.</summary>
-    private static async Task SelectAsync(RawStdioClient client, string session, int index) =>
-        _ = await CallAsync(client, "browser_tabs", new JsonObject
+    private static async Task SelectAsync(RawStdioClient client, string session, int index)
+    {
+        var tabs = TextOf(await CallAsync(client, "browser_tabs", new JsonObject
         {
             ["action"] = "select",
             ["index"] = index,
             [SessionToolSurface.SessionParameter] = session,
             [SessionToolSurface.WhyParameter] = "the suite turning to one of BrowserAI's own tabs",
-        });
+        }));
+
+        // A tab that was not turned to leaves the one before in front, and that one can show what a test looks for too.
+        await Assert.That(tabs).Contains($"- {index.ToString(CultureInfo.InvariantCulture)}: (current)");
+    }
 
     /// <summary>The index of the tab a list shows at an address, or <see langword="null"/>.</summary>
     /// <remarks>

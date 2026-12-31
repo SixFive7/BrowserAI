@@ -46,24 +46,22 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
             var envelope = await ask();
             var took = asked.Elapsed;
             var timedOut = IsUpstreamsActionTimeout(envelope);
+            var again = timedOut && asking.Elapsed <= TestDefaults.ProcessHang;
 
             answers.Add(SaidIn(envelope, took));
 
             // Written on every run and not only on a failure, so that a report shows how close this
             // call came to the limit.
-            await (TestContext.Current?.OutputWriter.WriteLineAsync($"{tool} answered in {took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms{(timedOut ? ", with upstream's action timeout, so it is asked for again" : string.Empty)}") ?? Task.CompletedTask);
+            await (TestContext.Current?.OutputWriter.WriteLineAsync($"{tool} answered in {took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms{(timedOut ? $", with upstream's action timeout, {(again ? "so it is asked for again" : "and the time for asking again is over")}" : string.Empty)}") ?? Task.CompletedTask);
 
-            if (timedOut)
-            {
-                Patience.AskedAgain(tool, SessionTimes.ActionLimit);
-            }
-
-            if (!timedOut || asking.Elapsed > TestDefaults.ProcessHang)
+            if (!again)
             {
                 return new AskedAgain(
                     envelope,
                     string.Join(Environment.NewLine, answers.Select((answer, index) => $"answer {(index + 1).ToString(CultureInfo.InvariantCulture)} of {answers.Count.ToString(CultureInfo.InvariantCulture)}, {answer}")));
             }
+
+            Patience.AskedAgain(tool, SessionTimes.ActionLimit);
         }
     }
 

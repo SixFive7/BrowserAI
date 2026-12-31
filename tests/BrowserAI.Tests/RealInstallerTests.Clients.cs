@@ -294,8 +294,10 @@ internal sealed partial class RealInstallerTests
 
             _ = await WaitForAsync(async () => (enough is not null && await enough()) || await ThePassEndedAsync(place, current), TestDefaults.ProcessHang);
 
+            // A pass that had nothing to change writes no record, and the one that is there can be of the pass before it.
             if ((enough is not null && await enough())
                 || !await ThePassEndedAsync(place, background)
+                || (await BackgroundSaidAsync(place, background)).Contains(NothingToChange, StringComparison.Ordinal)
                 || await WhatThePassHadNoTimeForAsync(place) is not { } late
                 || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
             {
@@ -311,7 +313,7 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>
     /// What the record of a background's pass says that RegisterAI had no time for, or <see langword="null"/> when it says
-    /// that of no app. A pass that had nothing to change writes no record, and the one that is there is the hook's.
+    /// that of no app, or when the record that is there is the install hook's.
     /// </summary>
     private static async Task<string?> WhatThePassHadNoTimeForAsync(InstalledPlace place)
     {
