@@ -787,6 +787,12 @@ internal sealed class SessionManager : IAsyncDisposable
                     {
                     }
 
+                    // An entry that could not be written when the session was opened, or was lost since.
+                    if (!_index.Knows(location))
+                    {
+                        await _index.RecordAsync(location).ConfigureAwait(false);
+                    }
+
                     // Asked again, because all of that waits for the disk. A session that was closed meanwhile, or whose
                     // browser server ended, is opened again below, as if this call had come a moment later.
                     stillLive = already.Closed is null && !already.Child.ChildHasGone;
@@ -801,12 +807,6 @@ internal sealed class SessionManager : IAsyncDisposable
                         if (claimed.TakenOver && browserUp)
                         {
                             notes.Add(KeptWhileItsClientWasAway);
-                        }
-
-                        // An entry that could not be written when the session was opened, or was lost since.
-                        if (!_index.Knows(location))
-                        {
-                            await _index.RecordAsync(location).ConfigureAwait(false);
                         }
 
                         return await _opening.DescribeAsync(already, notes, lead: AlreadyLive(browserUp, purposeChanged: appended is not null, never: already.Settings.Idle.IsNever)).ConfigureAwait(false);

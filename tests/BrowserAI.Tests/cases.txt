@@ -51,7 +51,7 @@ ConversationReaderTests 12
 ConversationsMapTests 18
 CrashUploadTests 1
 DataRootRecordTests 9
-DeadChildTests 10
+DeadChildTests 11
 DedicatedThreadTests 9
 DestroyBesideALookTests 14
 DestroyGuardTests 2

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -249,7 +252,62 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// The control for the test above: a check that called a working child dead would throw away the browser, the
+    /// A resume of a session that is open writes it into the index again when its entry was lost, and that waits as long for
+    /// another program as at the first time. A browser server that ends in that time is replaced as well.
+    /// </summary>
+    [Test]
+    public async Task AResumeWhoseChildEndsWhileTheSessionIsListedAgainStartsANewOne()
+    {
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var index = sessions.Environment.Paths.IndexDirectory;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var path = SessionPath.For(Path.Combine(sessions.Root, $"listed-again-{attempt.ToString(CultureInfo.InvariantCulture)}"));
+
+            _ = await CallAsync(rig, SessionToolSurface.Init, OpeningOf(SessionToolSurface.Init, path.FullPath));
+
+            var children = sessions.SessionChildren.Count;
+            var held = Stopwatch.StartNew();
+            Task<JsonObject> resuming;
+            bool waited;
+
+            File.Delete(Path.Combine(index, path.IndexKey));
+
+            // Windows refuses the rename, as it does while another program has the new file open.
+            using (DirectoryDenial.Apply(index, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
+            using (DirectoryDenial.Apply(index, FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.None, PropagationFlags.None))
+            {
+                resuming = CallAsync(rig, SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
+
+                await WaitUntilAsync(() => resuming.IsCompleted || Directory.EnumerateFiles(index, $"{path.IndexKey}.new-*").Any(), "the resume never wrote the entry again");
+                await sessions.SessionChildren[^1].DisposeAsync();
+                await WaitUntilTheServerCountsAsGoneAsync(rig, path.FullPath);
+
+                waited = !resuming.IsCompleted;
+            }
+
+            var resumed = await resuming.WaitAsync(TestDefaults.InProcessHang);
+
+            if (!waited)
+            {
+                // Only a PC that needed the whole wait to notice the end of the server may try once more.
+                await Assert.That(held.Elapsed).IsGreaterThan(SessionTimes.RenameBudget).Because(TextOf(resumed));
+                Patience.AskedAgain("a resume that writes its session into the index again", SessionTimes.RenameBudget);
+                continue;
+            }
+
+            await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true).Because(TextOf(resumed));
+            await Assert.That(TextOf(resumed)).Contains($"NOTE: {SessionAnswers.ChildWasRelaunched}");
+            await Assert.That(sessions.SessionChildren.Count).IsEqualTo(children + 1);
+            break;
+        }
+    }
+
+    /// <summary>
+    /// The control for the tests above: a check that called a working child dead would throw away the browser, the
     /// page and the tab the caller was about to pick up.
     /// </summary>
     [Test]
