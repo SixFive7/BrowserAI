@@ -35,7 +35,7 @@ internal sealed class InstallFolderLookTests
         var file = Path.Combine(install.Current, "payload", "index.js");
         var ready = Path.Combine(scratch.Path, "ready.json");
 
-        await Assert.That(await install.LookAsync()).IsNull();
+        await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
         await Assert.That(await CanBeReplacedAsync(install.Current)).IsTrue();
 
         using (var scope = new JobObjectScope())
@@ -49,7 +49,7 @@ internal sealed class InstallFolderLookTests
 
         // A program's handles go a moment after the job has ended it.
         await WaitUntilAsync(() => FileUsers.Of(file).Count is 0, "the file was still open after its process had ended");
-        await Assert.That(await install.LookAsync()).IsNull();
+        await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
         await Assert.That(await CanBeReplacedAsync(install.Current)).IsTrue();
     }
 
@@ -166,6 +166,9 @@ internal sealed class InstallFolderLookTests
         await saveAsync(Path.Combine(old, "taken", SessionLayout.DataFileName), "of the session");
         await saveAsync(Path.Combine(install.Current, "taken", "mine.txt"), "of the new version");
 
+        // The hook moves a folder that something holds only for as long as Velopack leaves it.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(old);
+
         _ = await RunTheHookAsync(intent, install, image);
 
         await Assert.That(await readAsync(Path.Combine(install.Current, "work", "one", SessionLayout.ProfileFolderName, "Cookies"))).IsEqualTo("a login");
@@ -205,6 +208,7 @@ internal sealed class InstallFolderLookTests
         var old = await MovedAwayAsync(install, intent);
 
         _ = await MovedSession.LayDownAsync(Path.Combine(old, "work", "one"));
+        await KeptOnRed.WaitUntilOthersLetGoAsync(old);
 
         await using (await TestFiles.OpenAloneAsync(image, FileAccess.Read))
         {
@@ -230,6 +234,7 @@ internal sealed class InstallFolderLookTests
         var old = await MovedAwayAsync(install, intent);
 
         _ = await MovedSession.LayDownAsync(Path.Combine(old, "work", "one"));
+        await KeptOnRed.WaitUntilOthersLetGoAsync(old);
 
         var outcome = await RunTheHookAsync(intent, install, image, ReleaseLayout.PackId, standardRoot: Path.Combine(scratch.Path, "standard"));
 
@@ -473,16 +478,17 @@ internal sealed class InstallFolderLookTests
 
         await Assert.That(own.All(users.Contains)).IsTrue();
 
-        // A virus scanner can still have one of the copied programs open, and then the look is right to name it.
-        await WaitUntilAsync(
-            async () =>
-            {
-                var named = await install.LookAsync();
+        // A virus scanner can still have one of the copied programs open, and then the look is right to name it. A look
+        // that did not get to its end names nobody either, and it says nothing.
+        var reading = InstallFolderReading.Unfinished;
 
-                await Assert.That(named?.Program).IsNotEqualTo(Probe).Because("the look named one of BrowserAI's own programs");
-                return named is null;
-            },
-            "the look named a program although only BrowserAI's own have the folder");
+        await Assert.That(await WaitForAsync(async () =>
+        {
+            reading = await install.ReadAsync();
+
+            await Assert.That(reading.Program?.Program).IsNotEqualTo(Probe).Because("the look named one of BrowserAI's own programs");
+            return reading == InstallFolderReading.Clear;
+        })).IsTrue().Because($"only BrowserAI's own programs have the folder, and the look says {reading}");
 
         var elsewhere = new InstallFolderLook(install.Root, Path.Combine(scratch.Path, "another-data-root"));
 
@@ -509,7 +515,7 @@ internal sealed class InstallFolderLookTests
             _ = listing.MoveNext();
 
             await Assert.That(FileUsers.Of(install.Current)).Contains(Environment.ProcessId);
-            await Assert.That(await install.LookAsync()).IsNull();
+            await Assert.That(await install.ReadAsync()).IsEqualTo(InstallFolderReading.Clear);
             await Assert.That(await CanBeReplacedAsync(install.Current)).IsTrue();
         }
 
@@ -588,7 +594,10 @@ internal sealed class InstallFolderLookTests
         return old;
     }
 
-    /// <summary>Runs the hook of an update or an install on a scratch install, with stand-ins for all that is outside it.</summary>
+    /// <summary>
+    /// Runs the hook of an update or an install on a scratch install, with stand-ins for all that is outside it. No time
+    /// goes by for it, so a slow PC takes nothing from what it has for each step.
+    /// </summary>
     private static Task<HookOutcome> RunTheHookAsync(RegistrationIntent intent, Install install, string image, string appId = ScratchLogonTasks.AppId, string? standardRoot = null) =>
         HookRegistration.RunAsync(
             intent,
@@ -599,7 +608,8 @@ internal sealed class InstallFolderLookTests
             new ScratchUserPath(),
             new ScratchLogonTasks(),
             appId,
-            standardRoot: standardRoot);
+            standardRoot: standardRoot,
+            elapsed: static () => TimeSpan.Zero);
 
     private static async Task<Install> PlantAsync(ScratchDirectory scratch)
     {
