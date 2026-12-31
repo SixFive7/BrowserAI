@@ -58,6 +58,12 @@ internal static class ProcessBounds
     /// <summary>How long that write waits between two tries.</summary>
     public static TimeSpan BackgroundRecordWriteRetry { get; } = TimeSpan.FromMilliseconds(20);
 
+    /// <summary>
+    /// The pause between two tries of a background that serves to write the record it could not write when it started.
+    /// Another program has the file open for as long as it likes, so this is no wait for a moment.
+    /// </summary>
+    public static TimeSpan BackgroundRecordLateRetry { get; } = TimeSpan.FromSeconds(10);
+
     /// <summary>How long the uninstall hook waits for the background to answer its stop and to end.</summary>
     public static TimeSpan BackgroundStopBound { get; } = TimeSpan.FromSeconds(45);
 

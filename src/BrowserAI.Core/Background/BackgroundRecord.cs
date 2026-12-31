@@ -126,12 +126,70 @@ internal static class BackgroundRecord
 
     public static TimeSpan WriteRetry { get; } = ProcessBounds.BackgroundRecordWriteRetry;
 
-    public static async Task<BackgroundRecordState> StartedAsync(string path, string build, string image, DateTimeOffset now)
+    /// <summary>Writes this process's record as a background that runs, over that of the background before it.</summary>
+    /// <param name="path">The record.</param>
+    /// <param name="build">The version that runs.</param>
+    /// <param name="image">Its executable.</param>
+    /// <param name="now">When it started.</param>
+    /// <param name="patience">How long it waits for another change and for a reader. Only a test gives another time than <see cref="WriteBound"/>.</param>
+    /// <exception cref="IOException">Somebody kept the record open for longer than that.</exception>
+    /// <exception cref="UnauthorizedAccessException">The record may not be written.</exception>
+    public static async Task<BackgroundRecordState> StartedAsync(string path, string build, string image, DateTimeOffset now, TimeSpan? patience = null)
     {
-        var state = new BackgroundRecordState(
+        var state = Running(build, image, now);
+
+        await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state, patience), patience).ConfigureAwait(false);
+        return state;
+    }
+
+    /// <summary>
+    /// Tries once to write the record that this process could not write when it started, and answers whether it did.
+    /// The record of a background that started later stays, and so does everything once this one has recorded its end.
+    /// </summary>
+    /// <param name="path">The record.</param>
+    /// <param name="build">The version that runs.</param>
+    /// <param name="image">Its executable.</param>
+    /// <param name="startedAt">When it started.</param>
+    /// <param name="hasEnded">Whether this process is recording its end, or has.</param>
+    /// <remarks>
+    /// It waits for nobody and writes nothing without the lock, because the end of this process waits for that lock
+    /// while Windows waits for the process.
+    /// </remarks>
+    public static async Task<bool> StartedLateAsync(string path, string build, string image, DateTimeOffset startedAt, Func<bool> hasEnded)
+    {
+        ArgumentNullException.ThrowIfNull(hasEnded);
+
+        var state = Running(build, image, startedAt);
+        var written = false;
+
+        try
+        {
+            await WhileNobodyElseChangesItAsync(path, async () =>
+            {
+                var there = await ReadUnlessHeldAsync(path).ConfigureAwait(false);
+
+                // The end is noted before it asks for this lock, so one that is not seen here still finds the record.
+                if (!hasEnded() && !(there?.CreatedFileTime > state.CreatedFileTime))
+                {
+                    await WriteAsync(path, state, TimeSpan.Zero).ConfigureAwait(false);
+                    written = true;
+                }
+            }, TimeSpan.Zero, onlyWithTheLock: true).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return written;
+    }
+
+    /// <summary>What the record of this process says while it runs.</summary>
+    private static BackgroundRecordState Running(string build, string image, DateTimeOffset startedAt) =>
+        new(
             Environment.ProcessId,
             ProcessLiveness.CreationTimeOfThisProcess(),
-            now,
+            startedAt,
             build,
             image,
             Ended: null,
@@ -139,10 +197,6 @@ internal static class BackgroundRecord
             ExitCode: null,
             ExitedAt: null,
             SignedInAt: WindowsSession.SignedInAt());
-
-        await WhileNobodyElseChangesItAsync(path, () => WriteAsync(path, state)).ConfigureAwait(false);
-        return state;
-    }
 
     /// <summary>
     /// Marks this process's record as ended cleanly, and answers whether it did. Answers
@@ -266,13 +320,28 @@ internal static class BackgroundRecord
     /// <summary>Reads a record, or <see langword="null"/> when there is none or it cannot be read.</summary>
     public static async Task<BackgroundRecordState?> ReadAsync(string path)
     {
+        try
+        {
+            return await ReadUnlessHeldAsync(path).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Reads a record, or <see langword="null"/> when there is none or it is not one.</summary>
+    /// <exception cref="IOException">Another program holds it.</exception>
+    /// <exception cref="UnauthorizedAccessException">It may not be read.</exception>
+    private static async Task<BackgroundRecordState?> ReadUnlessHeldAsync(string path)
+    {
         byte[] bytes;
 
         try
         {
             bytes = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
         }
-        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException or IOException or UnauthorizedAccessException)
+        catch (Exception failure) when (failure is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
         }
@@ -435,9 +504,10 @@ internal static class BackgroundRecord
     /// <summary>Makes one change to a record under its lock.</summary>
     /// <remarks>
     /// Without the lock when Windows does not give it, or when somebody has it for longer than <see cref="WriteBound"/>:
-    /// a background that wrote no record would be worse than two changes that meet.
+    /// a background that wrote no record would be worse than two changes that meet. A change that can be made later is
+    /// made <paramref name="onlyWithTheLock"/>, and not at all without it.
     /// </remarks>
-    private static async Task WhileNobodyElseChangesItAsync(string path, Func<Task> change, TimeSpan? patience = null)
+    private static async Task WhileNobodyElseChangesItAsync(string path, Func<Task> change, TimeSpan? patience = null, bool onlyWithTheLock = false)
     {
         MachineMutex? mutex = null;
         MutexHold? hold = null;
@@ -454,7 +524,10 @@ internal static class BackgroundRecord
 
         try
         {
-            await change().ConfigureAwait(false);
+            if (hold is { Held: true } || !onlyWithTheLock)
+            {
+                await change().ConfigureAwait(false);
+            }
         }
         finally
         {

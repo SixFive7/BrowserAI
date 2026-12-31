@@ -230,15 +230,7 @@ internal static partial class Program
         // in it then reads as the crash it is.
         var startedAt = clock.GetUtcNow();
 
-        try
-        {
-            _ = await BackgroundRecord.StartedAsync(recordPath, BuildVersion.Current, Environment.ProcessPath ?? string.Empty, startedAt).ConfigureAwait(false);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // Serve without it. A crash then goes unnamed, and a relay reports the task's state instead.
-            BackgroundLog.RecordNotWritten(backgroundLogger, recordPath, failure.Message);
-        }
+        await ending.RecordTheStartAsync(BuildVersion.Current, Environment.ProcessPath ?? string.Empty, startedAt).ConfigureAwait(false);
 
         var how = HowStarted(startedBy);
 
@@ -274,7 +266,7 @@ internal static partial class Program
             async () =>
             {
                 verbs.State = BackgroundState.Updating;
-                _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, BackgroundEnd.Update, clock.GetUtcNow()).ConfigureAwait(false);
+                await ending.RecordTheEndAsync(BackgroundEnd.Update).ConfigureAwait(false);
                 await ending.StopAsync().ConfigureAwait(false);
             },
             clock,
@@ -415,8 +407,11 @@ internal static partial class BackgroundLog
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Windows is ending the background: {How}. It is recorded as a clean end.")]
     public static partial void EndingBecause(ILogger logger, string how);
 
-    [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The background's record at {Record} could not be written ({Why}), so it serves without one: if it crashes, relays will name the task's state and not the crash.")]
+    [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The background's record at {Record} could not be written ({Why}), so it serves without one and goes on trying: if it crashes before that succeeds, relays will name the task's state and not the crash.")]
     public static partial void RecordNotWritten(ILogger logger, string record, string why);
+
+    [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "The background's record at {Record}, which could not be written when it started, is written now.")]
+    public static partial void RecordWrittenLate(ILogger logger, string record);
 
     [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "The background's record at {Path} could not be written, so a relay does not know that this start was refused and holds its calls as though no background had started.")]
     public static partial void RefusalNotRecorded(ILogger logger, string path, Exception failure);

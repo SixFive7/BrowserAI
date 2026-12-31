@@ -587,7 +587,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   conversation that was open past midnight named the log file of the day it began. The same goes for the
   sentence that BrowserAI does not answer any more. A conversation that asks days after the crash now
   names the time of the crash too, and no longer the time at which it asked. On a day with more than one
-  log file it names them all, also when one in between is missing.
+  log file it names them all, also when one in between is missing. And when another program had the file
+  open in which BrowserAI notes that it runs, no crash of that BrowserAI was named. It now goes on trying
+  to write that file.
 
 - 🐛 **A clock that is set back no longer keeps an update waiting.**
   A conversation counted as busy until the clock had caught up with its last call.

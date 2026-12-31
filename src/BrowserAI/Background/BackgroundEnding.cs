@@ -6,7 +6,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Background;
 
-/// <summary>The end of a background: what asks for it, what Windows is made to wait for, and which end its record names.</summary>
+/// <summary>
+/// The end of a background: what asks for it, what Windows is made to wait for, and which end its record names. It
+/// writes the start into that record too, because a start that is written late must not undo an end.
+/// </summary>
 /// <remarks>
 /// <para>
 /// A background that Windows tells to end does end, whoever sent the message. The Task Scheduler and a
@@ -29,6 +32,7 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
     private readonly CancellationTokenSource _stopping = new();
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private SessionEndWindow? _window;
+    private RecordedEnd? _end;
     private int _toldByWindows;
 
     /// <summary>Fires once the background is to stop, for whatever reason.</summary>
@@ -40,7 +44,70 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
     /// <summary>Asks for the end, and runs nothing that waits for it inside this call.</summary>
     public Task StopAsync() => _stopping.CancelAsync();
 
-    /// <summary>Creates the hidden window through which Windows tells of an end. The record has to be written before.</summary>
+    /// <summary>What still tries to write the start that could not be written, or a task that has ended. It never throws.</summary>
+    internal Task LateStart { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Writes the start into the record. While another program holds that file the background serves without a record
+    /// and goes on trying, because an end that no record names is a crash that nobody can explain.
+    /// </summary>
+    /// <param name="build">The version that runs.</param>
+    /// <param name="image">Its executable.</param>
+    /// <param name="startedAt">When it started.</param>
+    /// <param name="patience">How long the first try waits. Only a test gives another time than <see cref="BackgroundRecord.WriteBound"/>.</param>
+    /// <returns>Completes once the record is written or has failed once.</returns>
+    public async Task RecordTheStartAsync(string build, string image, DateTimeOffset startedAt, TimeSpan? patience = null)
+    {
+        try
+        {
+            _ = await BackgroundRecord.StartedAsync(recordPath, build, image, startedAt, patience).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            BackgroundLog.RecordNotWritten(logger, recordPath, failure.Message);
+            LateStart = RecordTheStartLateAsync(build, image, startedAt);
+        }
+    }
+
+    /// <summary>Tries to write the start until that is done or the background stops.</summary>
+    private async Task RecordTheStartLateAsync(string build, string image, DateTimeOffset startedAt)
+    {
+        try
+        {
+            do
+            {
+                await Task.Delay(ProcessBounds.BackgroundRecordLateRetry, clock, _stopping.Token).ConfigureAwait(false);
+            }
+            while (!await BackgroundRecord.StartedLateAsync(recordPath, build, image, startedAt, () => Volatile.Read(ref _end) is not null).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        BackgroundLog.RecordWrittenLate(logger, recordPath);
+
+        // An end that waited its whole time for this write went on without the lock and found no record of this process.
+        if (Volatile.Read(ref _end) is { } end)
+        {
+            _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, end.How, end.At).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Writes a clean end into the record. No start is written over it afterwards.</summary>
+    /// <param name="how">How the background ends.</param>
+    /// <returns>Completes once the record is written or cannot be.</returns>
+    public async Task RecordTheEndAsync(BackgroundEnd how)
+    {
+        var end = new RecordedEnd(how, clock.GetUtcNow());
+
+        // Before the record is asked for: a late start looks at this under the record's lock.
+        Volatile.Write(ref _end, end);
+
+        _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, end.How, end.At).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates the hidden window through which Windows tells of an end. The start has to be recorded before, or to have failed once.</summary>
     /// <returns>Completes once the window exists.</returns>
     public async Task ListenAsync() => _window = await SessionEndWindow.CreateAsync(ToldAsync).ConfigureAwait(false);
 
@@ -69,7 +136,7 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
             // A stop or an update has taken the sessions it closes, so the close above does not wait for them.
             othersClose = _stopping.IsCancellationRequested || state() is not BackgroundState.Serving;
 
-            _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, signsOut ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand, clock.GetUtcNow()).ConfigureAwait(false);
+            await RecordTheEndAsync(signsOut ? BackgroundEnd.SessionEnding : BackgroundEnd.EndCommand).ConfigureAwait(false);
 
             BackgroundLog.EndingBecause(
                 logger,
@@ -100,7 +167,7 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
         // An end that Windows told of is in the record already.
         if (stopped && Volatile.Read(ref _toldByWindows) is 0)
         {
-            _ = await BackgroundRecord.EndedCleanlyAsync(recordPath, BackgroundEnd.Stopped, clock.GetUtcNow()).ConfigureAwait(false);
+            await RecordTheEndAsync(BackgroundEnd.Stopped).ConfigureAwait(false);
         }
     }
 
@@ -114,6 +181,15 @@ internal sealed class BackgroundEnding(string recordPath, Func<Task> closeForThe
             await window.DisposeAsync().ConfigureAwait(false);
         }
 
+        // A background that failed was never asked to stop, and a start that is still to be written waits for that.
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        await LateStart.ConfigureAwait(false);
+
         _stopping.Dispose();
     }
+
+    /// <summary>A clean end that the record is to name.</summary>
+    /// <param name="How">How the background ends.</param>
+    /// <param name="At">When.</param>
+    private sealed record RecordedEnd(BackgroundEnd How, DateTimeOffset At);
 }

@@ -6,7 +6,7 @@ AppBinaryTests 10
 AppHomesTests 12
 AppServerDriverTests 4
 AppendOnlyRecordTests 3
-BackgroundEndingTests 5
+BackgroundEndingTests 8
 BackgroundFinderTests 18
 BackgroundPageFoldersTests 8
 BackgroundPageUsageTests 5
