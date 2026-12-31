@@ -156,9 +156,11 @@ internal sealed class BrowserExitWatchTests
                 var members = job.ProcessIds();
 
                 found = desktop.TopLevelWindows()
-                    .Where(window => members.Contains(TopLevelWindows.ProcessIdOf(window)) && TopLevelWindows.IsVisible(window) && TopLevelWindows.ClassNameOf(window) == className)
+                    .Where(window => TopLevelWindows.IsVisible(window) && TopLevelWindows.ClassNameOf(window) == className)
+
+                    // Asked once, because a window that closes in between has no owner at the second question.
                     .Select(static window => (int?)TopLevelWindows.ProcessIdOf(window))
-                    .FirstOrDefault();
+                    .FirstOrDefault(owner => members.Contains(owner!.Value));
 
                 return found is not null;
             },

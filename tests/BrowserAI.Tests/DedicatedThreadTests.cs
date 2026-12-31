@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
-using System.Globalization;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -234,27 +233,18 @@ internal sealed class DedicatedThreadTests
 
         await Assert.That(tries).IsEqualTo(3);
 
-        // Without a budget of its own the caller gets the program's. A refusal is an answer then only when this thread stood
-        // still for all of it.
-        var began = Stopwatch.StartNew();
-        var refused = false;
+        // Without a budget of its own the caller gets the program's, to its end. The clock moves on by a step for each pause,
+        // so it stops within one step of the refusal that was the answer.
+        var clock = new ManualClock();
+        var step = TimeSpan.FromSeconds(1);
+        var refused = FileSystemThread.WaitOutABusyDestinationAsync(
+            static () => Task.FromException(new UnauthorizedAccessException("Access to the path is denied.")),
+            clock: clock);
 
-        try
-        {
-            await FileSystemThread.WaitOutABusyDestinationAsync(() =>
-            {
-                var first = !refused;
+        await clock.AdvanceUntilAsync(refused, step);
 
-                refused = true;
-                return first ? Task.FromException(new UnauthorizedAccessException("Access to the path is denied.")) : Task.CompletedTask;
-            }).WaitAsync(TestDefaults.InProcessHang);
-        }
-        catch (UnauthorizedAccessException) when (began.Elapsed >= SessionTimes.RenameBudget)
-        {
-            await (TestContext.Current?.OutputWriter.WriteLineAsync(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The program's own budget of {SessionTimes.RenameBudget.TotalSeconds:F0} s was over after one try, {began.Elapsed.TotalSeconds:F1} s in. That a second try follows was not tested in this run.")) ?? Task.CompletedTask);
-        }
+        _ = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => refused);
+        await Assert.That(clock.GetUtcNow() - DateTimeOffset.UnixEpoch).IsBetween(SessionTimes.RenameBudget, SessionTimes.RenameBudget + step);
 
         // Anything else is not a holder passing through, and is the answer at once.
         var once = 0;

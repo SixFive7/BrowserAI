@@ -595,11 +595,6 @@ internal sealed class UpdateToastsTests
         await Assert.That(await memory.WaitedForAsync()).IsEqualTo("1.2.0");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, "data", UpdateToastMemoryFile.FileName))).IsEqualTo("1.2.0");
 
-        await forgottenAsync();
-        await memory.ForgetAsync();
-
-        await Assert.That(await memory.WaitedForAsync()).IsNull();
-
         // What the disconnected apps need, one word each, for this version only.
         await memory.EndedAsync("1.2.0", [RelayReconnect.McpReconnect, RelayReconnect.NewConversation, RelayReconnect.None, RelayReconnect.Unknown]);
 
@@ -607,17 +602,17 @@ internal sealed class UpdateToastsTests
         await Assert.That(Joined(await memory.EndedForAsync("1.2.0") ?? [])).IsEqualTo(Joined([RelayReconnect.McpReconnect, RelayReconnect.NewConversation, RelayReconnect.None, RelayReconnect.Unknown]));
         await Assert.That(await memory.EndedForAsync("1.3.0")).IsNull();
 
-        await forgottenAsync();
+        // Both go at once, because the program forgets once. It has one try, and a virus scanner can have a file that was
+        // just written.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(Path.Combine(scratch.Path, "data"));
+        await memory.ForgetAsync();
 
+        await Assert.That(await memory.WaitedForAsync()).IsNull();
         await Assert.That(await memory.EndedForAsync("1.2.0")).IsNull();
-        await Assert.That(File.Exists(Path.Combine(scratch.Path, "data", UpdateToastMemoryFile.EndedFileName))).IsFalse();
+        await Assert.That(Directory.EnumerateFiles(Path.Combine(scratch.Path, "data"))).IsEmpty();
 
-        // One try, and a virus scanner can have a file that was just written.
-        async Task forgottenAsync()
-        {
-            await KeptOnRed.WaitUntilOthersLetGoAsync(Path.Combine(scratch.Path, "data"));
-            await memory.ForgetAsync();
-        }
+        // With nothing left to forget it is no failure.
+        await memory.ForgetAsync();
     }
 
     /// <summary>

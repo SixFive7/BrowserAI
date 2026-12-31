@@ -592,14 +592,23 @@ internal sealed class LowPriorityTests
                 PublishedSlice.InheritedEnvironment()),
         };
 
-        _ = await relay.Client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools);
-
-        if (listsTools)
+        try
         {
-            _ = await OnceItIsLowAsync(relay.ServerId());
-        }
+            _ = await relay.Client.InitializeAsync(SliceRun.OfferedProtocolVersion, listsTools);
 
-        return relay;
+            if (listsTools)
+            {
+                _ = await OnceItIsLowAsync(relay.ServerId());
+            }
+
+            return relay;
+        }
+        catch
+        {
+            // The caller never gets it, so nobody else ends it.
+            await relay.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>

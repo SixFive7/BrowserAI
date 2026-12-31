@@ -81,9 +81,10 @@ internal sealed class PatienceTests
         await Assert.That(await WaitForAsync(() => Task.FromResult(never), TimeSpan.Zero)).IsFalse();
         await Assert.That(TestContext.Current!.GetStandardOutput()).Contains($"`() => Task.FromResult(never)` at {nameof(PatienceTests)}.cs:");
 
-        never = true;
+        // Of another condition than the two that ran out, whose rows are in the ledger already.
+        var there = true;
 
-        await Assert.That(await WaitForAsync(() => never)).IsTrue();
-        await Assert.That(ledger.Rows()).Contains($"`() => never` at {nameof(PatienceTests)}.cs:").Because("a wait that ended well is written down too");
+        await Assert.That(await WaitForAsync(() => there)).IsTrue();
+        await Assert.That(ledger.Rows()).Contains($"`() => there` at {nameof(PatienceTests)}.cs:").Because("a wait that ended well is written down too");
     }
 }

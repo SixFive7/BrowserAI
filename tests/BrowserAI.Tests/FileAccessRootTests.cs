@@ -284,15 +284,17 @@ internal sealed partial class FileAccessRootTests
             .IsEqualTo(1)
             .Because($"the child appends to one console log; these are the files that exist: {string.Join(", ", logs.Select(Path.GetFileName))}");
 
-        // Every pointer, in every answer, against the file and the lines it names.
-        var checked_ = 0;
+        // The pointer of every answer, against the file and the lines it names.
+        var read = new List<string>();
 
         foreach (var answer in new[] { navigated }.Concat(appended))
         {
-            foreach (Match pointer in ConsolePointer().Matches(answer))
-            {
-                checked_++;
+            var pointers = ConsolePointer().Matches(answer);
 
+            await Assert.That(pointers.Count).IsEqualTo(1).Because(answer);
+
+            foreach (Match pointer in pointers)
+            {
                 // The absolute form is asserted first. Path.Combine takes a relative pointer as
                 // well, so it would resolve below, and no caller could open it.
                 await Assert.That(Path.IsPathFullyQualified(pointer.Groups["file"].Value))
@@ -313,15 +315,14 @@ internal sealed partial class FileAccessRootTests
                     .IsGreaterThanOrEqualTo(last)
                     .Because($"the answer said '{pointer.Value}' and '{Path.GetFileName(named)}' has {lines.Length.ToString(CultureInfo.InvariantCulture)} lines");
 
-                // And they are the right lines: a log that was cut and written again has enough
-                // lines with the wrong text.
-                await Assert.That(lines[first - 1]).Contains("line ");
-                await Assert.That(lines[last - 1]).Contains("line ");
+                read.AddRange(lines[(first - 1)..last].Select(static line => LoggedNumber().Match(line).Groups["number"].Value));
             }
         }
 
-        // Not vacuous: three answers, three pointers.
-        await Assert.That(checked_).IsEqualTo(3);
+        // And they are the right lines: together the pointers name what each page wrote, once and in its order. A log that
+        // was cut and written again has enough lines with the wrong text.
+        await Assert.That(string.Join(' ', read))
+            .IsEqualTo(string.Join(' ', Enumerable.Range(0, 24).Concat(Enumerable.Range(100, 4)).Concat(Enumerable.Range(200, 4))));
 
         // The link to the snapshot is absolute as well.
         var links = SnapshotLink().Matches(navigated);
@@ -359,6 +360,10 @@ internal sealed partial class FileAccessRootTests
     /// <summary>Upstream's events line: a file name and an inclusive line range.</summary>
     [GeneratedRegex(@"New console entries: (?<file>\S+?\.log)#L(?<first>\d+)-L(?<last>\d+)")]
     private static partial Regex ConsolePointer();
+
+    /// <summary>What the page wrote, in a line of the log. The page's own address stands behind it and holds the script.</summary>
+    [GeneratedRegex(@"\[LOG\] line (?<number>\d+) @ ")]
+    private static partial Regex LoggedNumber();
 
     /// <summary>
     /// Upstream's snapshot link, which holds an absolute path. The test counts the matches first,

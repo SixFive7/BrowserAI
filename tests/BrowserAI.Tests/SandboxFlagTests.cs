@@ -40,6 +40,9 @@ internal sealed class SandboxFlagTests
         // A browser that never started would satisfy "no process runs --no-sandbox" too.
         await Assert.That(chromium.Count).IsGreaterThanOrEqualTo(3);
 
+        // So would one whose command line nobody could read. This throws when the browser itself has none.
+        _ = run.BrowserProcess(BrowserAiPaths.BrowsersDirectory);
+
         // Every process and not only the browser: each child has its own copy of the flag.
         var offenders = chromium
             .Where(process => process.CommandLine?.Contains(NoSandbox, StringComparison.Ordinal) is true)
@@ -144,7 +147,8 @@ internal sealed class SandboxFlagTests
             ["arguments"] = new JsonObject { ["url"] = SliceRun.TargetUrl },
         });
 
-        await Assert.That((bool?)navigate["result"]?["isError"] is true).IsFalse().Because(navigate.ToJsonString());
+        // An error of the protocol has no result, and then no page was opened either.
+        await Assert.That(navigate["result"] is JsonObject answer && (bool?)answer["isError"] is not true).IsTrue().Because(navigate.ToJsonString());
 
         var browserProcesses = client.JobProcessIds()
             .Where(processId => ProcessCommandLine.ImagePathOf(processId) is { } path
@@ -154,8 +158,15 @@ internal sealed class SandboxFlagTests
         // With no browser running, "nothing carries --no-sandbox" would be true of nothing at all.
         await Assert.That(browserProcesses.Count).IsGreaterThan(0);
 
-        var unsandboxed = browserProcesses
-            .Count(processId => ProcessCommandLine.Of(processId)?.Contains(NoSandbox, StringComparison.Ordinal) is true);
+        var commandLines = browserProcesses.Select(ProcessCommandLine.Of).OfType<string>().ToList();
+
+        // Nor would a line that nobody could read. The browser itself lives as long as this test, and hands its flag to every
+        // process that it starts.
+        await Assert.That(commandLines.Count(static line => line.Contains("--remote-debugging-pipe", StringComparison.Ordinal) && !line.Contains("--type=", StringComparison.Ordinal)))
+            .IsEqualTo(1)
+            .Because($"{browserProcesses.Count} processes run out of the browser's folder, and {commandLines.Count} of them have a command line that could be read");
+
+        var unsandboxed = commandLines.Count(static line => line.Contains(NoSandbox, StringComparison.Ordinal));
 
         // Red here means that Playwright ignores the key. BrowserAI's sessions are safe then, because of
         // the flag. internals/facts/playwright.md has to follow.
