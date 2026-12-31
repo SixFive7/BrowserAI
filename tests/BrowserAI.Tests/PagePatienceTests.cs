@@ -95,6 +95,71 @@ internal sealed class PagePatienceTests
     }
 
     /// <summary>
+    /// On an overloaded PC the record of the last page can take seconds to read. The page waits for it, because another
+    /// address would cost the person every open tab, every bookmark and what the browser was told to always allow.
+    /// </summary>
+    [Test]
+    public async Task ARecordThatIsReadAfterTenSecondsStillGivesThePageItsOldPlace()
+    {
+        var memory = new HeldMemory { ReadHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+
+        memory.Hold.SetResult();
+
+        await using var rig = await PageRig.CreateAsync(memory: memory);
+
+        try
+        {
+            var handed = rig.HandOutAsync();
+
+            await WaitUntilAsync(() => rig.Clock.UntilTheNewestTimerFires() == ProcessBounds.PageRecallPatience, "the page did not wait for its record");
+            rig.Clock.Advance(TimeSpan.FromSeconds(10));
+            memory.ReadHold.SetResult();
+
+            await Assert.That(await handed.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(rig.Root + "?tab=41");
+        }
+        finally
+        {
+            _ = memory.ReadHold.TrySetResult();
+        }
+    }
+
+    /// <summary>An update and an uninstall wait for the background's end, so nobody waits for an address that is of no use then.</summary>
+    /// <param name="told">Whether the page is told of the stop, or only ended.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AStopDoesNotWaitForTheRecordOfTheLastPage(bool told)
+    {
+        var memory = new HeldMemory { ReadHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+
+        memory.Hold.SetResult();
+
+        await using var rig = await PageRig.CreateAsync(memory: memory);
+
+        try
+        {
+            var handed = rig.Page.HandOutAsync(PageKind.Status);
+
+            await WaitUntilAsync(() => rig.Clock.UntilTheNewestTimerFires() == ProcessBounds.PageRecallPatience, "the page did not wait for its record");
+
+            if (told)
+            {
+                rig.Page.Tell("BrowserAI stops.");
+            }
+            else
+            {
+                await rig.Page.DisposeAsync().AsTask().WaitAsync(TestDefaults.InProcessHang);
+            }
+
+            await Assert.That(await handed.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+        }
+        finally
+        {
+            memory.ReadHold.SetResult();
+        }
+    }
+
+    /// <summary>
     /// A page is drawn from memory while the read of the sessions takes long, the read's result
     /// follows once it is in, and no second read runs beside the first.
     /// </summary>

@@ -245,10 +245,12 @@ internal static class ProcessBounds
     public static TimeSpan PageReadPatience { get; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// How long the start of the page's listener waits for the record of its last port. Longer than
-    /// <see cref="PageReadPatience"/>, because without the record the page gets another address.
+    /// How long the start of the page's listener waits for the record of its last port. Much longer than
+    /// <see cref="PageReadPatience"/>, because without the record the page gets another address for good: an open tab,
+    /// a bookmark and what a browser was told to always allow name the old one. A person's start waits for this and
+    /// ends the background after <see cref="PersonStartHungBound"/>, so it has to stay far below that.
     /// </summary>
-    public static TimeSpan PageRecallPatience { get; } = TimeSpan.FromSeconds(5);
+    public static TimeSpan PageRecallPatience { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long the opening of a trace is kept after it ended, for the tab that asks again every

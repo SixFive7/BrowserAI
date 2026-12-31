@@ -129,7 +129,7 @@ PageBoardTests 26
 PageBrowserTests 31
 PageLinkTests 4
 PageListenerTests 5
-PagePatienceTests 17
+PagePatienceTests 20
 PagePermissionTests 1
 PageRegistrationTests 39
 PageRouteFailureTests 1

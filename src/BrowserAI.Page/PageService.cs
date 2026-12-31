@@ -67,6 +67,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     /// <summary>Held by a hand-out while it may start a listener, so that a second one finds the first one's.</summary>
     private readonly SemaphoreSlim _starting = new(1, 1);
+
+    /// <summary>Ended once the background is going, so that a listener that waits for its record does not hold up a stop.</summary>
+    private readonly TaskCompletionSource _going = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _disposed;
     private readonly PageFacts _facts;
     private readonly IPageRegistration _registrar;
@@ -294,7 +297,10 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             }
         }
 
-        var recall = await RecallAsync().ConfigureAwait(false);
+        if (await RecallAsync().ConfigureAwait(false) is not { } recall)
+        {
+            return null;
+        }
 
 #pragma warning disable CA2000 // The service keeps the listener it takes and stops it; the finally stops one it does not take.
         var started = await ServedPage.StartAsync(this, _clock, _logger, recall, StopBound).ConfigureAwait(false);
@@ -336,6 +342,8 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         {
             _stopping = true;
         }
+
+        _ = _going.TrySetResult();
 
         Tabs?.CloseAll(Json(writer => writer.WriteString("sentence", sentence)));
     }
@@ -434,6 +442,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
             return;
         }
 
+        _ = _going.TrySetResult();
         _setup.Dispose();
 
         ServedPage? ending;
@@ -729,22 +738,25 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         return true;
     }
 
-    /// <summary>What the listener of this data root last remembered, or nothing where that cannot be read in time.</summary>
+    /// <summary>
+    /// What the listener of this data root last remembered, or nothing where that cannot be read in time.
+    /// <see langword="null"/> once the background is going, which needs no listener any more.
+    /// </summary>
     /// <remarks>
     /// The read runs on the thread pool, because opening a file holds the thread that asks. It is waited for no
     /// longer than <see cref="ProcessBounds.PageRecallPatience"/>: a start left unanswered for
     /// <see cref="ProcessBounds.PersonStartHungBound"/> opens no page. A listener that starts without the record
     /// writes a new one, so what a late read brings is of no use.
     /// </remarks>
-    private async Task<PageListenerRecall> RecallAsync()
+    private async Task<PageListenerRecall?> RecallAsync()
     {
         try
         {
             var read = Task.Run(Memory.ReadAsync, CancellationToken.None);
 
-            if (await _patience.EndsWithinAsync(read, ProcessBounds.PageRecallPatience).ConfigureAwait(false))
+            if (await _patience.EndsWithinAsync(Task.WhenAny(read, _going.Task), ProcessBounds.PageRecallPatience).ConfigureAwait(false))
             {
-                return await read.ConfigureAwait(false);
+                return read.IsCompleted ? await read.ConfigureAwait(false) : null;
             }
 
             PageServiceLog.MemorySlow(_logger, ProcessBounds.PageRecallPatience.TotalSeconds);

@@ -551,6 +551,11 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   Now and then Windows starts BrowserAI and says so too late. The click then ended with the message that
   Windows did not start it, and a second click worked.
 
+- 🐛 **BrowserAI's page keeps its address when your PC is busy.**
+  When the file with that address took more than five seconds to read, the page got another one. A tab that
+  was open and a link that you saved then never worked again, and your browser asked anew whether the page
+  may open a folder. BrowserAI now waits half a minute for that file.
+
 - 🐛 **The browser calls of one session now run in the order the agent sent them.**
   An agent that sends a click and the typing after it side by side could have the typing done first,
   with two good answers. Calls of different sessions still run beside each other.
