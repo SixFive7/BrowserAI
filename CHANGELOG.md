@@ -147,7 +147,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 
 - 🐛 **Typing and clicking in a visible Firefox counts as use.**
   Its window closed when the session's idle time was over, also while somebody was working in it. A
-  visible Chromium was never closed that way.
+  visible Chromium was never closed that way. In both, a click or a key at the very moment that the time is
+  over now keeps the browser open.
 
 - 🐛 **A session keeps running when a helper of its browser ends.**
   When the first page was still opening, BrowserAI could take a helper program for the browser itself, and

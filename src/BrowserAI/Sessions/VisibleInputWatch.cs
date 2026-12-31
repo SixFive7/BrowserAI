@@ -41,6 +41,12 @@ internal sealed class VisibleInputWatch : IDisposable
     private readonly ILogger _logger;
     private readonly List<Registration> _registrations = [];
 
+    /// <summary>
+    /// The process in front at each check that saw input and is still telling the sessions. It has moved the
+    /// baseline already, so a check that comes meanwhile sees no input itself and tells the sessions of these.
+    /// </summary>
+    private readonly List<int> _beingTold = [];
+
     private IDisposable? _periodic;
     private uint _previousCheck;
     private bool _disposed;
@@ -117,7 +123,9 @@ internal sealed class VisibleInputWatch : IDisposable
     public void Tick()
     {
         IVisibleWindowOwner[] owners;
+        int[] used;
         int front;
+        bool seen;
 
         lock (_gate)
         {
@@ -136,29 +144,56 @@ internal sealed class VisibleInputWatch : IDisposable
 
             _previousCheck = now;
 
-            if (front is 0 || !answered || unchecked(now - lastInput) >= sincePrevious)
+            seen = front is not 0 && answered && unchecked(now - lastInput) < sincePrevious;
+
+            if (seen)
+            {
+                _beingTold.Add(front);
+            }
+
+            if (_beingTold.Count is 0)
             {
                 return;
             }
 
+            used = [.. _beingTold.Distinct()];
             owners = [.. _registrations.Select(registration => registration.Owner)];
         }
 
-        foreach (var owner in owners)
+        try
         {
-            try
+            foreach (var owner in owners)
             {
-                if (owner.HasAWindowOf(front))
+                Tell(owner, used);
+            }
+        }
+        finally
+        {
+            if (seen)
+            {
+                lock (_gate)
                 {
-                    owner.PersonWasActive();
+                    _ = _beingTold.Remove(front);
                 }
             }
-#pragma warning disable CA1031 // One session's failure must not stop the others being told, or the timer that comes next.
-            catch (Exception failure)
-#pragma warning restore CA1031
+        }
+    }
+
+    /// <summary>Tells one session that a person was active, when one of these processes is its browser.</summary>
+    private void Tell(IVisibleWindowOwner owner, int[] used)
+    {
+        try
+        {
+            if (Array.Exists(used, owner.HasAWindowOf))
             {
-                VisibleInputLog.SessionFailed(_logger, failure);
+                owner.PersonWasActive();
             }
+        }
+#pragma warning disable CA1031 // One session's failure must not stop the others being told, or the timer that comes next.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            VisibleInputLog.SessionFailed(_logger, failure);
         }
     }
 

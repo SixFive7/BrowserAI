@@ -248,7 +248,7 @@ UsageTests 17
 UserPagesTests 35
 UserPathTests 9
 VerticalSliceTests 6
-VisibleInputWatchTests 15
+VisibleInputWatchTests 16
 WebMcpLaunchTests 2
 WindowWatchTests 5
 WindowsCallThreadTests 4

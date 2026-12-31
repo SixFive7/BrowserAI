@@ -293,6 +293,45 @@ internal sealed class VisibleInputWatchTests
         registrations[0].Dispose();
     }
 
+    /// <summary>
+    /// An idle close asks for a check of its own, and that can come while the timer's check has seen the person's input and
+    /// has not told the session yet. The close must not find the session idle then.
+    /// </summary>
+    [Test]
+    public async Task InputThatAnotherCheckIsStillPassingOnIsNotLostToACheckThatComesMeanwhile()
+    {
+        using var log = new CapturingLoggerProvider();
+        var (watch, desktop, timers) = Rig(log);
+        var session = new Session(Browser);
+        var told = new List<int>();
+
+        // The timer's check asks this one first, and the other check comes at that moment.
+        using var first = watch.Watch(new InterruptedSession(() =>
+        {
+            told.Add(session.Told);
+
+            // The person has done nothing since, so this check has nothing of its own to tell.
+            watch.Tick();
+            told.Add(session.Told);
+        }));
+        using var second = watch.Watch(session);
+
+        desktop.Show(BrowserWindow, Browser);
+        desktop.LastInputTick = Baseline + (Step / 2);
+        desktop.Now = Baseline + Step;
+
+        timers.Last.Fire();
+
+        await Assert.That(told).IsEquivalentTo([0, 1]);
+
+        // The control: once every session has been told, the same input is not new to any later check.
+        var all = session.Told;
+
+        desktop.Now += Step;
+        timers.Last.Fire();
+        await Assert.That(session.Told).IsEqualTo(all);
+    }
+
     /// <summary>A session that throws when it is told stops neither the other sessions nor the next check.</summary>
     /// <remarks>
     /// In the product two sessions never share a browser. The second one here stands for the rest of the loop.
@@ -616,6 +655,27 @@ internal sealed class VisibleInputWatchTests
         public int Told { get; private set; }
 
         public void PersonWasActive() => Told++;
+    }
+
+    /// <summary>A session without this window, at which something else happens when it is asked for the first time.</summary>
+    private sealed class InterruptedSession(Action meanwhile) : IVisibleWindowOwner
+    {
+        private bool _asked;
+
+        public bool HasAWindowOf(int processId)
+        {
+            if (!_asked)
+            {
+                _asked = true;
+                meanwhile();
+            }
+
+            return false;
+        }
+
+        public void PersonWasActive()
+        {
+        }
     }
 
     /// <summary>A visible session that throws every time it is told.</summary>
