@@ -1,6 +1,6 @@
 ActionLimitTests 10
-AfterUpdateAskTests 5
-AfterUpdateTests 4
+AfterUpdateAskTests 7
+AfterUpdateTests 5
 AnswerBytesNotKeptTests 7
 AppBinaryTests 10
 AppHomesTests 12

@@ -62,6 +62,34 @@ internal sealed class AfterUpdateTests
     }
 
     /// <summary>
+    /// The background is asked for while the toast is still on its way, because Windows' notifications can hang and
+    /// nothing else brings BrowserAI back. The start ends when both are done, because its end would take either along.
+    /// </summary>
+    [Test]
+    public async Task TheBackgroundIsAskedForBesideAToastThatWindowsDoesNotAnswer()
+    {
+        using var log = new CapturingLoggerProvider();
+        var toasts = new HeldToasts();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = false;
+
+        var reporting = AfterUpdate.ReportAsync("1.2.0", "1.2.0", "velopack.log", toasts, () =>
+        {
+            asked = true;
+            return started.Task;
+        }, log.CreateLogger("BrowserAI.Updates"));
+
+        await Assert.That(toasts.Asked).IsTrue();
+        await Assert.That(asked).IsTrue().Because("a toast that hangs kept BrowserAI from being started again");
+
+        started.SetResult();
+        await Assert.That(reporting.IsCompleted).IsFalse().Because("the end of this start would take its toast along");
+
+        toasts.Hold.SetResult();
+        await Assert.That(await reporting.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(AfterUpdateOutcome.Installed);
+    }
+
+    /// <summary>
     /// A restart Velopack made with no version in its arguments, as an older build's apply gives, is this build's
     /// install: the toast and the background, and never a person's start, which opens a tab.
     /// </summary>
@@ -103,5 +131,29 @@ internal sealed class AfterUpdateTests
 
         await Assert.That(AfterUpdate.VelopackLogPath(@"C:\Users\someone\AppData\Local", "BrowserAI.app"))
             .IsEqualTo(@"C:\Users\someone\AppData\Local\velopack\velopack_BrowserAI.app.log");
+    }
+
+    /// <summary>Toasts of a Windows whose notifications do not answer until the test says so.</summary>
+    private sealed class HeldToasts : IUpdateToasts
+    {
+        public TaskCompletionSource Hold { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Asked { get; private set; }
+
+        public Task HeldAsync(string version) => ShownAsync();
+
+        public Task InstallingAsync(string version) => ShownAsync();
+
+        public Task EndingAsync(string version, IReadOnlyList<RelayReconnect> needs) => ShownAsync();
+
+        public Task InstalledAsync(string version) => ShownAsync();
+
+        public Task FailedAsync(string version) => ShownAsync();
+
+        private Task ShownAsync()
+        {
+            Asked = true;
+            return Hold.Task;
+        }
     }
 }

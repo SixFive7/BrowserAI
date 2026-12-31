@@ -8,7 +8,7 @@ using BrowserAI.Tests.Harness;
 namespace BrowserAI.Tests;
 
 /// <summary>
-/// The start after an update asks the Task Scheduler for the background until it is there, for a minute, and
+/// The start after an update asks the Task Scheduler for the background until it is there, for ten minutes, and
 /// registers a first task that is missing. Every scheduler here is a double.
 /// </summary>
 /// <remarks>
@@ -32,6 +32,51 @@ internal sealed class AfterUpdateAskTests
     }
 
     /// <summary>
+    /// On a PC that is so busy that the scheduler answers nothing for two minutes, BrowserAI comes back all the same.
+    /// The minutes are written out on purpose.
+    /// </summary>
+    [Test]
+    public async Task ASchedulerThatAnswersNothingForTwoMinutesStillStartsTheBackground()
+    {
+        using var log = new CapturingLoggerProvider();
+        var clock = new ManualClock();
+        var tasks = new FailingScheduler(clock, failures: (int)(TimeSpan.FromMinutes(2) / ScheduledTasks.CallBound));
+
+        await Assert.That(await AskAsync(tasks, clock, log)).IsTrue()
+            .Because("BrowserAI stayed away until the next sign-in, although the scheduler could start it after two minutes");
+        await Assert.That(log.Records.Any(record => record.EventId.Id is 6008)).IsFalse();
+    }
+
+    /// <summary>
+    /// A person disabled the task, and asking on starts nothing. So the asking ends at the first refusal, and the log
+    /// says what the person can do. A scheduler that did not answer in time is not asked about the task.
+    /// </summary>
+    [Test]
+    public async Task ADisabledTaskEndsTheAskingAtOnce()
+    {
+        using var log = new CapturingLoggerProvider();
+        var clock = new ManualClock();
+        var looks = 0;
+        var refusing = new FailingScheduler(clock, failures: int.MaxValue) { CanStillCome = false };
+
+        await Assert.That(await AskAsync(refusing, clock, log, readTask: disabledAsync)).IsFalse();
+        await Assert.That(refusing.Asked).IsEqualTo(1);
+        await Assert.That(looks).IsEqualTo(1);
+        await Assert.That(log.Records.Any(record => record.EventId.Id is 6008)).IsFalse();
+        await Assert.That(log.Records.Single(record => record.EventId.Id is 6010).Message).Contains($"'{Name}'").And.Contains("Enable the task in Task Scheduler");
+
+        // One that gives no answer is asked again, and nobody looks at the task.
+        await Assert.That(await AskAsync(new FailingScheduler(clock, failures: 2), clock, log, readTask: disabledAsync)).IsTrue();
+        await Assert.That(looks).IsEqualTo(1);
+
+        Task<ScheduledTaskReading> disabledAsync(string name)
+        {
+            looks++;
+            return Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Disabled, null));
+        }
+    }
+
+    /// <summary>
     /// It is asked for as long as the bound says, and then an error line carries what it last said. The line promises no
     /// start: a task that is disabled starts nothing, also not at the next sign-in.
     /// </summary>
@@ -47,7 +92,7 @@ internal sealed class AfterUpdateAskTests
         // Every ask takes the whole bound of one call here, and there is no pause between two.
         await Assert.That(tasks.Asked).IsEqualTo((int)(ProcessBounds.AfterUpdateAskBound / ScheduledTasks.CallBound));
         await Assert.That(log.Records.Single(record => record.EventId.Id is 6008).Message)
-            .Contains($"{FailingScheduler.Answer} Open BrowserAI from the Start Menu").And.DoesNotContain("sign-in");
+            .Contains($"in 10 minutes of asking. {FailingScheduler.Answer} Open BrowserAI from the Start Menu").And.DoesNotContain("sign-in");
     }
 
     /// <summary>With no saved copy the start says so and ends.</summary>
@@ -105,7 +150,7 @@ internal sealed class AfterUpdateAskTests
 
         await Assert.That(start).Contains("() => AskTheTaskForTheBackgroundAsync(PersonStart.StartedAfterAnUpdate, paths.RootAppDir, logger), logger).ConfigureAwait(false); return 0;");
         await Assert.That(start).Contains(
-            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
+            "_ = await AskTheTaskForTheBackgroundAsync( ScheduledTasks.Instance, name, () => SignInTask.SavedDefinitionAsync(installRoot), () => SignInTask.NeverHadOne(dataRoot), ScheduledTasks.StateOfAsync, startedBy, ProcessBounds.AfterUpdateAskPause, TimeProvider.System, logger).ConfigureAwait(false);");
 
         await Assert.That(await CodeOfAsync("BrowserAI", "Program.Background.cs"))
             .Contains("await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);");
@@ -118,26 +163,29 @@ internal sealed class AfterUpdateAskTests
             .Where(line => line.Length is not 0 && !line.StartsWith("//", StringComparison.Ordinal)));
 
     /// <summary>Asks as the start after an update does, with no pause between two asks.</summary>
-    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool neverHadOne = true) =>
+    private static Task<bool> AskAsync(ILogonTasks tasks, ManualClock clock, CapturingLoggerProvider log, string? definition = "<Task />", bool neverHadOne = true, Func<string, Task<ScheduledTaskReading>>? readTask = null) =>
         Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
             () => Task.FromResult(definition),
             () => neverHadOne,
+            readTask ?? (static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Ready, null))),
             PersonStart.StartedAfterAnUpdate,
             TimeSpan.Zero,
             clock,
             log.CreateLogger("BrowserAI.App"));
 
     /// <summary>
-    /// A scheduler that leaves the first calls unanswered for the whole bound of one call, and then starts the
-    /// task.
+    /// A scheduler that leaves the first calls unanswered for the whole bound of one call, or refuses them when
+    /// <see cref="CanStillCome"/> is false, and then starts the task.
     /// </summary>
     private sealed class FailingScheduler(ManualClock clock, int failures) : ILogonTasks
     {
         public const string Answer = "The scheduler did not answer.";
 
         public int Asked { get; private set; }
+
+        public bool CanStillCome { get; init; } = true;
 
         public Task<TaskReport> RegisterAsync(string name, string definition) => throw new InvalidOperationException("A task that is there is not registered again.");
 
@@ -155,7 +203,7 @@ internal sealed class AfterUpdateAskTests
             }
 
             clock.Advance(ScheduledTasks.CallBound);
-            return Task.FromResult(new TaskReport(TaskChange.Failed, Answer));
+            return Task.FromResult(new TaskReport(TaskChange.Failed, Answer, CanStillCome));
         }
     }
 }

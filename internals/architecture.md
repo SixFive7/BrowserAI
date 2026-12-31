@@ -43,7 +43,7 @@ There is one program, `BrowserAI.exe`. Its arguments decide what a start does. `
 | `--background` | The Task Scheduler: at sign-in, or when another start of BrowserAI runs the task | The **background**: holds the sessions, serves the page, installs updates | At sign-out, for an update, for an uninstall, or when the task is ended |
 | none, or `--sessions`, `--update`, `--changelog` | A person, a clicked notification, or the installer when it is done | Asks the background for the page's address and opens it. When there is none, an installed BrowserAI starts it first. A start that gets no page says in a box what is the matter and what to do (`WhyNoPage`): for a copy that is not installed, [how to start its background](getting-started.md#start-what-you-built) | At once, or when its box is closed |
 | `--link` | The person's browser, for a `browserai:` link on the page | Opens a session's folder, or says in a box that Windows did not | At once, or when its box is closed |
-| `--after-update` | Velopack, when it has replaced the program | Tells the person and starts the new background | At once |
+| `--after-update` | Velopack, when it has replaced the program | Tells the person and starts the new background | Once the background has started and the person is told. While the Task Scheduler starts none, it asks for ten minutes |
 | `--veloapp-install` and its kin | Velopack | The hooks of an install, an update and an uninstall | At once |
 | `--report`, `--sweep` | A test or a builder | Writes what the program knows of its set-up to a file; makes one pass of [the stray sweep](#browsers-that-lost-their-owner) | At once |
 

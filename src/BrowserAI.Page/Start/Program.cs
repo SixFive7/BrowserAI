@@ -245,6 +245,7 @@ internal static class Program
             name,
             () => SignInTask.SavedDefinitionAsync(installRoot),
             () => SignInTask.NeverHadOne(dataRoot),
+            ScheduledTasks.StateOfAsync,
             startedBy,
             ProcessBounds.AfterUpdateAskPause,
             TimeProvider.System,
@@ -260,13 +261,15 @@ internal static class Program
     /// It asks more than once, because the update ended every BrowserAI and nothing else starts the
     /// background before the next sign-in or a person's own start. A second ask after one that answered too
     /// late starts no second background: the task ignores a start while it runs. A disabled task stays
-    /// disabled, and a missing one that is not the first was deleted by a person and stays deleted.
+    /// disabled, and a missing one that is not the first was deleted by a person and stays deleted. Neither
+    /// is asked for again.
     /// </remarks>
     internal static async Task<bool> AskTheTaskForTheBackgroundAsync(
         ILogonTasks tasks,
         string name,
         Func<Task<string?>> definition,
         Func<bool> neverHadOne,
+        Func<string, Task<ScheduledTaskReading>> readTask,
         string startedBy,
         TimeSpan pause,
         TimeProvider clock,
@@ -275,6 +278,7 @@ internal static class Program
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(neverHadOne);
+        ArgumentNullException.ThrowIfNull(readTask);
         ArgumentNullException.ThrowIfNull(clock);
 
         var began = clock.GetTimestamp();
@@ -313,9 +317,19 @@ internal static class Program
                 return true;
             }
 
-            if (clock.GetElapsedTime(began) + pause >= ProcessBounds.AfterUpdateAskBound)
+            // The scheduler refuses a disabled task as it refuses for any other reason, so the task is looked at. A
+            // scheduler that did not answer in time says nothing of the task, and would keep this look waiting too.
+            if (!run.CanStillCome && (await readTask(name).ConfigureAwait(false)).State is ScheduledTaskState.Disabled)
             {
-                AppLog.BackgroundNotStarted(logger, ProcessBounds.AfterUpdateAskBound.TotalSeconds, run.Detail);
+                AppLog.TaskStaysDisabled(logger, name);
+                return false;
+            }
+
+            var asked = clock.GetElapsedTime(began);
+
+            if (asked + pause >= ProcessBounds.AfterUpdateAskBound)
+            {
+                AppLog.BackgroundNotStarted(logger, Math.Round(asked.TotalMinutes), run.Detail);
                 return false;
             }
 
@@ -359,14 +373,20 @@ internal static partial class AppLog
     [LoggerMessage(
         EventId = 6008,
         Level = LogLevel.Error,
-        Message = "The Task Scheduler did not start BrowserAI's background after the update, in {Seconds} seconds of asking. {Detail} Open BrowserAI from the Start Menu, which starts it or says what to do.")]
-    public static partial void BackgroundNotStarted(ILogger logger, double seconds, string detail);
+        Message = "The Task Scheduler did not start BrowserAI's background after the update, in {Minutes} minutes of asking. {Detail} Open BrowserAI from the Start Menu, which starts it or says what to do.")]
+    public static partial void BackgroundNotStarted(ILogger logger, double minutes, string detail);
 
     [LoggerMessage(
         EventId = 6009,
         Level = LogLevel.Warning,
         Message = "The task '{TaskName}' was deleted before this update, so the update does not put it back and BrowserAI does not start by itself. It starts when it is opened from the Start Menu, which registers the task again.")]
     public static partial void TaskStaysDeleted(ILogger logger, string taskName);
+
+    [LoggerMessage(
+        EventId = 6010,
+        Level = LogLevel.Warning,
+        Message = "The task '{TaskName}' that starts BrowserAI is disabled, and BrowserAI leaves it so. BrowserAI does not start after this update, and not at the next sign-in either. Enable the task in Task Scheduler, under Task Scheduler Library, and then start BrowserAI from the Start Menu.")]
+    public static partial void TaskStaysDisabled(ILogger logger, string taskName);
 
     // Ids 6001 and 6005 belonged to other events in released versions. Do not use them again, or a query
     // over older logs mixes the two.

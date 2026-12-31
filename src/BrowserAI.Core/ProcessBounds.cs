@@ -106,9 +106,10 @@ internal static class ProcessBounds
 
     /// <summary>
     /// How long the start after an update goes on asking the Task Scheduler for the background. Nothing
-    /// else brings the background back before the next sign-in or a person's start.
+    /// else brings the background back before the next sign-in or a person's start, and nobody waits for
+    /// that start to end.
     /// </summary>
-    public static TimeSpan AfterUpdateAskBound { get; } = TimeSpan.FromSeconds(60);
+    public static TimeSpan AfterUpdateAskBound { get; } = TimeSpan.FromMinutes(10);
 
     /// <summary>How long that start waits after an ask that did not start the background.</summary>
     public static TimeSpan AfterUpdateAskPause { get; } = TimeSpan.FromSeconds(5);

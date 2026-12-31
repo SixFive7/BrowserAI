@@ -410,6 +410,7 @@ internal sealed class SignInTaskTests
             name,
             () => SignInTask.SavedDefinitionAsync(installRoot),
             () => SignInTask.NeverHadOne(dataRoot),
+            static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Ready, null)),
             PersonStart.StartedAfterAnUpdate,
             TimeSpan.Zero,
             new ManualClock(),

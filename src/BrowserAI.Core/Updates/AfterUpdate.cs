@@ -90,9 +90,13 @@ internal static class AfterUpdate
     }
 
     /// <summary>
-    /// Raises the installed or the failed toast for an after-update start, then asks for the
-    /// background.
+    /// Raises the installed or the failed toast for an after-update start, and asks for the
+    /// background meanwhile. It ends when both are done.
     /// </summary>
+    /// <remarks>
+    /// Beside each other, because Windows' notifications can hang, and until the background is there every
+    /// AI app is without its browsers.
+    /// </remarks>
     /// <param name="target">The version the apply was for.</param>
     /// <param name="running">The version this process is.</param>
     /// <param name="velopackLog">Velopack's log for this pack, named in the log line of a failure.</param>
@@ -113,6 +117,7 @@ internal static class AfterUpdate
         ArgumentNullException.ThrowIfNull(logger);
 
         var outcome = Judge(target, running);
+        var asking = askForBackground();
 
         try
         {
@@ -133,14 +138,14 @@ internal static class AfterUpdate
                     break;
             }
         }
-#pragma warning disable CA1031 // A toast that cannot be raised is a log line: the background must still be asked for, or BrowserAI stays down after the update.
+#pragma warning disable CA1031 // A toast that cannot be raised is a log line: this process must not end before the background was asked for, or BrowserAI stays down after the update.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
             BackgroundUpdateLog.ToastFailed(logger, outcome.ToString(), failure);
         }
 
-        await askForBackground().ConfigureAwait(false);
+        await asking.ConfigureAwait(false);
         return outcome;
     }
 }

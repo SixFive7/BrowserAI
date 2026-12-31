@@ -473,6 +473,10 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   and your AI apps got no browser. The task now comes first, and an app that was not reached in time is set
   up when BrowserAI starts.
 
+- 🐛 **After an update, BrowserAI starts again by itself on a very busy PC too.**
+  It asked Windows for that during one minute, and only after it had shown its notification, which could
+  use up most of that minute. It now asks at once, beside the notification, and for ten minutes.
+
 - 🐛 **An update waits for a session that was made inside the program folder that it replaces.**
   An install empties that folder, `%LocalAppData%\BrowserAI.app\current`, and the logins of such a session
   went with it. The **Update** page now names the session's folder. Move that folder to another place, once
