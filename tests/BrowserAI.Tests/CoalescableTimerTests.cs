@@ -26,11 +26,11 @@ internal sealed class CoalescableTimerTests
             SessionTimes.VisibleInputCheckInterval,
             SessionTimes.VisibleInputCheckTolerance,
             static () => { },
-            (_, due, period, tolerance) =>
+            new CoalescableTimer.CallOfWindows((_, in due, period, _, _, _, tolerance) =>
             {
                 given.Enqueue((due, period, tolerance));
-                return null;
-            });
+                return true;
+            }));
 
         // A time from now is negative for Windows, in units of 100 ns. The other two are in milliseconds.
         await Assert.That(given.ToList()).IsEquivalentTo([(

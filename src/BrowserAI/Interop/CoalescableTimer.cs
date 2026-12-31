@@ -56,16 +56,16 @@ internal sealed partial class CoalescableTimer : IDisposable
     /// <param name="tick">What it calls, on a thread-pool thread. It must not throw.</param>
     /// <returns>The timer, which the caller disposes to stop it.</returns>
     /// <exception cref="Win32Exception">Windows would not create or set the timer.</exception>
-    public static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick) => Start(period, tolerance, tick, SetOnWindows);
+    public static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick) => Start(period, tolerance, tick, new CallOfWindows(SetWaitableTimerEx));
 
     /// <summary>
-    /// The same with what sets the timer, which answers with Windows' error, or with <see langword="null"/> once it is set.
-    /// Only a test gives another one, to read what Windows is given.
+    /// The same with what stands for the call of Windows itself. Only a test gives another one, to read what Windows is
+    /// given.
     /// </summary>
-    internal static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick, Func<SafeWaitHandle, long, int, uint, int?> set)
+    internal static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick, CallOfWindows windows)
     {
         ArgumentNullException.ThrowIfNull(tick);
-        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(windows);
         ArgumentOutOfRangeException.ThrowIfLessThan(period, ProcessBounds.ShortestTimerPeriod);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(period, TimeSpan.FromMilliseconds(int.MaxValue));
         ArgumentOutOfRangeException.ThrowIfLessThan(tolerance, TimeSpan.Zero);
@@ -87,8 +87,11 @@ internal sealed partial class CoalescableTimer : IDisposable
         // Negative means relative, in units of 100 ns.
         var due = -period.Ticks;
 
-        if (set(handle, due, (int)period.TotalMilliseconds, (uint)tolerance.TotalMilliseconds) is { } refusal)
+        if (!windows.SetWaitableTimerEx(handle, in due, (int)period.TotalMilliseconds, nint.Zero, nint.Zero, nint.Zero, (uint)tolerance.TotalMilliseconds))
         {
+            // Read right behind the call, before Dispose can replace it with its own.
+            var refusal = Marshal.GetLastPInvokeError();
+
             timer.Dispose();
             throw new Win32Exception(refusal, "Windows would not set the timer for the check of a person's input in visible sessions.");
         }
@@ -104,9 +107,6 @@ internal sealed partial class CoalescableTimer : IDisposable
             throw;
         }
     }
-
-    private static int? SetOnWindows(SafeWaitHandle timer, long due, int period, uint tolerance) =>
-        SetWaitableTimerEx(timer, in due, period, nint.Zero, nint.Zero, nint.Zero, tolerance) ? null : Marshal.GetLastPInvokeError();
 
     /// <summary>Stops the timer: no call starts after this returns, and the handle is closed.</summary>
     public void Dispose()
@@ -131,6 +131,23 @@ internal sealed partial class CoalescableTimer : IDisposable
 
         _tick();
     }
+
+    /// <summary>The shape of <see cref="SetWaitableTimerEx"/>.</summary>
+    internal delegate bool SetsATimer(
+        SafeWaitHandle hTimer,
+        in long lpDueTime,
+        int lPeriod,
+        nint pfnCompletionRoutine,
+        nint lpArgToCompletionRoutine,
+        nint wakeContext,
+        uint tolerableDelay);
+
+    /// <summary>The one call that a test can stand in for.</summary>
+    /// <param name="SetWaitableTimerEx">
+    /// The call. It has the name of the declaration, by which the house rule about the last error finds whether that keeps
+    /// the error.
+    /// </param>
+    internal sealed record CallOfWindows(SetsATimer SetWaitableTimerEx);
 
     /// <summary>The timer as a <see cref="WaitHandle"/> the thread pool can wait on. It owns the handle.</summary>
     private sealed class TimerHandle : WaitHandle
