@@ -15,7 +15,7 @@ internal interface IBackgroundFinder
     /// <param name="cancellationToken">Ends the attempt when the relay ends.</param>
     /// <returns>
     /// A connected duplex stream of newline-delimited JSON-RPC, which the caller owns and disposes; or
-    /// <see langword="null"/> when no background of this user serves the pipe.
+    /// <see langword="null"/> when no background of this user serves the pipe, or it had no free place.
     /// </returns>
     Task<Stream?> TryConnectAsync(CancellationToken cancellationToken);
 
@@ -102,6 +102,12 @@ internal abstract record BackgroundAbsence
     /// </summary>
     /// <param name="Other">Who has it.</param>
     internal sealed record PipeNotOurs(Interop.OtherAccount Other) : BackgroundAbsence;
+
+    /// <summary>
+    /// A background serves the pipe, and every place on it is taken: it does not get round to making the next one. It has
+    /// opened its pipe, so no person is asked to end it.
+    /// </summary>
+    internal sealed record PipeBusy : BackgroundAbsence;
 
     /// <summary>The background's record names an end this build cannot read.</summary>
     /// <remarks>

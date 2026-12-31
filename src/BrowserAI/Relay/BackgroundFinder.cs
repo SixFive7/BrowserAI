@@ -17,7 +17,8 @@ namespace BrowserAI.Relay;
 /// </para>
 /// <para>
 /// <see cref="ExplainAsync"/> asks in order of what outranks what: this copy was never set up, an update is running, the
-/// pipe is not this user's, what the background's record says, this build is not installed, and last the task.
+/// pipe is not this user's, the pipe is busy, what the background's record says, this build is not installed, and last the
+/// task.
 /// </para>
 /// <para>
 /// It keeps a handle to the background it connected to, so that it can read the exit code after a crash that logged
@@ -40,6 +41,9 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
 
     /// <summary>Who had the pipe at the last look, when that was not this user.</summary>
     private OtherAccount? _other;
+
+    /// <summary>Whether every place on the pipe was taken at the last look.</summary>
+    private bool _busy;
 
     public BackgroundFinder(BackgroundFinderSettings settings, ILogger logger)
     {
@@ -74,6 +78,12 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         {
             // Before the record: whatever became of the last background, none can start while the name is taken.
             return new BackgroundAbsence.PipeNotOurs(other);
+        }
+
+        if (PipeWasBusyAndIsThere())
+        {
+            // Before the record, which only knows how old the process is: a background with a pipe has opened it.
+            return new BackgroundAbsence.PipeBusy();
         }
 
         var record = await BackgroundRecord.ReadAsync(_settings.RecordPath).ConfigureAwait(false);
@@ -155,9 +165,13 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
     /// <summary>Opens the pipe, trying again while it is busy, for as long as <see cref="BusyBound"/>.</summary>
     /// <remarks>
     /// With a delay and not with Windows' own <c>WaitNamedPipe</c>, which has no asynchronous form. A busy pipe is soon free: the
-    /// background makes the next instance before it hands a connection over.
+    /// background makes the next instance before it hands a connection over. One that stays busy is a slow background's, and
+    /// <see cref="ExplainAsync"/> says so.
     /// </remarks>
-    /// <returns>The connected stream, or <see langword="null"/> when no background of this user serves the pipe.</returns>
+    /// <returns>
+    /// The connected stream, or <see langword="null"/> when no background of this user serves the pipe, or every place on it
+    /// stayed taken.
+    /// </returns>
     private async Task<FileStream?> ConnectAsync(CancellationToken cancellationToken)
     {
         var deadline = Environment.TickCount64 + (long)BusyBound.TotalMilliseconds;
@@ -165,6 +179,8 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         while (!cancellationToken.IsCancellationRequested)
         {
             var handle = NamedPipes.OpenClient(_settings.PipeName, out var error, out var other);
+
+            Volatile.Write(ref _busy, error is NamedPipes.ErrorPipeBusy);
 
             if (error is not NamedPipes.ErrorPipeBusy)
             {
@@ -194,7 +210,8 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
 
             if (error is not NamedPipes.ErrorPipeBusy || left <= 0)
             {
-                // No background serves the pipe. That is ordinary and not logged: this runs at every look.
+                // No background serves the pipe, or it has no place. That is ordinary and not logged: this runs at every
+                // look.
                 return null;
             }
 
@@ -209,6 +226,23 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         }
 
         return null;
+    }
+
+    /// <summary>Whether the pipe was busy at the last look and is still there.</summary>
+    /// <remarks>
+    /// It is opened once more, because a background can have crashed since that look, and its record says so. A place that
+    /// is free by now belongs to the same slow background, and the next look takes one.
+    /// </remarks>
+    private bool PipeWasBusyAndIsThere()
+    {
+        if (!Volatile.Read(ref _busy))
+        {
+            return false;
+        }
+
+        using var handle = NamedPipes.OpenClient(_settings.PipeName, out var error, out _);
+
+        return !handle.IsInvalid || error is NamedPipes.ErrorPipeBusy;
     }
 
     private OtherAccount? WhoHasThePipe()

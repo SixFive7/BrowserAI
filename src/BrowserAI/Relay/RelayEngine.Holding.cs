@@ -259,6 +259,7 @@ internal sealed partial class RelayEngine
         BackgroundAbsence.Starting { StartedAt: { } startedAt } old when WallNow - startedAt >= RelayConstants.HangBound =>
             RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogAt(startedAt), held, _facts.DeveloperStart),
         BackgroundAbsence.Starting starting => RelayErrors.StillStarting(tool, starting.ProcessId, held),
+        BackgroundAbsence.PipeBusy => RelayErrors.SlowToAnswer(tool, held),
 
         // Another version's end, met across an update or a downgrade.
         BackgroundAbsence.UnreadableEnd { ThisBuild: false } other => RelayErrors.EndedByAnotherVersion(tool, other.Build, other.LogPath, held),

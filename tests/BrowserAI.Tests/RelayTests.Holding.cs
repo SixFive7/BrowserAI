@@ -151,7 +151,8 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// A held call is answered at its deadline and not a tick before, with what the finder says then:
-    /// the task disabled, missing or neither, a clean end, or a process that never opened its pipe.
+    /// the task disabled, missing or neither, a clean end, a process that never opened its pipe, or a pipe
+    /// with every place taken, which is a slow background's and nobody's to end.
     /// </summary>
     /// <remarks>
     /// A process with no pipe gets a sentence of its own and not the hang's: a Start Menu start ends a
@@ -175,6 +176,7 @@ internal sealed partial class RelayTests
             (new BackgroundAbsence.NotRunning(TaskState.NotOurs, TaskName, Whose), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.NotOurs, TaskName, Whose, held)),
             (new BackgroundAbsence.CleanEnd(), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, string.Empty, null, held)),
             (new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.LogPath, held)),
+            (new BackgroundAbsence.PipeBusy(), nameof(RelayErrors.SlowToAnswer), RelayErrors.SlowToAnswer(Tool, held)),
         ];
 
         foreach (var (absence, row, expected) in cases)

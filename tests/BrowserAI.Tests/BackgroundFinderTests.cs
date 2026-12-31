@@ -511,6 +511,43 @@ internal sealed class BackgroundFinderTests
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.UpdateInstalling>();
     }
 
+    /// <summary>
+    /// A pipe that is there with every place on it taken is a slow background's, however long its process has run, and not
+    /// one that never opened its pipe. Once the pipe has gone the record decides again, also when no look came between.
+    /// </summary>
+    [Test]
+    public async Task APipeWithEveryPlaceTakenIsASlowBackgroundsAndNotOneThatNeverOpened()
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-busy");
+        using var install = await ScratchDirectory.CreateAsync("finder-busy-install");
+        using var logs = new CapturingLoggerProvider();
+
+        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), new ManualClock());
+        var created = ProcessLiveness.CreationTimeOfThisProcess();
+
+        await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, created);
+
+        using var finder = new BackgroundFinder(settings, logs.CreateLogger("BrowserAI.Relay"));
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        var withoutAPipe = new BackgroundAbsence.Starting(Environment.ProcessId, DateTimeOffset.FromFileTime(created));
+
+        await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(withoutAPipe);
+
+        // One place, and somebody has it.
+        using (NamedPipes.CreateStreamServer(settings.PipeName))
+        using (var first = NamedPipes.OpenClient(settings.PipeName, out var error, out _))
+        {
+            await Assert.That(first.IsInvalid).IsFalse().Because($"the one place on the pipe was not taken: error {error}");
+            await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
+            await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.PipeBusy>();
+        }
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(withoutAPipe);
+        await Assert.That(logs.Records).IsEmpty();
+    }
+
     /// <summary>The settings of a finder whose every look goes through the seams, on a pipe of its own.</summary>
     private static BackgroundFinderSettings Settings(string dataRoot, string? installRoot, string? taskName, FinderSeams seams, TimeProvider clock)
     {

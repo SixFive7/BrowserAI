@@ -165,7 +165,10 @@ internal static class RelayErrors
         $"BrowserAI's background process{Process(processId)} is still starting and did not open its pipe in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
         + CallAgain;
 
-    /// <summary>The background took the relay's connection and did not finish the greeting while the call was held: slow, and not yet hung.</summary>
+    /// <summary>
+    /// The background took the relay's connection and did not finish the greeting while the call was held, or had no free
+    /// place on its pipe: slow, and not yet hung.
+    /// </summary>
     public static string SlowToAnswer(string tool, TimeSpan held) =>
         $"BrowserAI's background process is running, but it was not ready to take calls within the {Seconds(held)} seconds this one was held, so '{tool}' was NOT run: nothing reached a browser. "
         + CallAgain;
