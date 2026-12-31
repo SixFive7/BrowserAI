@@ -250,7 +250,7 @@ internal sealed partial class RelayEngine
 
     private Task HandleAsync(RelayEvent happened) => happened switch
     {
-        ClientFrameArrived arrived => OnClientFrameAsync(RelayFrame.Read(arrived.Bytes), arrivedAt: null),
+        ClientFrameArrived arrived => OnClientFrameAsync(RelayFrame.Read(arrived.Bytes), arrived.At, held: false),
         ClientInputEnded => OnClientInputEnded(),
         BackgroundFrameArrived frame when frame.Epoch == _epoch => OnBackgroundFrameAsync(RelayFrame.Read(frame.Bytes)),
         BackgroundEnded ended when ended.Epoch == _epoch => OnBackgroundEndedAsync(),
@@ -389,7 +389,7 @@ internal sealed partial class RelayEngine
         {
             try
             {
-                await RelayLines.ReadAsync(_clientInput, frame => Post(new ClientFrameArrived(frame)), _stopping).ConfigureAwait(false);
+                await RelayLines.ReadAsync(_clientInput, frame => Post(new ClientFrameArrived(frame, Now)), _stopping).ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
             {
@@ -430,7 +430,13 @@ internal sealed partial class RelayEngine
     /// <summary>One thing the loop handles.</summary>
     private abstract record RelayEvent;
 
-    private sealed record ClientFrameArrived(byte[] Bytes) : RelayEvent;
+    /// <summary>A frame of the client.</summary>
+    /// <param name="Bytes">The frame.</param>
+    /// <param name="At">
+    /// When it was read. The loop can come to it seconds later, while it waits for a disk, and the client counts its limit on
+    /// a call from about this moment.
+    /// </param>
+    private sealed record ClientFrameArrived(byte[] Bytes, DateTimeOffset At) : RelayEvent;
 
     private sealed record ClientInputEnded : RelayEvent;
 

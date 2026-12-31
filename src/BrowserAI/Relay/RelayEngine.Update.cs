@@ -153,7 +153,7 @@ internal sealed partial class RelayEngine
 
         foreach (var waiting in deferred)
         {
-            await OnClientFrameAsync(waiting.Frame, waiting.ArrivedAt).ConfigureAwait(false);
+            await OnClientFrameAsync(waiting.Frame, waiting.ArrivedAt, held: true).ConfigureAwait(false);
         }
 
         ReportActivity();
@@ -226,7 +226,7 @@ internal sealed partial class RelayEngine
             {
                 if (happened is ClientFrameArrived arrived)
                 {
-                    await OnClientFrameAsync(RelayFrame.Read(arrived.Bytes), arrivedAt: null).ConfigureAwait(false);
+                    await OnClientFrameAsync(RelayFrame.Read(arrived.Bytes), arrived.At, held: false).ConfigureAwait(false);
                 }
             }
             finally

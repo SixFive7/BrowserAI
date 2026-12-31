@@ -406,10 +406,13 @@ internal sealed partial class RelayEngine
     /// <param name="id">Its id.</param>
     /// <param name="tool">The tool it named.</param>
     /// <param name="arrivedAt">When it reached the relay.</param>
-    /// <param name="hadWaited">Whether the relay held it: for a background, for an update agreement, or for the record of its client's tool list.</param>
+    /// <param name="hadWaited">
+    /// Whether the relay held it, for a background or for an update agreement. One that waited in the queue, while the
+    /// relay waited for a disk, is seen by the time that has passed.
+    /// </param>
     private void PassOn(RelayFrame frame, RequestId id, string tool, DateTimeOffset arrivedAt, bool hadWaited)
     {
-        if (hadWaited)
+        if (hadWaited || Now - arrivedAt >= RelayConstants.WaitWorthTelling)
         {
             _link?.Send(RelayWire.Notification(
                 RelayProtocol.Waited,
@@ -500,7 +503,7 @@ internal sealed partial class RelayEngine
 
         foreach (var waiting in deferred)
         {
-            await OnClientFrameAsync(waiting.Frame, waiting.ArrivedAt).ConfigureAwait(false);
+            await OnClientFrameAsync(waiting.Frame, waiting.ArrivedAt, held: true).ConfigureAwait(false);
         }
     }
 

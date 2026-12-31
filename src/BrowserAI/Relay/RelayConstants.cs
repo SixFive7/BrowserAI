@@ -88,6 +88,14 @@ internal static class RelayConstants
     /// </remarks>
     public static TimeSpan RecordedListBound { get; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>After how long in the relay's queue the background is told that a call had waited.</summary>
+    /// <remarks>
+    /// The background answers a call at <see cref="AnswerWithin"/> from when it comes there, and may be
+    /// <see cref="AnswerGrace"/> late with that. Less than this is a small part of that room and not worth a message for
+    /// every call.
+    /// </remarks>
+    public static TimeSpan WaitWorthTelling { get; } = TimeSpan.FromSeconds(1);
+
     /// <summary>The least time between two activity reports to the background.</summary>
     /// <remarks>
     /// The countdowns are shown to the second, so nobody can see a finer change, and a burst of messages

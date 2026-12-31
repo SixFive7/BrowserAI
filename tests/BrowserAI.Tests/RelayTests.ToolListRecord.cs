@@ -265,11 +265,11 @@ internal sealed partial class RelayTests
 
     /// <summary>
     /// A call that waited for a record which a slow disk handed over late is passed on right behind how long it had
-    /// waited, once. The background would otherwise count its time to answer from then, and the relay would answer the
-    /// call before the background has said how to fetch its result.
+    /// waited, once, and so is a call that came behind it. The background would otherwise count its time to answer from
+    /// then, and the relay would answer the call before the background has said how to fetch its result.
     /// </summary>
     [Test]
-    public async Task ACallThatWaitedForTheRecordIsPassedOnBehindHowLongItHadWaited()
+    public async Task CallsThatWaitedForTheRecordArePassedOnBehindHowLongTheyHadWaited()
     {
         var listed = (await ListedThroughAnEarlierRelayAsync(RelayRig.ToolList)).Listed;
         var reading = new TaskCompletionSource<ListedToolList?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -286,16 +286,22 @@ internal sealed partial class RelayTests
             // The engine does not settle while the read runs. What tells that the call waits is the timer of its bound.
             await WaitUntilAsync(() => rig.Clock.UntilTheNewestTimerFires() == RelayConstants.RecordedListBound, "the call never waited for the record");
 
+            // Another call stands behind it, for the relay's loop is the one that waits.
+            var second = RelayRig.CallFrame("2");
+            await rig.SendAsync(second);
+            await rig.QueuedAsync(1);
+
             var waited = RelayConstants.RecordedListBound * 0.8;
             rig.Clock.Advance(waited);
             reading.SetResult(listed);
 
             await PassedOnAfterWaitingAsync(background, first, waited);
+            await PassedOnAfterWaitingAsync(background, second, waited);
 
             // The next call waited for nothing.
-            var second = RelayRig.CallFrame("2");
-            await rig.SendAsync(second);
-            await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(second);
+            var third = RelayRig.CallFrame("3");
+            await rig.SendAsync(third);
+            await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(third);
             await Assert.That(await rig.BarrierAsync()).IsEmpty();
         }
         finally

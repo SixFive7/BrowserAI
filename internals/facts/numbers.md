@@ -183,6 +183,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | `RelayConstants.ToolListTimeToLive` | `0 s` | How long an app may keep the list of tools without asking again | **Chosen** | The next relay can be another version with other tools. Claude Code asked again also when it was told an hour. |
 | `RelayConstants.RecordedListBound` | `10 s` | How long the first call of an app that did not ask for the tools waits for the record of the list it had before | **Chosen** | Never measured. The record is one small file, which the relay begins to read before the app's first message. Running out costs the app one refusal, so it is long enough for a disk that other programs keep busy, and leaves the call most of its 45 s. |
 | `RelayConstants.LastWordsBound` | `500 ms` | How long a relay that ends waits until what it still had to tell the background is written | **Chosen** | Never measured. Only a background that hangs lets it run out, and Claude Code ends a server by force [1 to 3 s](ai-apps.md) after it closed its input. |
+| `RelayConstants.WaitWorthTelling` | `1 s` | After how long in the relay the background is told that a call had waited there | **Chosen** | A small part of `RelayConstants.AnswerGrace`, so a call that waited less is still answered in time. |
 | `RelayConstants.ActivityReportGap` | `1 s` | The least time between two reports of activity to the background | **Chosen** | The page and the notification count in seconds. |
 
 ## The limits of the apps: `ClientLimits`

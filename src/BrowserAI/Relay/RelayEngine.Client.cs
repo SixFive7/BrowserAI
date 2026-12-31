@@ -67,18 +67,14 @@ internal sealed partial class RelayEngine
 
     /// <summary>Handles one client frame.</summary>
     /// <param name="frame">The frame.</param>
-    /// <param name="arrivedAt">
-    /// <see langword="null"/> for a frame that has just arrived; otherwise the moment a frame held through
-    /// an update agreement first arrived, which has been counted as activity already.
-    /// </param>
+    /// <param name="at">When it arrived.</param>
+    /// <param name="held">Whether an update agreement held it until now. It has been counted as activity already then.</param>
     /// <returns>A task that completes once the frame is handled.</returns>
-    private async Task OnClientFrameAsync(RelayFrame frame, DateTimeOffset? arrivedAt)
+    private async Task OnClientFrameAsync(RelayFrame frame, DateTimeOffset at, bool held)
     {
-        var at = arrivedAt ?? Now;
-
         // Every message counts as activity except `ping`: a client that pings an idle server to keep it
         // alive would otherwise hold every update for ever.
-        if (arrivedAt is null && !IsPing(frame))
+        if (!held && !IsPing(frame))
         {
             Activity();
         }
@@ -92,7 +88,7 @@ internal sealed partial class RelayEngine
 
         // The revision is settled once, when the frame arrives, and kept by its id: a frame that an update
         // agreement held is handled at the revision it arrived at.
-        if (arrivedAt is null && !await AdmitAsync(frame).ConfigureAwait(false))
+        if (!held && !await AdmitAsync(frame).ConfigureAwait(false))
         {
             return;
         }
@@ -106,7 +102,7 @@ internal sealed partial class RelayEngine
         switch (frame.Kind)
         {
             case FrameKind.Request:
-                await OnClientRequestAsync(frame, at, hadWaited: arrivedAt is not null).ConfigureAwait(false);
+                await OnClientRequestAsync(frame, at, hadWaited: held).ConfigureAwait(false);
                 break;
 
             case FrameKind.Notification:
@@ -336,14 +332,10 @@ internal sealed partial class RelayEngine
         // not a string.
         var tool = ToolOf(frame);
 
-        var (refused, waited) = await RefuseAStaleListAsync(id, tool).ConfigureAwait(false);
-
-        if (refused)
+        if (await RefuseAStaleListAsync(id, tool).ConfigureAwait(false))
         {
             return;
         }
-
-        hadWaited |= waited;
 
         // Before the agreement: a background that hung during one settles nothing, so holding the call
         // would only make it wait.
@@ -399,26 +391,22 @@ internal sealed partial class RelayEngine
     /// </remarks>
     /// <param name="id">The call.</param>
     /// <param name="tool">The tool it named.</param>
-    /// <returns>
-    /// Whether the call was refused and must not go further, and whether it waited here for the record, which is
-    /// time that the background has to count.
-    /// </returns>
-    private async Task<(bool Refused, bool Waited)> RefuseAStaleListAsync(RequestId id, string tool)
+    /// <returns><see langword="true"/> when the call was refused and must not go further.</returns>
+    private async Task<bool> RefuseAStaleListAsync(RequestId id, string tool)
     {
         if (_listed || _staleListDecided)
         {
-            return (false, false);
+            return false;
         }
 
         _staleListDecided = true;
 
-        var waited = _recordedList is { IsCompleted: false };
         var recorded = await RecordedListAsync().ConfigureAwait(false);
 
         if (recorded is not null && string.Equals(recorded.Digest, ListDigest, StringComparison.Ordinal))
         {
             RelayLog.ListedTheSameToolList(_logger, recorded.Build, recorded.ListedAt);
-            return (false, waited);
+            return false;
         }
 
         var announced = await AnnounceTheListAsync().ConfigureAwait(false);
@@ -430,7 +418,7 @@ internal sealed partial class RelayEngine
                 ? "the connection never asked for the tool list, and no list its client was answered is recorded"
                 : "the connection never asked for the tool list, and the one its client was last answered differs from this relay's").ConfigureAwait(false);
 
-        return (true, waited);
+        return true;
     }
 
     /// <summary>Starts reading the record of the list this client was last answered, off the loop, before any frame of the client's is read.</summary>
