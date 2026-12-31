@@ -92,7 +92,7 @@ Put a time in the class it belongs to, with a comment that names the member that
 | Symbol | Value | Governs | Kind | How to check it |
 |---|---|---|---|---|
 | `ProcessBounds.HandOutBound` | `10 s` | How long a person's start goes on without a page before a box says that it is still waiting, counted over the whole start | **Chosen** | Never measured. The background may have to start, and its web server after it. |
-| `ProcessBounds.LinkStartBound` | `30 s` | How long the start of a clicked folder link waits for the background's answer. When it runs out nothing opens, and only the log says so | **Chosen** | Never measured. It is long because nobody is told, and after that time a person has clicked again. |
+| `ProcessBounds.LinkStartBound` | `30 s` | How long the start of a clicked folder link waits for the background's answer. When it runs out nothing opens, and a box and the log say so | **Chosen** | Never measured. It is long because a background on a busy PC still opens the folder, and after that time a person has clicked again. |
 | `ProcessBounds.BackgroundBusyBound` | `2 s` | How long one look for the background waits while its pipe is busy | **Chosen** | Never measured. The relay looks again anyway. |
 | `ProcessBounds.PipeBusyRetry` | `10 ms` | The pause before asking again for a busy pipe | **Chosen** | Never measured. A pipe is busy only until the background has made its next instance. |
 | `ProcessBounds.BackgroundExitBound` | `2 s` | How long a relay waits for a background whose pipe closed to end, to read its exit code | **Chosen** | Never measured. A pipe closes as its process ends. |

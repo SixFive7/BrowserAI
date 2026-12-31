@@ -126,8 +126,8 @@ internal sealed class LinkStartTests
     }
 
     /// <summary>
-    /// A background that is only slow still has its folder opened: nobody is told when a click on a link did nothing. One
-    /// tick before the end its answer counts, and at the end the start gives up.
+    /// A background that is only slow still has its folder opened. One tick before the end its answer counts. At the end the
+    /// start gives up and says so in one box, and a folder that is answered after that is not opened.
     /// </summary>
     [Test]
     [Arguments(true)]
@@ -169,7 +169,9 @@ internal sealed class LinkStartTests
 
             await Assert.That(await start.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(answersInTime ? 0 : 1);
             await Assert.That(desktop.Opened.ToList()).IsEquivalentTo(answersInTime ? [Folder] : Array.Empty<string>());
-            await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
+            await Assert.That(string.Join(" | ", desktop.Told)).IsEqualTo(answersInTime
+                ? string.Empty
+                : "BrowserAI could not open the folder: BrowserAI did not answer, so no folder was opened. A busy PC can cause that.\n\nChoose the folder on BrowserAI's page again.");
             await Assert.That(logs.Records.Count).IsEqualTo(1);
         }
         finally

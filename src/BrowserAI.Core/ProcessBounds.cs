@@ -22,8 +22,9 @@ internal static class ProcessBounds
     public static TimeSpan HandOutBound { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// How long a folder link's start waits for the background's answer. Nobody is told when it runs
-    /// out, so it is long; a person who saw nothing for that time has clicked again.
+    /// How long a folder link's start waits for the background's answer before a box says that no folder
+    /// was opened. It is long, because a background on a busy PC still opens the folder then; a person who
+    /// saw nothing for that time has clicked again.
     /// </summary>
     public static TimeSpan LinkStartBound { get; } = TimeSpan.FromSeconds(30);
 

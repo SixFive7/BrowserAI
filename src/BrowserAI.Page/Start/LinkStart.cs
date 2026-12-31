@@ -33,8 +33,12 @@ internal sealed record LinkDesktop(Func<string, Task<bool>> OpenFolder, Func<str
 /// <para>
 /// Any web page can show a link of this scheme. So the link has to carry the token of the page the
 /// background serves now, and with no background to ask, this start writes one line in the log and
-/// does nothing else: a click on a stranger's page must not start BrowserAI. It shows a box only for a
-/// link that the background answered with a folder, because every other one can be a stranger's.
+/// does nothing else: a click on a stranger's page must not start BrowserAI. It shows no box either, nor for a
+/// link that the background refuses, because that one can be a stranger's.
+/// </para>
+/// <para>
+/// A background that runs and does not answer in time gets a box, because a folder that does not open looks like a click
+/// that was missed. A stranger's link gets that box then as well, and nothing more than the box.
 /// </para>
 /// </remarks>
 internal static partial class LinkStart
@@ -111,6 +115,11 @@ internal static partial class LinkStart
                 LinkLog.Refused(logger, described, answer.Sentence ?? "It gave no reason.");
                 return 1;
 
+            case BackgroundAnswerOutcome.NoAnswer:
+                LinkLog.NoBackground(logger, described, answer.Sentence ?? "It did not answer.");
+                await desktop.TellThePerson(NotOpenedTitle, NoAnswerText).ConfigureAwait(false);
+                return 1;
+
             case not BackgroundAnswerOutcome.Answered:
                 LinkLog.NoBackground(logger, described, answer.Sentence ?? "It did not answer.");
                 return 1;
@@ -144,6 +153,8 @@ internal static partial class LinkStart
     }
 
     private const string NotOpenedTitle = "BrowserAI could not open the folder";
+
+    private const string NoAnswerText = "BrowserAI did not answer, so no folder was opened. A busy PC can cause that.\n\nChoose the folder on BrowserAI's page again.";
 
     private static string NotOpenedText(string directory) =>
         $"Windows did not open this folder:\n\n{directory}\n\nLook whether it is still there: open Explorer and type its path in the address bar.";
