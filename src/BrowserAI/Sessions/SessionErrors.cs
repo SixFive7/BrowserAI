@@ -424,6 +424,18 @@ internal static class SessionErrors
         + $"Call {SessionToolSurface.PageTool} again without 'page' if you accept that risk, or call browser_tabs to see where this session is before deciding.";
 
     /// <summary>
+    /// The list of tabs did not come in time, so the page was not checked. It does not send the agent to the list, which
+    /// would wait for the same tab.
+    /// </summary>
+    /// <param name="name">The name the caller asked for.</param>
+    /// <param name="expected">The page the caller named.</param>
+    /// <param name="waited">How long the list was waited for.</param>
+    public static string PageToolTabsDidNotAnswer(string name, string expected, TimeSpan waited) =>
+        $"You asked for '{name}' on '{expected}', and BrowserAI could not establish which page this session's tab is on, because the browser did not list its tabs within {Duration(waited)}. Nothing was called. "
+        + $"A PC that is very busy can cause that, and then the same call works a moment later. When it stays so, one of the tabs hangs: close it with browser_tabs, 'action' set to 'close' and 'index' to its number, or without 'index' for the tab in front. "
+        + $"Call {SessionToolSurface.PageTool} without 'page' only if you accept that the page may have changed.";
+
+    /// <summary>
     /// The page has the tool, and the browser server gives it another wire name than
     /// <see cref="PageTools.WireNameFor"/> makes: upstream has changed how it builds the names.
     /// </summary>

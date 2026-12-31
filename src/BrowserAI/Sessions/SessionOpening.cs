@@ -133,9 +133,7 @@ internal sealed class SessionOpening(
                 await DeviceTabs.KeepAsync(_environment, location, logging, ChildRequestIdPrefix(location), untilOpen.Token).ConfigureAwait(false);
             }
 
-            configFile = Path.Combine(
-                _environment.InstanceDirectory,
-                $"playwright-mcp-{location.Hash[..16]}.json");
+            configFile = ChildLaunch.ConfigFileIn(_environment.InstanceDirectory, $"playwright-mcp-{location.Hash[..16]}");
 
             var options = await ChildLaunch.CreateAsync(
                 _environment.Payload,
@@ -315,6 +313,12 @@ internal sealed class SessionOpening(
                     session,
                     started is { } start ? [.. notes, start.Note] : notes,
                     closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false);
+
+            // Its browser server can have ended since it was published, and nothing else asks for that here.
+            if (!startTheBrowser && session.Child.ChildHasGone)
+            {
+                await session.RecordTheServerEndedAsync().ConfigureAwait(false);
+            }
 
             // Nor is one that another call has closed since it was published. Where this call starts the
             // browser, such a close waits for the start and comes after it. Asked last, because the answer

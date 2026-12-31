@@ -228,10 +228,7 @@ internal static class PageTools
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return PageToolResolution.Refused(SessionErrors.PageToolCurrentPageIsUnknown(
-                    name,
-                    expected,
-                    string.Create(CultureInfo.InvariantCulture, $"nothing within {SessionToolSurface.PageToolBudget.TotalSeconds:F0} seconds, so one of the tabs may hang")));
+                return PageToolResolution.Refused(SessionErrors.PageToolTabsDidNotAnswer(name, expected, SessionToolSurface.PageToolBudget));
             }
 
             if (CurrentTabUrl(listing) is not { } actual)

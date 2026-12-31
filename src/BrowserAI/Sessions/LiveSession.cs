@@ -273,7 +273,7 @@ internal sealed partial class LiveSession : IAsyncDisposable, IVisibleWindowOwne
         // The child's end ends every call it had, and each still writes how it ended.
         await WaitForTheCallsToEndAsync().ConfigureAwait(false);
 
-        // Before the folder is let go, because the next opening of it writes files of these names.
+        // Nobody reads the files of this launch any more.
         await ChildLaunch.DeleteFilesAsync(ConfigFile).ConfigureAwait(false);
 
         await Lock.DisposeAsync().ConfigureAwait(false);

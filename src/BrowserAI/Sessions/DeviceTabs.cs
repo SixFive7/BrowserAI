@@ -116,7 +116,7 @@ internal static class DeviceTabs
 
         var began = environment.Clock.GetTimestamp();
         var config = BrowserConfiguration.ForTheTabsOfADevice(location);
-        var configFile = Path.Combine(environment.InstanceDirectory, $"playwright-mcp-{location.Hash[..16]}-tabs.json");
+        var configFile = ChildLaunch.ConfigFileIn(environment.InstanceDirectory, $"playwright-mcp-{location.Hash[..16]}-tabs");
         var said = "the browser server gave no answer";
 
         try

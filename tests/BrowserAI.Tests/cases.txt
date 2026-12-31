@@ -50,7 +50,7 @@ ConversationReaderTests 12
 ConversationsMapTests 18
 CrashUploadTests 1
 DataRootRecordTests 9
-DeadChildTests 9
+DeadChildTests 10
 DedicatedThreadTests 9
 DestroyBesideALookTests 14
 DeviceTests 31
@@ -219,7 +219,7 @@ StraySweepLockTests 1
 StraySweepTests 34
 SuiteCasesTests 11
 SuiteCoverageTests 44
-TabRestoreTests 42
+TabRestoreTests 43
 ThirdPartyNoticeTests 10
 ToastActivationTests 12
 ToastCallsTests 3

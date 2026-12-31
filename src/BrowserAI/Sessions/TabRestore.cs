@@ -127,6 +127,11 @@ internal static class TabRestore
         var closed = false;
         var changed = clock.GetTimestamp();
 
+        // Playwright asks every tab for its title, and a tab that hangs does not answer. A list that comes later than the
+        // wait is not waited for, and the one before it counts.
+        using var over = new CancellationTokenSource(SessionTimes.TabRestoreWait, clock);
+        using var untilOver = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, over.Token);
+
         while (true)
         {
             if (!closed && TheBlankPageCanGo(tabs, out var reopened))
@@ -171,7 +176,16 @@ internal static class TabRestore
                 break;
             }
 
-            var listed = await AskAsync(live, "list", index: null, cancellationToken).ConfigureAwait(false);
+            TabsAnswer listed;
+
+            try
+            {
+                listed = await AskAsync(live, "list", index: null, untilOver.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
 
             if (listed.Failure is not null)
             {

@@ -188,22 +188,33 @@ internal sealed class FakeFirefoxTabs
 
                     if (!_restored && _lists > _listsBeforeTheRestore)
                     {
+                        var up = _listsBeforeTheLastTab > 0 ? _reopened[..^1] : _reopened;
+
                         if (_blankPageFirst)
                         {
-                            _tabs.AddRange(_listsBeforeTheLastTab > 0 ? _reopened[..^1] : _reopened);
+                            _tabs.AddRange(up);
                         }
                         else
                         {
                             // Before the blank page, which stays the current tab.
-                            _tabs.InsertRange(0, _reopened);
-                            _current += _reopened.Count;
+                            _tabs.InsertRange(0, up);
+                            _current += up.Count;
                         }
 
                         _restored = true;
                     }
                     else if (_restored && _listsBeforeTheLastTab > 0 && !_lastIsUp && _lists > _listsBeforeTheRestore + _listsBeforeTheLastTab)
                     {
-                        _tabs.Add(_reopened[^1]);
+                        if (_blankPageFirst)
+                        {
+                            _tabs.Add(_reopened[^1]);
+                        }
+                        else
+                        {
+                            _tabs.Insert(_reopened.Count - 1, _reopened[^1]);
+                            _current += _current >= _reopened.Count - 1 ? 1 : 0;
+                        }
+
                         _lastIsUp = true;
                     }
 

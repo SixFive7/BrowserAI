@@ -480,7 +480,7 @@ internal sealed partial class ErrorCatalogueTests
         const string Navigate = "browser_navigate";
         const string Half = @"""cut \ud83d""";
 
-        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools[Navigate] = new FakeToolBehaviour());
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools[Navigate] = new FakeToolBehaviour(), clock: new ManualClock());
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var id = 9000;
@@ -2867,7 +2867,7 @@ internal sealed partial class ErrorCatalogueTests
     [DependsOn(nameof(ThePageToolRowsAreEmittedByACallAgainstATabThatReallyOffersPageTools))]
     [DependsOn(nameof(EveryToolOfAPageCanBeCalledWhateverATitleAmongThemHolds))]
     [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingNothingCanRead))]
-    [DependsOn(nameof(ThePageCouldNotBeEstablishedRowIsEmittedByATabListingThatNeverComes))]
+    [DependsOn(nameof(TheTabsDidNotAnswerRowIsEmittedByATabListingThatNeverComes))]
     [DependsOn(nameof(ThePageToolAbandonmentRowIsEmittedByAPageToolThatNeverAnswers))]
     [DependsOn(nameof(TheArgumentRefusalRowIsEmittedByAnIsolatedTabInASessionThatCapturesItsTraffic))]
     [DependsOn(nameof(TheSwitchedOffRowIsEmittedByEveryCallOfAToolThatThePersonHasNotSwitchedOn))]
@@ -2916,7 +2916,7 @@ internal sealed partial class ErrorCatalogueTests
 
         // The count as well, so that a row deleted in place of being triggered does not pass unseen. Whether the
         // code that sent a row here can still run in a real BrowserAI is something neither check sees.
-        await Assert.That(rows.Count).IsEqualTo(74);
+        await Assert.That(rows.Count).IsEqualTo(75);
     }
 
     /// <summary>
@@ -2950,7 +2950,7 @@ internal sealed partial class ErrorCatalogueTests
             {
                 RawResult = """{"content":[{"type":"text","text":"the page answered"}]}""",
             };
-        });
+        }, clock: new ManualClock());
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
@@ -3021,7 +3021,7 @@ internal sealed partial class ErrorCatalogueTests
         {
             child.Tools["browser_tabs"] = new FakeToolBehaviour { RawResult = $$"""{"content":[{"type":"text","text":"{{TabLine}}({{Here}})"}]}""" };
             child.Tools["webmcp_alpha"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"the page answered"}]}""" };
-        });
+        }, clock: new ManualClock());
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
@@ -3055,7 +3055,7 @@ internal sealed partial class ErrorCatalogueTests
         {
             child.Tools["webmcp_alpha"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"alpha answered"}]}""" };
             child.Tools["webmcp_cut__"] = new FakeToolBehaviour { RawResult = """{"content":[{"type":"text","text":"the cut one answered"}]}""" };
-        });
+        }, clock: new ManualClock());
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
@@ -3087,7 +3087,7 @@ internal sealed partial class ErrorCatalogueTests
             {
                 RawResult = """{"content":[{"type":"text","text":"### Result\n- there are no tabs open"}]}""",
             };
-        });
+        }, clock: new ManualClock());
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
@@ -3197,7 +3197,7 @@ internal sealed partial class ErrorCatalogueTests
     /// </summary>
     /// <remarks>Over a relay's connection, because only there a session's calls wait for their turn.</remarks>
     [Test]
-    public async Task ThePageCouldNotBeEstablishedRowIsEmittedByATabListingThatNeverComes()
+    public async Task TheTabsDidNotAnswerRowIsEmittedByATabListingThatNeverComes()
     {
         var clock = new ManualClock();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -3231,6 +3231,9 @@ internal sealed partial class ErrorCatalogueTests
             // The child has the question, so the limit already runs.
             await WaitUntilAsync(() => child.ToolCallsReceived.Contains("browser_tabs"), "the child was never asked for its tabs");
 
+            // The list is given all the time that the answer below says it had.
+            await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(SessionToolSurface.PageToolBudget);
+
             await relay.SendAsync(call("next", "browser_snapshot", new JsonObject
             {
                 [SessionToolSurface.SessionParameter] = directory,
@@ -3245,8 +3248,11 @@ internal sealed partial class ErrorCatalogueTests
 
             Match(
                 unknown.ToolText,
-                nameof(SessionErrors.PageToolCurrentPageIsUnknown),
-                SessionErrors.PageToolCurrentPageIsUnknown("alpha", "http://example.test/here", "nothing within 20 seconds, so one of the tabs may hang"));
+                nameof(SessionErrors.PageToolTabsDidNotAnswer),
+                SessionErrors.PageToolTabsDidNotAnswer("alpha", "http://example.test/here", SessionToolSurface.PageToolBudget));
+
+            // Not to the list, which would wait for the same tab.
+            await Assert.That(unknown.ToolText).DoesNotContain("call browser_tabs");
 
             await Assert.That((await relay.AnswerToAsync("next")).Answer.ToolText).Contains("the next one answered");
         }

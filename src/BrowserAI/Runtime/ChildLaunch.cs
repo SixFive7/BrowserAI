@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using BrowserAI.Protocol;
 using BrowserAI.Sessions;
 
@@ -39,6 +40,18 @@ internal static class ChildLaunch
 
     /// <summary>The environment variable that points the child at BrowserAI's browsers and not at Playwright's own per-user cache.</summary>
     public const string BrowsersPathVariable = "PLAYWRIGHT_BROWSERS_PATH";
+
+    private static int _launches;
+
+    /// <summary>Where the config file of one launch goes: a name that no other launch of this process has.</summary>
+    /// <remarks>
+    /// A virus scanner or a backup can hold the files of the last launch while the next one starts, and a held file cannot
+    /// be written over. The session would then stay closed for as long as that program holds it.
+    /// </remarks>
+    /// <param name="directory">The folder of this run.</param>
+    /// <param name="name">What the file is about, for a reader of the folder.</param>
+    public static string ConfigFileIn(string directory, string name) =>
+        Path.Combine(directory, string.Create(CultureInfo.InvariantCulture, $"{name}-{Interlocked.Increment(ref _launches)}.json"));
 
     /// <summary>Builds the options one child is started with.</summary>
     /// <param name="payload">Where <c>node.exe</c> and <c>cli.js</c> live.</param>
@@ -152,9 +165,8 @@ internal static class ChildLaunch
 
     /// <summary>Deletes what <see cref="CreateAsync"/> wrote for one child, once that child has ended. Never throws.</summary>
     /// <remarks>
-    /// Before the session's folder is let go: the next launch for that folder has the same names, and would lose its files
-    /// to a deletion that comes later. Each file by itself, because one that another program holds must cost neither the
-    /// other nor the session. What stays is litter in the folder of this run, which the next run sweeps.
+    /// Each file by itself, because one that another program holds must cost neither the other nor the session. What stays
+    /// is litter in the folder of this run, which the next run sweeps, and no later launch has its name.
     /// </remarks>
     /// <param name="configFile">The config file that the child was started with.</param>
     public static async Task DeleteFilesAsync(string configFile)

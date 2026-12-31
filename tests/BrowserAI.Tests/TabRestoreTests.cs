@@ -149,6 +149,61 @@ internal sealed partial class TabRestoreTests
     }
 
     /// <summary>
+    /// Playwright asks every tab for its title, and a tab that hangs does not answer. The resume then says what the list
+    /// before had, once its wait is over.
+    /// </summary>
+    [Test]
+    public async Task ATabThatHangsWhileTheTabsComeBackHoldsTheResumeNoLongerThanItsWait()
+    {
+        const int Answered = 5;
+
+        var clock = new ManualClock();
+        var tabs = new FakeFirefoxTabs([Reopened]);
+        var hangs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+
+        // Two lists, the choice of the reopened tab, the end of the blank page and one more list are answered.
+        var behaviour = new FakeToolBehaviour
+        {
+            RawResultFor = tabs.Answer,
+            HoldFor = () =>
+            {
+                if (Interlocked.Increment(ref calls) <= Answered)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _ = asked.TrySetResult();
+
+                return hangs.Task;
+            },
+        };
+
+        await using var sessions = await FirefoxRigAsync(behaviour, tabs.DocumentRead(), clock);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+
+        var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-hanging-tab", holdsASession: true);
+        var resumed = rig.Client.SendAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
+
+        try
+        {
+            await AnsweredByTheClockAsync(clock, asked.Task, "the resume never asked for the list that hangs");
+
+            clock.Advance(SessionTimes.TabRestoreWait);
+
+            var answer = (await resumed.WaitAsync(TestDefaults.InProcessHang)).Result;
+
+            await Assert.That((bool?)answer?["isError"]).IsNotEqualTo(true).Because(TextOf(answer));
+            await Assert.That(TextOf(answer)).Contains("Firefox's session restore reopened 1 tab. The blank page the browser starts on was closed");
+        }
+        finally
+        {
+            hangs.SetResult();
+        }
+    }
+
+    /// <summary>
     /// Resumes a closed session while the session's clock is moved one poll at a time, and returns
     /// the text of the answer, which is no refusal.
     /// </summary>
@@ -163,8 +218,9 @@ internal sealed partial class TabRestoreTests
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, name, holdsASession: true);
-        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
-        var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
+
+        // Followed to its end, because a slow start and the wait for its tabs together outlast the call's first answer.
+        var resumed = rig.Client.SendAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
 
         await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
 
@@ -1085,17 +1141,21 @@ internal sealed partial class TabRestoreTests
 
         var directory = await ClosedFirefoxSessionAsync(sessions, rig, "restore-slow-launch", holdsASession: true);
         var children = sessions.SessionChildren.Count;
+        var resumed = rig.Client.SendAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
 
-        var resumeId = await rig.Client.BeginAsync("tools/call", Call(SessionToolSurface.Resume, ResumeArguments(directory)));
-        var resumed = rig.Client.AwaitAsync(resumeId, SessionToolSurface.Resume);
+        try
+        {
+            await WaitUntilAsync(
+                () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
+                "the resume never asked its new child for the tabs");
 
-        await WaitUntilAsync(
-            () => sessions.SessionChildren.Count > children && sessions.SessionChildren[^1].ToolCallsReceived.Contains(TabRestore.TabsTool),
-            "the resume never asked its new child for the tabs");
-
-        // The launch: the first list, held while the session's clock moves past the whole wait.
-        clock.Advance(SessionTimes.TabRestoreWait + SessionTimes.TabRestorePoll);
-        held.SetResult();
+            // The launch: the first list, held while the session's clock moves past the whole wait.
+            clock.Advance(SessionTimes.TabRestoreWait + SessionTimes.TabRestorePoll);
+        }
+        finally
+        {
+            held.SetResult();
+        }
 
         await AnsweredByTheClockAsync(clock, resumed, "the resume never answered, however far the clock was moved");
 
@@ -1172,13 +1232,18 @@ internal sealed partial class TabRestoreTests
 
             if (reopened)
             {
-                // The load also decides whether Firefox says in time what the tab shows. When it does not, the
-                // log says so, and the tab is still asked what it shows below.
-                await Assert.That(text.Contains($"{site.Url}) {ErrorPageMark}", StringComparison.Ordinal) || rig.Logs.Logged(NotReadInTime)).IsTrue().Because(text);
+                // The tab is listed with its address before Firefox has shown its error page there, so the resume's
+                // one look at it can come too early, and then the tab stands in the list without the mark. What it
+                // shows is asked below, whichever of the two came.
+                await Assert.That(text).Contains($"{site.Url})");
+                await TestContext.Current!.OutputWriter.WriteLineAsync(text.Contains($"{site.Url}) {ErrorPageMark}", StringComparison.Ordinal)
+                    ? "the resume named the error page"
+                    : $"the resume looked before the error page was there{(rig.Logs.Logged(NotReadInTime) ? ", or Firefox did not say in time what the tab shows" : string.Empty)}");
             }
             else
             {
                 await Assert.That(text).Contains($"no tab of the session's last run had come up after {SessionErrors.Duration(SessionTimes.TabRestoreWait)}");
+                await TestContext.Current!.OutputWriter.WriteLineAsync($"the resume's wait of {SessionErrors.Duration(SessionTimes.TabRestoreWait)} ended before the tab was up");
             }
 
             // Either way the tab comes up and shows Firefox's error page for an address that gave

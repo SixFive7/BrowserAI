@@ -383,6 +383,10 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   When the browser was slow to start, the answer could leave out a tab that came up late, or keep a blank
   page beside them. BrowserAI waits longer for the tabs then.
 
+- 🐛 **A closed session opens again while a virus scanner still reads the files of its last run.**
+  BrowserAI writes two small files for each start of a browser, and used their names again. While another
+  program had them open, the session could not be opened. Each start has files of its own now.
+
 - 🐛 **A switch on the page about your AI apps no longer turns back for a moment.**
   Very rarely it showed its old position right after you turned it, until BrowserAI had read the
   apps again.
@@ -665,7 +669,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **A tool of a web page no longer waits without end for a tab that hangs.**
   An agent can say which page it means, and BrowserAI then asks the browser what is open. A tab whose
   script never ends kept that question waiting. The agent is now told after 20 seconds, and its next
-  calls to the session go on.
+  calls to the session go on. It also hears that the list of tabs did not come, and which call closes a tab
+  that hangs.
 
 - 🐛 **`browserai_close` closes the browser also when the session's log cannot be written.**
   On a full disk the close was refused, and the browser stayed open. The answer now says that the

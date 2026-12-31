@@ -304,7 +304,7 @@ internal sealed partial class RunOptionTests
     private static async Task<JsonObject> ConfigOfAsync(RigSessionEnvironment sessions, string directory)
     {
         var hash = SessionPath.For(directory).Hash[..16];
-        var file = Directory.EnumerateFiles(sessions.Environment.InstanceDirectory, $"playwright-mcp-{hash}.json").Single();
+        var file = Directory.EnumerateFiles(sessions.Environment.InstanceDirectory, $"playwright-mcp-{hash}-*.json").Single();
 
         return JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
     }

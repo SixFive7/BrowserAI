@@ -189,38 +189,61 @@ internal sealed partial class LinkGuardTests
         await using (await McpTestHarness.ThroughTheProxyAsync(sessions: sessions))
         {
             await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2).Because("the config file and the module lie beside each other");
+            await NobodyElseHasThemAsync(sessions);
         }
 
         await Assert.That(FilesOfLaunches(sessions)).IsEmpty();
     }
 
     /// <summary>
-    /// The next opening of a folder writes files of the same names, and one that comes as soon as the folder is free would
-    /// lose them to a deletion that is still to come. So they go while the folder is held.
+    /// A virus scanner or a backup can have the files of a launch open while the session starts anew. A file that is held
+    /// cannot be written over, so the next launch has files of its own.
     /// </summary>
     [Test]
-    public async Task TheFilesOfALaunchAreGoneBeforeItsFolderIsLetGo()
+    public async Task ASessionStartsAnewWhileAProgramHoldsTheFilesOfItsLastLaunch()
     {
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        var atTheRelease = new ConcurrentQueue<int>();
+        var location = SessionPath.For(Path.Combine(sessions.Root, "held-files"));
 
-        await using (var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions))
+        await Assert.That((bool?)(await OpenAsync(rig, location))["isError"]).IsNotEqualTo(true);
+
+        var first = FilesOfLaunches(sessions).ToList();
+        var held = new List<FileStream>();
+
+        await Assert.That(first.Count).IsEqualTo(2);
+
+        try
         {
-            await Assert.That((bool?)(await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "let-go"))))["isError"]).IsNotEqualTo(true);
-            await Assert.That(FilesOfLaunches(sessions)).Count().IsEqualTo(2);
-
-            // The lock says that it lets the folder go just before it does.
-            rig.Logs.Written = record =>
+            foreach (var file in first)
             {
-                if (record.Message.StartsWith("Session lock released for ", StringComparison.Ordinal))
-                {
-                    atTheRelease.Enqueue(FilesOfLaunches(sessions).Count());
-                }
-            };
-        }
+                held.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.Asynchronous));
+            }
 
-        await Assert.That(atTheRelease).IsEquivalentTo([0]);
+            _ = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { [SessionToolSurface.SessionParameter] = location.FullPath, [SessionToolSurface.WhyParameter] = "the suite closing it" });
+
+            var again = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+            {
+                ["directory"] = location.FullPath,
+                [SessionToolSurface.WhyParameter] = "the suite starting it anew",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+                ["idleMinutes"] = 10,
+            });
+
+            await Assert.That((bool?)again["isError"]).IsNotEqualTo(true).Because(TextOf(again));
+            await Assert.That(sessions.SessionChildren.Count).IsEqualTo(2);
+            await Assert.That(FilesOfLaunches(sessions).Except(first, StringComparer.OrdinalIgnoreCase)).Count().IsEqualTo(2);
+        }
+        finally
+        {
+            foreach (var file in held)
+            {
+                await file.DisposeAsync();
+            }
+        }
     }
 
     [Test]
@@ -229,7 +252,10 @@ internal sealed partial class LinkGuardTests
         await using var sessions = await RigSessionEnvironment.FailingAsync("spawn EFTYPE");
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        await Assert.That((bool?)(await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "cannot-start"))))["isError"]).IsTrue();
+        var refused = await OpenAsync(rig, SessionPath.For(Path.Combine(sessions.Root, "cannot-start")));
+
+        await Assert.That((bool?)refused["isError"]).IsTrue();
+        await Assert.That(TextOf(refused)).Contains("spawn EFTYPE");
         await Assert.That(FilesOfLaunches(sessions)).IsEmpty();
     }
 
@@ -255,6 +281,18 @@ internal sealed partial class LinkGuardTests
                 await Assert.That(File.Exists(held)).IsTrue();
                 await Assert.That(File.Exists(other)).IsFalse();
             }
+        }
+    }
+
+    /// <summary>
+    /// Waits until no other program has a file of a launch open. BrowserAI tries once to delete one, and leaves it when a
+    /// virus scanner is still reading it.
+    /// </summary>
+    private static async Task NobodyElseHasThemAsync(RigSessionEnvironment sessions)
+    {
+        foreach (var file in FilesOfLaunches(sessions).ToList())
+        {
+            await (await TestFiles.OpenAloneAsync(file, FileAccess.Read)).DisposeAsync();
         }
     }
 
