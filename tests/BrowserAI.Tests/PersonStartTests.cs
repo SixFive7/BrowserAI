@@ -648,14 +648,15 @@ internal sealed class PersonStartTests
                 },
             };
 
-            var opening = OpenAsync(settings, page: null, logs);
+            var shown = await OpenAsync(settings, page: null, logs, async _ =>
+            {
+                await UntilAsync(clock, () => verbs.Pages.Count is 1, "the start never asked for the page");
+                clock.Advance(PersonStart.AliveInterval);
+                await UntilAsync(clock, () => Lines(logs, 6124).Length > 0, "the background never answered beside its page");
+                clock.Advance(settings.HungBound);
+            });
 
-            await UntilAsync(clock, () => verbs.Pages.Count is 1, "the start never asked for the page");
-            clock.Advance(PersonStart.AliveInterval);
-            await UntilAsync(clock, () => Lines(logs, 6124).Length > 0, "the background never answered beside its page");
-            clock.Advance(settings.HungBound);
-
-            await Assert.That(await opening).IsNull();
+            await Assert.That(shown).IsNull();
             await Assert.That(ended).IsEmpty().Because("ending a background that works closes every browser of every session");
             await Assert.That(string.Join(" | ", told)).IsEqualTo(
                 "BrowserAI could not open its page: BrowserAI works, but its page has not opened. The browsers it drives go on.\n\n"
@@ -710,35 +711,35 @@ internal sealed class PersonStartTests
 
             await Assert.That(settings.Clock).IsSameReferenceAs(AwakeClock.OfThisPc);
 
-            var opening = OpenAsync(
-                settings with
-                {
-                    Clock = new AwakeClock(clock, clock.AwakeTimestamp),
-                    EndProcess = (processId, _, _) =>
-                    {
-                        ended.Enqueue(processId);
-                        return "the suite ends nothing";
-                    },
-                },
-                page: null,
-                logs);
-
-            await UntilAsync(clock, () => Volatile.Read(ref connections) is 1, "the start never asked for the page");
-            clock.Sleep(settings.HungBound);
-
-            for (var waited = PersonStart.AliveInterval; waited < settings.HungBound; waited += PersonStart.AliveInterval)
+            var watched = settings with
             {
+                Clock = new AwakeClock(clock, clock.AwakeTimestamp),
+                EndProcess = (processId, _, _) =>
+                {
+                    ended.Enqueue(processId);
+                    return "the suite ends nothing";
+                },
+            };
+
+            var shown = await OpenAsync(watched, page: null, logs, async opening =>
+            {
+                await UntilAsync(clock, () => Volatile.Read(ref connections) is 1, "the start never asked for the page");
+                clock.Sleep(settings.HungBound);
+
+                for (var waited = PersonStart.AliveInterval; waited < settings.HungBound; waited += PersonStart.AliveInterval)
+                {
+                    clock.Advance(PersonStart.AliveInterval);
+                    await UntilAsync(clock, () => Volatile.Read(ref connections) >= 2, "the start never asked whether the background answers at all");
+                }
+
+                await Assert.That(ended).IsEmpty();
+                await Assert.That(opening.IsCompleted).IsFalse();
+                await Assert.That(Volatile.Read(ref connections)).IsEqualTo(2).Because("a second question has to wait for the answer to the first");
+
                 clock.Advance(PersonStart.AliveInterval);
-                await UntilAsync(clock, () => Volatile.Read(ref connections) >= 2, "the start never asked whether the background answers at all");
-            }
+            });
 
-            await Assert.That(ended).IsEmpty();
-            await Assert.That(opening.IsCompleted).IsFalse();
-            await Assert.That(Volatile.Read(ref connections)).IsEqualTo(2).Because("a second question has to wait for the answer to the first");
-
-            clock.Advance(PersonStart.AliveInterval);
-
-            await Assert.That(await opening).IsNull();
+            await Assert.That(shown).IsNull();
             await Assert.That(ended.ToList()).IsEquivalentTo([Environment.ProcessId]);
             await Assert.That(Lines(logs, 6108)).IsEqualTo($"The background (pid {Environment.ProcessId}) is judged hung: No answer came within 150 s.");
             await Assert.That(logs.Records.Count(record => record.EventId.Id is 6124 or 6125)).IsEqualTo(0);
@@ -959,23 +960,23 @@ internal sealed class PersonStartTests
             },
         };
 
-        var opening = OpenAsync(settings, page: null, logs);
-
-        await UntilAsync(clock, () => updaterRuns ? Volatile.Read(ref looks) > 0 : !tasks.Events.IsEmpty, "the start never came to its wait");
-        await Assert.That(told).IsEmpty();
-
-        clock.Advance(PageStart.HandOutBound);
+        var bound = updaterRuns ? PersonStart.DefaultUpdaterBound : PersonStart.DefaultStartBound;
 
         const string Box = "BrowserAI has not answered yet: BrowserAI is not ready yet. A busy PC can cause that. Its page opens as soon as it is ready.";
 
-        await Assert.That(string.Join(" | ", told)).IsEqualTo(Box);
+        var shown = await OpenAsync(settings, page: null, logs, async opening =>
+        {
+            await UntilAsync(clock, () => updaterRuns ? Volatile.Read(ref looks) > 0 : !tasks.Events.IsEmpty, "the start never came to its wait");
+            await Assert.That(told).IsEmpty();
 
-        var bound = updaterRuns ? PersonStart.DefaultUpdaterBound : PersonStart.DefaultStartBound;
+            clock.Advance(PageStart.HandOutBound);
+            await Assert.That(string.Join(" | ", told)).IsEqualTo(Box);
 
-        clock.Advance(bound);
-        await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+            clock.Advance(bound);
+            await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+        });
 
-        await Assert.That(await opening).IsNull();
+        await Assert.That(shown).IsNull();
         await Assert.That(clock.GetElapsedTime(began)).IsLessThan(PageStart.HandOutBound + bound + TimeSpan.FromSeconds(1)).Because("each wait ends at its own limit");
         await Assert.That(told.Count).IsEqualTo(2).Because(string.Join(" | ", told));
         await Assert.That(told.Last()).StartsWith("BrowserAI could not open its page: ");
@@ -998,15 +999,19 @@ internal sealed class PersonStartTests
 
         tasks.Registered[TaskName] = "the suite's task";
 
-        var opening = OpenAsync(scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound }, page: null, logs);
+        var settings = scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound };
 
-        await UntilAsync(clock, () => !tasks.Events.IsEmpty, "the task was never asked");
-        clock.Advance(RelayConstants.HangBound - TimeSpan.FromSeconds(1));
+        var shown = await OpenAsync(settings, page: null, logs, async opening =>
+        {
+            await UntilAsync(clock, () => !tasks.Events.IsEmpty, "the task was never asked");
+            clock.Advance(RelayConstants.HangBound - TimeSpan.FromSeconds(1));
 
-        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName);
+            await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName);
 
-        await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
-        await Assert.That(await opening).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
+            await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+        });
+
+        await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
     }
 
     /// <summary>
@@ -1025,16 +1030,19 @@ internal sealed class PersonStartTests
 
         tasks.Registered[TaskName] = "the suite's task";
 
-        var telling = ToldAsync(scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound }, logs);
+        var settings = scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound };
 
-        // The start has read the record once by then, and reads it again a second later at the earliest.
-        await UntilAsync(clock, () => clock.GetElapsedTime(began) >= PersonStart.LookInterval * 2, "the start never looked for the pipe", PersonStart.LookInterval);
-        await RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow());
+        var told = await ToldAsync(settings, logs, async telling =>
+        {
+            // The start has read the record once by then, and reads it again a second later at the earliest.
+            await UntilAsync(clock, () => clock.GetElapsedTime(began) >= PersonStart.LookInterval * 2, "the start never looked for the pipe", PersonStart.LookInterval);
+            await RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow());
 
-        // Every step of the clock is one look of the start's, so it has moved by what the start waited.
-        await UntilAsync(clock, () => telling.IsCompleted, "the start never ended", PersonStart.LookInterval);
+            // Every step of the clock is one look of the start's, so it has moved by what the start waited.
+            await UntilAsync(clock, () => telling.IsCompleted, "the start never ended", PersonStart.LookInterval);
+        });
 
-        await Assert.That(await telling).StartsWith(@"BrowserAI could not open its page: BrowserAI does not start, because it will not serve out of its data root 'D:\shared'");
+        await Assert.That(told).StartsWith(@"BrowserAI could not open its page: BrowserAI does not start, because it will not serve out of its data root 'D:\shared'");
         await Assert.That(clock.GetElapsedTime(began)).IsLessThanOrEqualTo(PersonStart.RecordInterval + PersonStart.LookInterval);
         await Assert.That(Lines(logs, 6127)).StartsWith("The background that this start asked for does not start. BrowserAI does not start, because it will not serve out of its data root");
     }
@@ -1080,21 +1088,22 @@ internal sealed class PersonStartTests
                 },
             };
 
-            var opening = OpenAsync(settings, page: null, logs);
+            var shown = await OpenAsync(settings, page: null, logs, async opening =>
+            {
+                await UntilAsync(clock, () => !askedAt.IsEmpty, "the task was never asked");
+                await UntilAsync(clock, () => clock.GetElapsedTime(began) >= PersonStart.LookInterval * 5, "the start never looked for the pipe", PersonStart.LookInterval);
+                await Assert.That(askedAt.Count).IsEqualTo(1).Because("a background needs time to open its pipe");
 
-            await UntilAsync(clock, () => !askedAt.IsEmpty, "the task was never asked");
-            await UntilAsync(clock, () => clock.GetElapsedTime(began) >= PersonStart.LookInterval * 5, "the start never looked for the pipe", PersonStart.LookInterval);
-            await Assert.That(askedAt.Count).IsEqualTo(1).Because("a background needs time to open its pipe");
+                Volatile.Write(ref updating, true);
+                clock.Advance(PersonStart.DefaultAskAgain);
+                await UntilAsync(clock, () => Volatile.Read(ref looks) >= 3, "the start never came to ask again", PersonStart.LookInterval);
+                await Assert.That(askedAt.Count).IsEqualTo(1).Because("the updater would have ended the background the task started");
 
-            Volatile.Write(ref updating, true);
-            clock.Advance(PersonStart.DefaultAskAgain);
-            await UntilAsync(clock, () => Volatile.Read(ref looks) >= 3, "the start never came to ask again", PersonStart.LookInterval);
-            await Assert.That(askedAt.Count).IsEqualTo(1).Because("the updater would have ended the background the task started");
+                Volatile.Write(ref updating, false);
+                await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+            });
 
-            Volatile.Write(ref updating, false);
-            await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
-
-            await Assert.That(await opening).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
+            await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress);
             await Assert.That(askedAt.Count).IsEqualTo(2);
             await Assert.That(askedAt.Last()).IsGreaterThanOrEqualTo(PersonStart.DefaultAskAgain);
             await Assert.That(Lines(logs, 6126)).IsEqualTo($"No background has opened its pipe yet, so the task '{TaskName}' is asked for one again.");
@@ -1536,6 +1545,16 @@ internal sealed class PersonStartTests
         return string.Join(" | ", told);
     }
 
+    /// <summary>Runs a person's start on a clock that the test moves in <paramref name="meanwhile"/>, and answers what the person was told.</summary>
+    private static async Task<string> ToldAsync(PersonStartSettings settings, CapturingLoggerProvider logs, Func<Task, Task> meanwhile)
+    {
+        var telling = ToldAsync(settings, logs);
+
+        await meanwhile(telling);
+
+        return await telling;
+    }
+
     /// <summary>
     /// The Task Scheduler can start the background and answer too late. The click then opens the page all the same, and
     /// the task is not run a second time.
@@ -1669,6 +1688,16 @@ internal sealed class PersonStartTests
         await Assert.That(Lines(logs, 6120)).IsEmpty().Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Exception)));
 
         return addresses.SingleOrDefault();
+    }
+
+    /// <summary>Runs a person's start on a clock that the test moves in <paramref name="meanwhile"/>, and answers as the other form does.</summary>
+    private static async Task<string?> OpenAsync(PersonStartSettings settings, string? page, CapturingLoggerProvider logs, Func<Task, Task> meanwhile)
+    {
+        var opening = OpenAsync(settings, page, logs);
+
+        await meanwhile(opening);
+
+        return await opening;
     }
 
     /// <summary>
