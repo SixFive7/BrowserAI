@@ -358,15 +358,18 @@ internal static class BackgroundRecord
     }
 
     /// <summary>Reads a record, or <see langword="null"/> when there is none or it cannot be read.</summary>
-    public static async Task<BackgroundRecordState?> ReadAsync(string path)
+    public static async Task<BackgroundRecordState?> ReadAsync(string path) => (await LookAsync(path).ConfigureAwait(false)).State;
+
+    /// <summary>The same, and whether that is known: a record that another program holds is not one that is missing.</summary>
+    public static async Task<(BackgroundRecordState? State, bool Known)> LookAsync(string path)
     {
         try
         {
-            return await ReadUnlessHeldAsync(path).ConfigureAwait(false);
+            return (await ReadUnlessHeldAsync(path).ConfigureAwait(false), true);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return (null, false);
         }
     }
 

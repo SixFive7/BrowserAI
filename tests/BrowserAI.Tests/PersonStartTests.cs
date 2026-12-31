@@ -590,8 +590,8 @@ internal sealed class PersonStartTests
     /// </summary>
     /// <remarks>
     /// On a busy PC a background can take the connection and answer late, and ending it closes every
-    /// browser of every session. It holds its answer here until the person has been told, so no wait
-    /// is a guess.
+    /// browser of every session. It holds its answer here until the person has been told, and the person
+    /// is told only after the background has the question, so no wait is a guess.
     /// </remarks>
     [Test]
     public async Task ABackgroundThatIsOnlySlowIsWaitedForAndKeepsEverythingItHas()
@@ -606,12 +606,13 @@ internal sealed class PersonStartTests
         var told = new ConcurrentQueue<string>();
         var ended = new ConcurrentQueue<int>();
         var tasks = new ScriptedLogonTasks();
+        var clock = new ManualClock();
         using var logs = new CapturingLoggerProvider();
 
         var shown = await OpenAsync(
             scratch.ShippingSettings(tasks) with
             {
-                HandOutBound = PersonStart.LookInterval,
+                Clock = clock,
                 TellThePerson = (_, message) =>
                 {
                     told.Enqueue(message);
@@ -625,14 +626,19 @@ internal sealed class PersonStartTests
                 },
             },
             page: null,
-            logs);
+            logs,
+            async _ =>
+            {
+                await UntilAsync(clock, () => background.Verbs.Pages.Count is 1, "the background was never asked for its page");
+                clock.Advance(PageStart.HandOutBound);
+            });
 
         await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress)
             .Because(string.Join(Environment.NewLine, logs.Records.Select(line => line.Message)));
         await Assert.That(string.Join(" | ", told)).IsEqualTo(
             "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers."
             + "\n\nIf it gives no sign of life within 150 seconds, it is started anew. That closes every browser it drives, also one that an agent is working in.");
-        await Assert.That(Lines(logs, 6114)).IsEqualTo("This start has no page after 0.1 s. It goes on waiting for the background, and opens the page when that answers.");
+        await Assert.That(Lines(logs, 6114)).IsEqualTo("This start has no page after 10 s. It goes on waiting for the background, and opens the page when that answers.");
         await Assert.That(logs.Records.Count(line => line.EventId.Id is 6108)).IsEqualTo(0);
         await Assert.That(ended).IsEmpty();
         await Assert.That(tasks.Events).IsEmpty();
@@ -1866,6 +1872,84 @@ internal sealed class PersonStartTests
                 await background.DisposeAsync();
             }
         }
+    }
+
+    /// <summary>
+    /// Windows can still carry out a run that it did not answer in time, also after it turned a later one down. So the start
+    /// asks no more, and goes on looking for the pipe.
+    /// </summary>
+    [Test]
+    public async Task ARunThatWindowsCanStillCarryOutIsWaitedForAfterALaterOneWasTurnedDown()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-pending-run");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var asks = 0;
+        var tasks = new ScriptedLogonTasks { RunAnswer = (_, _) => new TaskReport(TaskChange.Failed, "The suite's scheduler.", CanStillCome: Interlocked.Increment(ref asks) is 1) };
+        var settings = scratch.ShippingSettings(tasks) with { Clock = clock, ReadTask = static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Ready, null)) };
+
+        var shown = await OpenAsync(settings, page: null, logs, async opening =>
+        {
+            await UntilAsync(clock, () => Volatile.Read(ref asks) is 1, "the task was never asked");
+            clock.Advance(settings.AskAgain);
+            await UntilAsync(clock, () => Volatile.Read(ref asks) is 2, "the task was never asked again", PersonStart.LookInterval);
+
+            // Past the time at which a start that goes on asking has asked again, and then a few looks more.
+            clock.Advance(settings.AskAgain);
+
+            var since = clock.GetTimestamp();
+
+            await UntilAsync(clock, () => opening.IsCompleted || clock.GetElapsedTime(since) >= PersonStart.LookInterval * 3, "the start stopped looking for the pipe", PersonStart.LookInterval);
+
+            await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName);
+
+            await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+        });
+
+        await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
+        await Assert.That(asks).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// A record that another program holds until the task was asked can have an old refusal in it, of a folder that was put
+    /// right since. It is not the reason of this start, whose background is on its way.
+    /// </summary>
+    [Test]
+    public async Task AnOldRefusalThatCouldNotBeReadAtFirstIsNotTold()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-held-refusal");
+        using var logs = new CapturingLoggerProvider();
+
+        await RefusesItsRootAsync(scratch, TimeProvider.System.GetUtcNow());
+
+        await using var holder = new FileStream(scratch.RecordPath, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+
+        var clock = new ManualClock();
+        var tasks = new ScriptedLogonTasks
+        {
+            RunAnswer = (_, _) =>
+            {
+                holder.Dispose();
+                return new TaskReport(TaskChange.Started, "The task was started.");
+            },
+        };
+
+        var shown = await OpenAsync(scratch.ShippingSettings(tasks) with { Clock = clock }, page: null, logs, async opening =>
+        {
+            await UntilAsync(clock, () => !tasks.Events.IsEmpty, "the task was never asked");
+
+            // The start reads the record at its first look and a second later.
+            var since = clock.GetTimestamp();
+
+            await UntilAsync(clock, () => opening.IsCompleted || clock.GetElapsedTime(since) >= PersonStart.RecordInterval * 2, "the start stopped looking for the pipe", PersonStart.LookInterval);
+
+            await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName);
+
+            await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+        });
+
+        await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
     }
 
     /// <summary>

@@ -466,9 +466,9 @@ internal static partial class PersonStart
             return WhyNoPage.TheUpdaterStillRuns();
         }
 
-        // A refusal that is there already is not this start's reason. A record that another program held at the start is
-        // read again, or its refusal would count as a new one.
-        var there = before ?? await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
+        // A refusal that is there already is not this start's reason. Of a record that another program holds nothing is known,
+        // so the first one that can be read then counts as there already. A new refusal follows at the next ask.
+        var (there, known) = before is null ? await BackgroundRecord.LookAsync(settings.RecordPath).ConfigureAwait(false) : (before, true);
         var ask = await AskTheTaskAsync(settings, taskName, registering: null, logger).ConfigureAwait(false);
 
         if (ask is { WhyNot: { } never, CanStillCome: false })
@@ -483,6 +483,9 @@ internal static partial class PersonStart
         // away from that: what was started can still come.
         var notStarted = ask.WhyNot;
         var again = ask.AgainAtOnce;
+
+        // Whether Windows can still carry out a run that it did not answer in time. No later ask takes that away.
+        var canStillRun = ask.CanStillRun;
         var began = settings.Clock.GetTimestamp();
         var askedAt = began;
         long? readAt = null;
@@ -512,8 +515,8 @@ internal static partial class PersonStart
             }
 
             // The last ask was turned down for good. The pipe was asked once more first, because what an earlier ask started
-            // can have opened it meanwhile.
-            if (notStarted is not null && !ask.CanStillCome)
+            // can have opened it meanwhile. While Windows can still carry out an earlier run, only the asking ends.
+            if (notStarted is not null && !ask.CanStillCome && !canStillRun)
             {
                 return notStarted;
             }
@@ -525,7 +528,14 @@ internal static partial class PersonStart
             {
                 readAt = settings.Clock.GetTimestamp();
 
-                if (await RefusedSinceAsync(settings, there).ConfigureAwait(false) is { } refused)
+                var (now, read) = await BackgroundRecord.LookAsync(settings.RecordPath).ConfigureAwait(false);
+
+                if (!known)
+                {
+                    (there, known) = (now, read);
+                }
+
+                if (RefusedSince(now, there) is { } refused)
                 {
                     PersonStartLog.RefusedItsRoot(logger, refused.Matter);
                     return refused;
@@ -537,12 +547,13 @@ internal static partial class PersonStart
                 break;
             }
 
-            if ((again || settings.Clock.GetElapsedTime(askedAt) >= settings.AskAgain) && !TheUpdaterRuns(settings, installRoot, logger))
+            if ((notStarted is null || ask.CanStillCome) && (again || settings.Clock.GetElapsedTime(askedAt) >= settings.AskAgain) && !TheUpdaterRuns(settings, installRoot, logger))
             {
                 PersonStartLog.AsksAgain(logger, taskName);
                 ask = await AskTheTaskAsync(settings, taskName, registering, logger).ConfigureAwait(false);
                 askedAt = settings.Clock.GetTimestamp();
                 registering = ask.Registering ?? registering;
+                canStillRun |= ask.CanStillRun;
 
                 if (notStarted is not null)
                 {
@@ -563,8 +574,9 @@ internal static partial class PersonStart
     /// <param name="WhyNot">Why it was not started, as the person reads it, or <see langword="null"/> when it was.</param>
     /// <param name="CanStillCome">Whether it was only not answered in time, so that the background can still come.</param>
     /// <param name="AgainAtOnce">Whether the task was not there to be started, so that it is asked for at the next look.</param>
+    /// <param name="CanStillRun">Whether Windows can still carry out the run itself, so that a background comes without another ask.</param>
     /// <param name="Registering">What the person reads of a registration that Windows did not answer in time, or <see langword="null"/> without one.</param>
-    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome, bool AgainAtOnce = false, PersonStartEnd.NoPage? Registering = null);
+    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome, bool AgainAtOnce = false, bool CanStillRun = false, PersonStartEnd.NoPage? Registering = null);
 
     /// <summary>Asks the Task Scheduler for a background, and registers a missing task from its saved copy first.</summary>
     /// <remarks>
@@ -638,7 +650,7 @@ internal static partial class PersonStart
         if (run.CanStillCome && task.State is ScheduledTaskState.Ready or ScheduledTaskState.Unknown or ScheduledTaskState.Missing)
         {
             PersonStartLog.NoAnswerYet(logger, run.Detail);
-            return new TaskAsk(why, CanStillCome: true, AgainAtOnce: task.State is ScheduledTaskState.Missing);
+            return new TaskAsk(why, CanStillCome: true, AgainAtOnce: task.State is ScheduledTaskState.Missing, CanStillRun: task.State is not ScheduledTaskState.Missing);
         }
 
         PersonStartLog.TaskNotRun(logger, run.Detail);
@@ -658,14 +670,14 @@ internal static partial class PersonStart
     };
 
     /// <summary>
-    /// What a background that refused its roots since the record said <paramref name="before"/> wrote there, as the person
-    /// reads it, or <see langword="null"/>. A refusal from before this start is not this start's reason.
+    /// What a background that refused its roots since the record said <paramref name="before"/> wrote there, when it says
+    /// <paramref name="now"/>, as the person reads it, or <see langword="null"/>. A refusal from before this start is not this start's reason.
     /// </summary>
     /// <remarks>
     /// The two are told apart by their process and not by their time, because Windows can set the PC's clock back between them.
     /// </remarks>
-    private static async Task<PersonStartEnd.NoPage?> RefusedSinceAsync(PersonStartSettings settings, BackgroundRecordState? before) =>
-        await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is { Ended: BackgroundEnd.Refused, Refusal: { } refusal } now
+    private static PersonStartEnd.NoPage? RefusedSince(BackgroundRecordState? now, BackgroundRecordState? before) =>
+        now is { Ended: BackgroundEnd.Refused, Refusal: { } refusal }
         && (now.ProcessId != before?.ProcessId || now.CreatedFileTime != before.CreatedFileTime)
             ? WhyNoPage.RootRefused(refusal)
             : null;
