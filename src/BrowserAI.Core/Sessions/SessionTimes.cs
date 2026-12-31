@@ -85,7 +85,7 @@ internal static class SessionTimes
     /// <summary>How often a headed session whose client went is asked whether its browser is still up.</summary>
     public static TimeSpan DetachedWindowLook { get; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>How long a reader waits out a rename that is replacing the file it opens, a writer a holder of the file it replaces, and a destroy whatever has the session's record open.</summary>
+    /// <summary>How long a reader waits out a rename that is replacing the file it opens, a writer a holder of the file it replaces or of a session's first index entry, and a destroy whatever has the session's record open.</summary>
     public static TimeSpan RenameBudget { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>How long a reader of a small text file of BrowserAI's own, such as the switch for agents' own code, waits for whoever holds it.</summary>
@@ -97,7 +97,7 @@ internal static class SessionTimes
     /// <summary>The longest pause of those loops, in milliseconds.</summary>
     public const int RenameRetryLongestDelayMilliseconds = 100;
 
-    /// <summary>How long a rename of a session-index entry keeps retrying.</summary>
+    /// <summary>How long a rename over a session-index entry that stands already keeps retrying. A session's first entry gets <see cref="RenameBudget"/>.</summary>
     public static TimeSpan IndexMoveBudget { get; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The first pause between two tries of that rename, in milliseconds. Doubled after every refusal.</summary>

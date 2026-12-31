@@ -421,6 +421,10 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   When the browser was slow to start, the answer could leave out a tab that came up late, or keep a blank
   page beside them. BrowserAI waits longer for the tabs then.
 
+- 🐛 **A new session is in the list also when a virus scanner is slow to let go of its entry.**
+  BrowserAI gave up after half a second, and the session was missing from the list until an agent opened
+  it again. It tries for 30 seconds now.
+
 - 🐛 **A closed session opens again while a virus scanner still reads the files of its last run.**
   BrowserAI writes two small files for each start of a browser, and used their names again. While another
   program had them open, the session could not be opened. Each start has files of its own now.

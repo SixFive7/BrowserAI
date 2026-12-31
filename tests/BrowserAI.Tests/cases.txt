@@ -190,7 +190,7 @@ SessionCloseTests 22
 SessionDestroyTests 9
 SessionEndWindowTests 2
 SessionHostTests 31
-SessionIndexTests 23
+SessionIndexTests 25
 SessionListTests 12
 SessionLockTests 36
 SessionLogTests 10

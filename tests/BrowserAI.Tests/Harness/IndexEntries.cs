@@ -10,7 +10,7 @@ internal static class IndexEntries
 {
     /// <summary>
     /// Records a session, and again until the index has its entry. BrowserAI gives the entry up when another program has
-    /// its new file open for more than <see cref="SessionTimes.IndexMoveBudget"/>, because the next use of the session
+    /// its new file open for more than <see cref="SessionTimes.RenameBudget"/>, because the next use of the session
     /// writes it again. A virus scanner on a busy PC does that.
     /// </summary>
     /// <remarks>
@@ -31,7 +31,7 @@ internal static class IndexEntries
             await WaitUntilAsync(
                 async () =>
                 {
-                    Patience.AskedAgain("a session's entry in the index", SessionTimes.IndexMoveBudget);
+                    Patience.AskedAgain("a session's entry in the index", SessionTimes.RenameBudget);
                     await index.RecordAsync(session);
                     return index.Knows(session);
                 },

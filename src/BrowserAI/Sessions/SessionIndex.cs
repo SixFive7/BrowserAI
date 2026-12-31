@@ -31,8 +31,11 @@ internal sealed class SessionIndex
     /// <summary>A byte-order mark that an editor may have left on a repaired entry.</summary>
     private const char Bom = '\uFEFF';
 
-    /// <summary>How long a rename keeps retrying before the entry is given up on. Short, because a session start waits for it and the next use writes the entry again.</summary>
+    /// <summary>How long a rename over an entry that stands already keeps retrying. Short, because a session start waits for it and the entry says the same.</summary>
     private static readonly TimeSpan MoveBudget = SessionTimes.IndexMoveBudget;
+
+    /// <summary>How long the rename of a session's first entry keeps retrying. Without that entry no list shows the session, and nobody who has lost its path can find it.</summary>
+    private static readonly TimeSpan FirstMoveBudget = SessionTimes.RenameBudget;
 
     /// <summary>How old one of our own temporary files must be before a sweep removes it, so that a live writer's file is never taken.</summary>
     private static readonly TimeSpan LitterAge = SessionTimes.IndexLitterAge;
@@ -613,15 +616,16 @@ internal sealed class SessionIndex
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
-                // Windows refuses a rename over an open file with "access denied", which is not an IOException.
-                if (clock.Elapsed >= MoveBudget)
+                // Windows refuses a rename over an open file with "access denied", which is not an IOException. An
+                // entry that stands was written before or by somebody else. Its content follows from its name, so it
+                // is the same.
+                if (clock.Elapsed >= MoveBudget && File.Exists(entry))
                 {
-                    // Somebody else wrote the entry. Its content follows from its name, so it is the same.
-                    if (File.Exists(entry))
-                    {
-                        return;
-                    }
+                    return;
+                }
 
+                if (clock.Elapsed >= FirstMoveBudget)
+                {
                     throw;
                 }
 
