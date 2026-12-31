@@ -69,6 +69,9 @@ internal static partial class SignInTask
     /// </remarks>
     public const string SavedDefinitionFileName = "background-task.xml";
 
+    /// <summary>The end of the sentence about a scheduler that was still busy when the hook had no more time for it.</summary>
+    internal const string InTheTimeLeft = "in the time that the installer leaves.";
+
     /// <summary>
     /// Whether an install has never had its task, because it comes from a version without one: no background has
     /// run for its data yet.
@@ -479,7 +482,7 @@ internal static partial class SignInTask
             }
             catch (TimeoutException)
             {
-                return new TaskReport(TaskChange.Failed, $"The Task Scheduler did not answer about the task '{name}' in the time that the installer leaves.", CanStillCome: true) { UnderWay = call };
+                return new TaskReport(TaskChange.Failed, $"The Task Scheduler did not answer about the task '{name}' {InTheTimeLeft}", CanStillCome: true) { UnderWay = call };
             }
         }
     }

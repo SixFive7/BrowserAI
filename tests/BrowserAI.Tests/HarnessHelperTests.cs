@@ -64,6 +64,11 @@ internal sealed class HarnessHelperTests
         var left = Path.Combine(gone, "left.txt");
         var made = new List<string> { first };
 
+        // What a question could not take is no leak of an earlier run, and a test may be going through the list of those.
+        _ = await ScratchRoot.PathAsync();
+
+        FileStream? open = null;
+
         try
         {
             // Nobody else can read the record while it is open here, as while its owner writes it.
@@ -79,12 +84,12 @@ internal sealed class HarnessHelperTests
                 made.Add(await ScratchRoot.CreateForAQuestionAsync("helper-while-held"));
 
                 await Assert.That(File.Exists(left)).IsTrue();
+
+                // Opened before the record can be read, because any other process of the suite can ask right after that.
+                open = new FileStream(left, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
             }
 
-            // What a question could not take is no leak of an earlier run, and a test may be going through the list of those.
-            _ = await ScratchRoot.PathAsync();
-
-            await using (new FileStream(left, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
+            await using (open)
             {
                 made.Add(await ScratchRoot.CreateForAQuestionAsync("helper-while-open"));
 

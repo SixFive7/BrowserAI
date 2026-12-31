@@ -186,10 +186,16 @@ internal sealed class LowPriorityTests
             await Assert.That(await OnceItIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
             return runs() < RelayConstants.FirstListBound;
 
-            // The server counts its bound without the PC's clock, so a clock that was set meanwhile says nothing of it.
-            TimeSpan runs() => (DateTime.UtcNow - wall - since.Elapsed).Duration() > TimeSpan.FromSeconds(1)
-                ? RelayConstants.FirstListBound
-                : TimeSpan.FromTicks(DateTime.UtcNow.ToFileTimeUtc() - started);
+            // The server counts its bound without the PC's clock, so a clock that was set meanwhile says nothing of it. One
+            // that was set by less than a second can make the server look younger than it is by that much.
+            TimeSpan runs()
+            {
+                var step = TimeSpan.FromSeconds(1);
+
+                return (DateTime.UtcNow - wall - since.Elapsed).Duration() > step
+                    ? RelayConstants.FirstListBound
+                    : TimeSpan.FromTicks(DateTime.UtcNow.ToFileTimeUtc() - started) + step;
+            }
         }
     }
 

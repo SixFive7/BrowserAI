@@ -1328,14 +1328,21 @@ internal sealed class SignInTaskTests
         var refused = ScheduledTasks.Failed($"register '{Name}'", "0x80070005, Access is denied.").Detail;
         var tooLate = ScheduledTasks.Failed($"register '{Name}'", $"the scheduler did not answer within {ScheduledTasks.CallBound.TotalSeconds:F0} s").Detail;
 
+        var tooLateForTheHook = $"The Task Scheduler did not answer about the task '{Name}' {SignInTask.InTheTimeLeft}";
+
         var there = new ScratchLogonTasks();
         await InstalledTask.EnsureAsync(Name, ready, $"The task '{Name}' is registered.", saved: null, SetupSaid, there);
         await InstalledTask.EnsureAsync(Name, ready, tooLate, Saved, SetupSaid, there);
+        await InstalledTask.EnsureAsync(Name, ready, tooLateForTheHook, Saved, SetupSaid, there);
         await Assert.That(there.Calls).IsEmpty();
 
         var registering = new ScratchLogonTasks();
         await InstalledTask.EnsureAsync(Name, missing, tooLate, Saved, SetupSaid, registering);
         await Assert.That(registering.Registered[Name]).IsEqualTo(Saved);
+
+        var forTheHook = new ScratchLogonTasks();
+        await InstalledTask.EnsureAsync(Name, missing, tooLateForTheHook, Saved, SetupSaid, forTheHook);
+        await Assert.That(forTheHook.Registered[Name]).IsEqualTo(Saved);
 
         foreach (var (found, hookSaid, saved) in ((ScheduledTaskReading, string?, string?)[])
         [

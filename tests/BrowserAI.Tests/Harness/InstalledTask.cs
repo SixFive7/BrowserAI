@@ -9,7 +9,8 @@ namespace BrowserAI.Tests.Harness;
 internal static class InstalledTask
 {
     /// <summary>
-    /// The reason in the hook's sentence when the scheduler took longer than <see cref="ScheduledTasks.CallBound"/>.
+    /// The reason in the hook's sentence when the scheduler took longer than <see cref="ScheduledTasks.CallBound"/>. A hook
+    /// with less time than that says <see cref="SignInTask.InTheTimeLeft"/>.
     /// </summary>
     private const string TooLate = "the scheduler did not answer within ";
 
@@ -18,7 +19,7 @@ internal static class InstalledTask
 
     /// <summary>Whether a sentence of <see cref="ScheduledTasks"/> says that the scheduler took too long, and not that it refused.</summary>
     /// <param name="said">The sentence.</param>
-    public static bool SaysTooLate(string said) => said.Contains(TooLate, StringComparison.Ordinal);
+    public static bool SaysTooLate(string said) => said.Contains(TooLate, StringComparison.Ordinal) || said.Contains(SignInTask.InTheTimeLeft, StringComparison.Ordinal);
 
     /// <summary>
     /// Makes sure that an install has its task. One that the hook could not register because the scheduler answered
