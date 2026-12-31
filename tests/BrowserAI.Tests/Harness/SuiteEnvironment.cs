@@ -512,6 +512,10 @@ internal static class SuiteEnvironment
         // How long the slowest process tree took to end after its job closed. See EndedTree.
         _ = report.Append(EndedTree.CoverageRow).Append('\n');
 
+        // What was asked again because a limit of the program ran out, and the longest waits. No run is
+        // red because of them. See Patience.
+        _ = report.Append(Patience.CoverageRows).Append('\n');
+
         _ = report.Append(rule).Append('\n');
 
         // SuiteCoverage fails the run for these after the block is written.

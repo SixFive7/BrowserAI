@@ -136,6 +136,7 @@ PageServiceTests 25
 PageToolTests 24
 ParentProcessTests 1
 PasswordPromptTests 2
+PatienceTests 3
 PayloadTests 22
 PersonStartTests 30
 PipeServerTransportTests 7

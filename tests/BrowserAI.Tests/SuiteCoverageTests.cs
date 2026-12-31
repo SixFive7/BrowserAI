@@ -615,6 +615,10 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(summary).Contains("  " + WindowWatch.Title.PadRight(20));
         await Assert.That(summary).Contains(WindowWatch.StateWord(WindowWatch.Judge(WindowWatch.Reading)).Trim());
 
+        // What was slow and still came. PatienceTests asserts the rows.
+        await Assert.That(summary).Contains("\n  " + Patience.AskedTitle.PadRight(20));
+        await Assert.That(summary).Contains("\n  " + Patience.WaitsTitle.PadRight(20));
+
         // The start reading was taken, which shows that the session hook ran.
         await Assert.That(CommitCharge.AtStart.Answered)
             .IsTrue()
