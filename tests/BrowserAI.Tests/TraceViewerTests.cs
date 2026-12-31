@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using BrowserAI.Background;
 using BrowserAI.Page;
@@ -294,11 +295,18 @@ internal sealed class TraceViewerTests
         await Assert.That((await SendAsync(address, "/", [])).Status).IsEqualTo(404);
         await Assert.That(rig.Viewers.Count).IsEqualTo(1);
 
-        rig.Page.Clock.Advance(SessionTimes.TraceViewerLinger);
+        // To the last moment of the hour after the request that counts, and past it. Nothing is asked for in between,
+        // because a request that is answered would begin another hour.
+        rig.Page.Clock.Advance(SessionTimes.TraceViewerLinger - TimeSpan.FromMinutes(2) - TimeSpan.FromTicks(1));
+
+        await Assert.That(rig.Viewers.Count).IsEqualTo(1);
+        await Assert.That(await RefusesAsync(address.Port)).IsFalse();
+
+        rig.Page.Clock.Advance(TimeSpan.FromTicks(1));
 
         // The count goes down before the listener has stopped, so the port is waited for as well.
-        await Assert.That(await WaitForAsync(() => rig.Viewers.Count is 0)).IsTrue();
-        await Assert.That(await WaitForAsync(() => RefusesAsync(address.Port))).IsTrue();
+        await Assert.That(await Waits.WaitForAsync(() => rig.Viewers.Count is 0)).IsTrue();
+        await Assert.That(await Waits.WaitForAsync(() => RefusesAsync(address.Port))).IsTrue();
 
         var again = new Uri((await rig.OpenAsync(trace)).Header("Location")!);
 
@@ -436,7 +444,7 @@ internal sealed class TraceViewerTests
 
         // A 200 is the page that says BrowserAI is still busy, which the browser asks again from by itself.
         await Assert.That(await WaitForAsync(async () => (followed = await RawHttp.SendAsync(uri.Port, RawHttp.Get(
-            uri.Port, $"{Prefix(uri)}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"))).Status is not 200)).IsTrue();
+            uri.Port, $"{Prefix(uri)}trace?id={trace.Id}", $"Host: 127.0.0.1:{uri.Port}", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"))).Status is not 200)).IsTrue().Because(followed?.Raw ?? "no answer");
         await Assert.That(followed!.Status).IsEqualTo(303).Because(followed.Raw);
 
         var location = new Uri(followed.Header("Location")!);
@@ -512,10 +520,13 @@ internal sealed class TraceViewerTests
                     continue;
                 }
 
+                Patience.WaitedFor($"{tool} while the page goes on by itself", asking.Elapsed);
                 await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because($"{tool}: {text}");
                 return text;
             }
         }
+
+        var page = new PageInABrowser(client, session);
 
         Task<string> readAsync(string function) => callAsync("browser_evaluate", new JsonObject { ["function"] = function });
 
@@ -571,7 +582,7 @@ internal sealed class TraceViewerTests
             await File.WriteAllLinesAsync(trace.Path, early);
 
             _ = await callAsync("browser_navigate", new JsonObject { ["url"] = await rig.HandOutAsync(PageKind.Sessions) + "&id=" + OpaqueId.Of(session) });
-            await Assert.That(await WaitForAsync(() => rig.Page.Page.Tabs?.Connected is 1)).IsTrue();
+            await page.ConnectsAsync(rig.Page);
 
             // The link, and the tab it opened. The page's own tab is the first. A tab the viewer refused holds
             // Chromium's own error page.
@@ -609,7 +620,7 @@ internal sealed class TraceViewerTests
                 {
                     opened = (await tabsAsync()).Split('\n').FirstOrDefault(line => line.StartsWith($"- {tab}: ", StringComparison.Ordinal)) ?? string.Empty;
                     return opened.Contains(Viewer, StringComparison.Ordinal) || opened.Contains("chrome-error:", StringComparison.Ordinal);
-                })).IsTrue();
+                })).IsTrue().Because($"tab {tab} opens the trace: {opened}");
                 await Assert.That(opened).Contains(Viewer);
                 _ = await callAsync("browser_tabs", new JsonObject { ["action"] = "select", ["index"] = tab });
             }
@@ -658,11 +669,7 @@ internal sealed class TraceViewerTests
         }
         finally
         {
-            _ = await client.RoundTripAsync("tools/call", new JsonObject
-            {
-                ["name"] = SessionToolSurface.Destroy,
-                ["arguments"] = new JsonObject { ["directory"] = session, [SessionToolSurface.WhyParameter] = "the run is over" },
-            });
+            await page.EndAsync();
         }
     }
 
@@ -796,8 +803,17 @@ internal sealed class TraceViewerTests
         }
     }
 
-    private static Task<bool> WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
+    private static Task<bool> WaitForAsync(
+        Func<bool> condition,
+        [CallerArgumentExpression(nameof(condition))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        Waits.WaitForAsync(condition, TestDefaults.BrowserHang, what, file, line);
 
-    private static Task<bool> WaitForAsync(Func<Task<bool>> condition) =>
-        Waits.WaitForAsync(condition, TestDefaults.BrowserHang);
+    private static Task<bool> WaitForAsync(
+        Func<Task<bool>> condition,
+        [CallerArgumentExpression(nameof(condition))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0) =>
+        Waits.WaitForAsync(condition, TestDefaults.BrowserHang, what, file, line);
 }
