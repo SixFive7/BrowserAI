@@ -11,7 +11,7 @@ This page explains how BrowserAI keeps itself up to date, when it does that, and
 
 BrowserAI looks on GitHub for a newer version, at most once every ten minutes, and downloads it. It installs it **when nothing uses BrowserAI**, so that no agent is cut off in its work. For that, each open browser has to have been unused for its own time, usually 10 minutes when it is hidden and 60 when it has a window, and each conversation has to have been quiet for ten minutes.
 
-**Coming from 2.0.0?** If you had removed BrowserAI from an AI app, 2.1.0 sets it up there again. [Switch that app off](#coming-from-version-200) to keep it out.
+**Coming from 2.0.0?** If you had removed BrowserAI from an AI app, a newer version sets it up there again. [Switch that app off](#coming-from-version-200) to keep it out.
 
 There is one kind of version for everybody and no beta. BrowserAI only goes forward: it never installs an older version by itself. It has no setting that turns updates off.
 
@@ -67,14 +67,14 @@ If BrowserAI is gone after an update, [run the installer again](troubleshooting.
 
 BrowserAI does not do that by itself. You can: download the installer of that version from [the releases](https://github.com/SixFive7/BrowserAI/releases) and run it. That ends the running BrowserAI and every browser it has open. BrowserAI then updates itself again as soon as it can.
 
-**Going from 2.1.0 back to 2.0.0 can cost logins.** The older browsers are downloaded again, and they were tried on folders that the newer ones had used:
+**Going back to 2.0.0 from a newer version can cost logins.** The older browsers are downloaded again, and they were tried on folders that the newer ones had used:
 
-- Firefox did not open such a session. It opens again once 2.1.0 is back.
+- Firefox did not open such a session. It opens again once the newer version is back.
 - Chromium was signed out for good, on a PC with a work account added to Windows. By Chromium's source a PC that a company manages does the same, and any other PC does not. Neither was tried, and neither was BrowserAI 2.0.0 itself.
 
 ## Coming from version 2.0.0
 
-**Did you once remove BrowserAI from all projects of an app, with the button that 2.0.0 had for it?** Version 2.1.0 has a switch for each app in place of that button, and every switch begins as on. So the first start sets BrowserAI up in that app again, and lets the app use its tools without asking. Open **BrowserAI** from the Start Menu, choose **Your AI apps**, and switch the app off to keep BrowserAI out.
+**Did you once remove BrowserAI from all projects of an app, with the button that 2.0.0 had for it?** The versions after it have a switch for each app in place of that button, and every switch begins as on. So the first start sets BrowserAI up in that app again, and lets the app use its tools without asking. Open **BrowserAI** from the Start Menu, choose **Your AI apps**, and switch the app off to keep BrowserAI out.
 
 ---
 

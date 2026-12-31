@@ -1,0 +1,130 @@
+{
+  "_what_this_is": "The versions this release was made from. Copied, never typed over: every version below was read back out of the file beside it.",
+  "_override": "null means this release took the newest resolve. A block means a HUMAN held an upstream back -- internals/decisions/updates.md. The key is always present, because an absent key is not a statement.",
+  "_pulledForward": "THE OPPOSITE OF `override`, and the two are never the same thing. `override` is a dependency HELD BACK from what a resolve returned; this is a dependency the payload ships PULLED FORWARD of what the packages in it declare for themselves, which is what an npm `overrides` entry in upstream/payload/package.json does. null means no override was in force. A block names, per overridden package, the version that SHIPPED (read from payload.package-lock.json), the version the override PINNED TO (read from payload.package.json) and what each package in the lock DECLARES for itself -- and a declared version at or above the pin is the exit condition, the day the override is deleted. The key is always present, for the same reason `override` is. npm writes no `overrides` block into the lock it produces, so the copied payload.package.json beside this file is the only record that one was in force.",
+  "writtenUtc": "2026-12-31T19:59:56.2575200Z",
+  "version": "2.2.0",
+  "tag": "v2.2.0-0-g3211fbbb",
+  "channel": "win",
+  "package": {
+    "name": "BrowserAI.app-2.2.0-full.nupkg",
+    "bytes": 61950600,
+    "sha256": "502a027ba99f1ba25be265c882e623e54e6a9deff60c0e75d68a1f5a464eba9f"
+  },
+  "override": null,
+  "pulledForward": null,
+  "files": {
+    "src-BrowserAI.packages.lock.json": {
+      "from": "src/BrowserAI/packages.lock.json",
+      "bytes": 3103
+    },
+    "src-BrowserAI.Page.packages.lock.json": {
+      "from": "src/BrowserAI.Page/packages.lock.json",
+      "bytes": 1211
+    },
+    "src-BrowserAI.Core.packages.lock.json": {
+      "from": "src/BrowserAI.Core/packages.lock.json",
+      "bytes": 3509
+    },
+    "tests-BrowserAI.Tests.packages.lock.json": {
+      "from": "tests/BrowserAI.Tests/packages.lock.json",
+      "bytes": 10686
+    },
+    "tests-BrowserAI.TestProbe.packages.lock.json": {
+      "from": "tests/BrowserAI.TestProbe/packages.lock.json",
+      "bytes": 2245
+    },
+    "payload.package-lock.json": {
+      "from": "upstream/payload/package-lock.json",
+      "bytes": 1794
+    },
+    "payload.package.json": {
+      "from": "upstream/payload/package.json",
+      "bytes": 687
+    },
+    "payload.json": {
+      "from": "payload/payload.json",
+      "bytes": 1060
+    },
+    "browsers.json": {
+      "from": "upstream/snapshots/browsers.json",
+      "bytes": 1199
+    },
+    "tool-verdicts.json": {
+      "from": "tool-verdicts.json",
+      "bytes": 15328
+    },
+    "drift-check.json": {
+      "from": "upstream/check.json",
+      "bytes": 6085
+    }
+  },
+  "resolved": {
+    "nuget": {
+      "ModelContextProtocol": "2.5.0",
+      "Velopack": "1.2.161",
+      "MinVer": "8.0.0",
+      "TUnit": "1.96.0"
+    },
+    "npm": {
+      "@playwright/mcp": "0.0.88",
+      "playwright-core": "1.67.0-alpha-2026-12-17"
+    },
+    "node": {
+      "version": "v26.15.1",
+      "lts": "Lithium",
+      "sha256": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"
+    },
+    "registerai": {
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "source": "release",
+      "sha256": "4da1960787b9f906e2fce7f7a454afb27b49c194bed8f66dc2368ea3093da7d6"
+    },
+    "sqlite": {
+      "version": "3.55.0",
+      "files": {
+        "third-party/sqlite/sqlite3.c": "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a",
+        "third-party/sqlite/sqlite3.h": "40f64c4288bb9ec835d5f8926bfcbb610e715af625d4041a4d82beaaa3945ed6",
+        "note": "SHA-256 of the files as they are on disk, which SqliteTests checks. The archive ships LF, so git changes no byte. Never edit a hash to match a file: a file that differs is not sqlite.org's."
+      }
+    },
+    "toolVerdicts": {
+      "schemaVersion": 1,
+      "judgedAgainst": {
+        "@playwright/mcp": "0.0.88",
+        "playwright-core": "1.67.0-alpha-2026-12-17"
+      }
+    },
+    "browsers": {
+      "chromium": {
+        "revision": "1259",
+        "browserVersion": "160.0.8195.19"
+      },
+      "chromium-headless-shell": {
+        "revision": "1259",
+        "browserVersion": "160.0.8195.19"
+      },
+      "firefox": {
+        "revision": "1588",
+        "browserVersion": "162.0"
+      },
+      "webkit": {
+        "revision": "2412",
+        "browserVersion": "27.2"
+      },
+      "ffmpeg": {
+        "revision": "1013",
+        "browserVersion": null
+      },
+      "winldd": {
+        "revision": "1007",
+        "browserVersion": null
+      },
+      "android": {
+        "revision": "1001",
+        "browserVersion": null
+      }
+    }
+  }
+}

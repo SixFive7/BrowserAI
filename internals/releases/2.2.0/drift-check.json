@@ -1,0 +1,70 @@
+{
+  "_what_this_is": "The last time somebody looked whether an upstream has a newer version, and what that look saw. upstream/upstream-review.json records which version was reviewed; this file only records the look. Every dependency floats to its newest version when something is built, and nothing makes a build happen, so without a daily look an upstream moves unseen.",
+  "_how_to_resolve": "Read each upstream the way the build resolves it, not the way a registry query defaults: each row's 'how' says where. Compare a version for equality with the other records and never order two of them, because upstreams publish shapes such as 1.64.0-alpha-1789764292000.",
+  "_why_this_is_enough": "AGENTS.md asks for the look on every day of work, so there is no scheduled job. Dependabot cannot do it: it raises declared versions, and a NuGet \"*\" and an npm \"latest\" declare none.",
+  "_honesty_rule": "Move lastChecked only after a lookup returned a version. A date written without a lookup looks the same as a real one, silences the check for a day, and lets build/release/Test-DriftCheck.ps1 pass a release.",
+  "_license": "LicenseRef-BrowserAI-FSL-1.1-MIT-5yr, Copyright 2026 Jori Huisman",
+  "lastChecked": "2026-12-31",
+  "result": "No row had moved, the vendored SQLite and TUnit included.",
+  "resolved": {
+    "@playwright/mcp": {
+      "resolved": "0.0.88",
+      "reviewed": "0.0.88",
+      "drift": false,
+      "how": "The npm dist-tag 'latest' of @playwright/mcp. Read the tag and not the list of versions: 'next' is a separate tag and points at an older build."
+    },
+    "playwright-core": {
+      "resolved": "1.67.0-alpha-2026-12-17",
+      "reviewed": "1.67.0-alpha-2026-12-17",
+      "drift": false,
+      "how": "The exact version under dependencies.playwright-core of the @playwright/mcp that npm's 'latest' names. Never npm's own 'latest', 'next' or 'beta' of playwright-core: the build takes none of them, so each of them reports a drift that is not there or hides one that is."
+    },
+    "ModelContextProtocol": {
+      "resolved": "2.5.0",
+      "reviewed": "2.5.0",
+      "drift": false,
+      "how": "The newest stable version on nuget.org, because Version=\"*\" leaves pre-releases out. A feed whose newest version is stable cannot show that the read leaves them out, so read a package with a newer pre-release, such as Velopack, in the same pass."
+    },
+    "Velopack": {
+      "resolved": "1.2.161",
+      "reviewed": "1.2.161",
+      "drift": false,
+      "how": "The newest stable version on nuget.org; the feed also lists pre-releases that are newer, and the build does not take them. The global tool vpk has to be the same version as the library before a release: build/release/New-Release.ps1 refuses a pair that differs, and 'dotnet tool list -g' shows it."
+    },
+    "node": {
+      "resolved": "v26.15.1",
+      "reviewed": "v26.15.1",
+      "drift": false,
+      "how": "The first entry of https://nodejs.org/dist/index.json whose 'lts' is a name and not false. It can be a new LTS line, so the major version can move, and the newer Current line is not tracked. The CDN can answer hours late: read again with a query string it has not seen."
+    },
+    "RegisterAI": {
+      "resolved": "1.0.1",
+      "reviewed": "1.0.1",
+      "drift": false,
+      "how": "The release GitHub marks Latest, read from https://api.github.com/repos/SixFive7/RegisterAI/releases/latest without signing in, which is the read build/payload/Get-RegisterAi.ps1 makes. The tag carries a 'v' and this row does not."
+    }
+  },
+  "_why_vendored_is_a_separate_section": "'resolved' holds the upstreams a build floats to their newest version, and UpstreamReviewTests keeps those names equal to the ones in upstream/upstream-review.json. 'vendored' holds source that is pinned in this tree: no build moves it, it has no entry in upstream/upstream-review.json, and its row carries its own 'checked' date.",
+  "vendored": {
+    "sqlite-amalgamation": {
+      "pinned": "3.55.0",
+      "resolved": "3.55.0",
+      "drift": false,
+      "checked": "2026-12-31",
+      "vendored_at": "third-party/sqlite/sqlite3.c and third-party/sqlite/sqlite3.h. shell.c and sqlite3ext.h are left out: nothing here builds a shell, and sqlite3.c already contains sqlite3ext.h.",
+      "archive": {
+        "name": "sqlite-amalgamation-3550000.zip",
+        "bytes": 3076745,
+        "sha3-256": "d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214",
+        "note": "The archive is not in the tree, so no test checks these three; they are what the PRODUCT line of sqlite.org said and what the download hashed to."
+      },
+      "files": {
+        "third-party/sqlite/sqlite3.c": "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a",
+        "third-party/sqlite/sqlite3.h": "40f64c4288bb9ec835d5f8926bfcbb610e715af625d4041a4d82beaaa3945ed6",
+        "note": "SHA-256 of the files as they are on disk, which SqliteTests checks. The archive ships LF, so git changes no byte. Never edit a hash to match a file: a file that differs is not sqlite.org's."
+      },
+      "how": "The source of https://sqlite.org/download.html carries a line PRODUCT,<version>,<year>/sqlite-amalgamation-<n>.zip,<bytes>,<sha3-256>; read that line and not the table. To adopt a newer version, download that archive, check its size and SHA3-256 before unzipping, replace sqlite3.c and sqlite3.h, and move every value of this row. No package carries this source; the version of SourceGear.sqlite3 in tests/BrowserAI.Tests/packages.lock.json is the SQLite version it holds and can lag sqlite.org by weeks, so a difference there only says to look.",
+      "watch": "Watch for a static library for Windows: https://github.com/ericsink/SQLitePCL.raw/issues/657. Look in the restored SourceGear.sqlite3 for a .lib under runtimes/win-x64; the same search for *.a has to find files, or it looks in the wrong place. On the day there is an e_sqlite3.lib for win-x64, delete the compile step in build/Sqlite.targets, point its NativeLibrary item at that file, and let the version float."
+    }
+  }
+}
