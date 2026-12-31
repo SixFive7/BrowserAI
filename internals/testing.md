@@ -160,6 +160,11 @@ Every run writes a block about itself to `.work/suite-coverage.txt`, and the scr
 | `firefox safe mode` | `CLEAN` | `SAFE`: a Firefox started in safe mode, which stalls it for minutes. That fails the run |
 | `installer lock` | `HELD` by the script, or `TAKEN` by the run itself | `WAITED`: another run kept it too long, so the tests of the installer were skipped |
 | `ended trees` | a number | How long programs took to be gone after their test ended them. Only for reading |
+| `asked again` | `nothing` | What the tests asked a second time because a limit of the program ran out, how often, and which limit. A user meets that limit too |
+| `longest waits` | seconds | The five longest waits: what a test waited for, where in the code and in which test |
+| `grew most` | seconds | The ten tests that took longer than in the best of the earlier full runs. How much slower the whole run was is left out first |
+
+**No run is red because of the last three.** A test is red for a wrong result, a missing one or a hang, and never because it was slow: that says as much about the PC as about the program. So the slowness is written down, and the scripts print these rows at the end of a green run as well. Read them after a change that could cost time. The times of each full run are in `.work/suite/times`.
 
 `UNREAD` in any other row means that no test of the run asked for it, as in a quick check or a run with a filter.
 
@@ -233,7 +238,10 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 | `OutputHolder` | A program that exits while a process it left behind holds its output open |
 | `CapturingLoggerProvider`, `ProcessLogRecords` | What the program wrote to its log |
 | `ToolCalls` | A call of a tool, with its answer or its text |
-| `Waits` | A wait for a condition, up to the limit that finds a hang |
+| `Waits` | A wait for a condition, up to the limit that finds a hang. One that ran out says what it waited for and where |
+| `Patience` | The list of what was waited for and what was asked again. `Waits` and every other patient helper report to it with one call, and so does a loop of a test's own |
+| `SuiteTimes` | The times of a full run, and the tests that grew most |
+| `RigEnd` | Takes a rig apart, also when a failed assertion left a call that still waits on the test's `ManualClock` |
 
 `tests/BrowserAI.TestProbe` is a small program that plays the part of another process: it holds a lock, ends in some way, or keeps an output open.
 
@@ -243,7 +251,8 @@ A fake proves what BrowserAI does with an answer. It never proves what Playwrigh
 - **Its name is a sentence** that says what holds: `AStatementThatWaitsInTheStoreHoldsNoOtherCallerOfTheSession`.
 - **It asks at the outside where it can**: what an AI app receives, what is on the disk, which program still runs. Such a test survives a rewrite.
 - **It waits for something that happens**, and never for a time that ought to be enough. The hang limits of `TestDefaults` are there for when it never comes. They are minutes long, because many tests run at once and a busy PC makes everything slow.
-- **It claims nothing about speed.** "Done within two seconds" is a test of the PC. `HouseRuleTests.NoAssertionBoundsAMeasuredDurationWithANumberItInvented` refuses a number like that.
+- **It claims nothing about speed.** "Done within two seconds" is a test of the PC. `HouseRuleTests.NoAssertionBoundsAMeasuredDurationWithANumberItInvented` refuses a number like that. Where speed is a promise, count what the program does on a `ManualClock`: reads, tries, requests.
+- **A limit inside ends before the one around it**, and the failure says the reason of the inner one.
 - **A search that finds nothing has a control.** When a test says that no file contains something, it also shows that the same search finds it in a text where it does stand.
 - **It leaves nothing behind and touches nothing of yours**: no window, no Windows notification, no settings of a real AI app, no program that it finds by name. It ends only what it started.
 - **It never blocks a thread**, and reads and writes files asynchronously, as the program does. The build refuses the calls that do.

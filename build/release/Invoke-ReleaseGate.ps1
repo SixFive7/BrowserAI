@@ -296,6 +296,10 @@ try {
         $run = Start-Run -Command ('dotnet test "' + (Join-Path $forced 'BrowserAI.slnx') + '"') -Output $output
         Wait-Run -Run $run -Output $output -Log $log
         Add-Shared -Path $log -Source $coverage
+        # What was slow and still green stands in the block. It is shown here too, because nobody opens the
+        # log of a green run. No run is red because of it.
+        Select-String -LiteralPath $coverage -Pattern '^  (asked again|longest waits|grew most) ' -CaseSensitive -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.Line } | Write-Host
         Copy-Kept -Root $root -Tag $tag -Before $keptBefore -Log $log
 
         # Whatever the run did, its records are kept and the PC is looked at first.

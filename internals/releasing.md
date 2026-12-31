@@ -114,6 +114,7 @@ What it leaves in `Releases`:
 | `BrowserAI.zip`, `RELEASES`, `assets.win.json` | What `vpk` makes as well | No |
 | `archive` | A copy of the package of every release | No, keep it |
 | `archive\BrowserAI-<version>-manifest` | What the release was made from: the lock files, Playwright's list of browsers, the tool verdicts, the source of SQLite. The text of the release is in it too | Only the text. Step 8 commits the rest |
+| `archive\BrowserAI-<version>-times.tsv` | The best time of each test in the six runs, for the next release to compare with. They are this PC's times | No, keep it |
 | `test-pack` | The copy that the tests install | Never |
 
 An update is always the full package. There is no package with differences only: a user can be several versions behind, and the full one always works.
@@ -135,6 +136,7 @@ An update is always the full package. There is no package with differences only:
 - [ ] The last line of the two driver logs is `RELEASE-PS-DONE` and `RELEASE-BASH-DONE`. Any other last line means that something is wrong, and [the lines above it](testing.md#how-to-run-the-suite) say what. A red run ends the three.
 - [ ] In each of the six logs, `.work/suite/rel-ps-1.log` and so on, **nothing failed and nothing was skipped**.
 - [ ] In each of them the row `release cut` says `THE CUT`, with the same tag and commit in all six, and the row `drive letter` says `UPPER` three times and `LOWER` three times.
+- [ ] Run `pwsh -File build/release/Test-ReleaseRuns.ps1`. It counts the six, and names the tests that took longer than in the release before. **Say in one sentence why each of its first rows is there**, and the same for the first rows of `asked again` and `longest waits` in the logs. A row that nobody can explain is a slow program until somebody looked.
 
 [How to read a run](testing.md#what-a-run-says-about-itself) explains those rows. Three runs of a kind find a fault that shows up once in a few runs.
 
@@ -261,6 +263,7 @@ Each says at its top what it does and how it is called.
 | `build/release/Invoke-ReleaseGate.ps1`, `build/release/invoke-release-gate.sh` | Three runs of the tests each, with a line for every green one |
 | `build/release/Get-PackageDigest.ps1` | Says which release is in `Releases`, for those lines and for the script below |
 | `build/release/Test-ReleaseRuns.ps1` | Refuses a push while the commit and the files to publish do not have three green runs from each shell |
+| `build/release/Compare-ReleaseTimes.ps1` | Names the tests that took longer than in the release before. The script above calls it, and it refuses nothing |
 
 The picture that GitHub shows with a link to the repository is `assets/social-preview.png`. GitHub has no command for it: the owner uploads it in the settings of the repository when it changed.
 

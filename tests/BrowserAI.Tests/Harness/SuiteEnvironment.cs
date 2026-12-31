@@ -514,6 +514,9 @@ internal static class SuiteEnvironment
         // red because of them. See Patience.
         _ = report.Append(Patience.CoverageRows).Append('\n');
 
+        // The tests that took longer than in earlier runs. See SuiteTimes.
+        _ = report.Append(SuiteTimes.CoverageRows).Append('\n');
+
         _ = report.Append(rule).Append('\n');
 
         // SuiteCoverage fails the run for these after the block is written.

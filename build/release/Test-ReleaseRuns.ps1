@@ -14,6 +14,9 @@
     of another commit says nothing about this one, and neither does a run of an earlier
     pack of the same commit, which is another program: Get-PackageDigest.ps1.
 
+    When the runs are there it also says which tests took longer than in the release
+    before, with Compare-ReleaseTimes.ps1. That refuses nothing.
+
     It stands in front of the push in internals/releasing.md, because no run can count
     itself: the last of the six ends after its own tests. A pushed tag stays, so it also
     says which of the files is missing. The package has to be there under the name that
@@ -87,5 +90,13 @@ if ($short.Count -gt 0) {
     Write-Error "Commit $Commit does not have its six green test runs: $($short -join ', '), by '$Record'. Only runs with the very files that are in '$Releases' now count. Push nothing before it has them: step 5 of internals/releasing.md says how they are made."
     exit 1
 }
+
+# A comparison that fails holds no release up: it is for reading.
+try {
+    $version = $packages | ForEach-Object { if ($_ -cmatch '-(\d+\.\d+\.\d+.*)-full\.nupkg$') { $Matches[1] } } | Select-Object -First 1
+    & (Join-Path $PSScriptRoot 'Compare-ReleaseTimes.ps1') -Commit $Commit -Version $version `
+        -Times (Join-Path (Split-Path -Path $Record) 'times') -Archive (Join-Path $Releases 'archive')
+}
+catch { Write-Output "The times of this release were not compared: $($_.Exception.Message)" }
 
 exit 0

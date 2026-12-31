@@ -261,6 +261,10 @@ try {
         # The coverage block goes to .work\suite-coverage.txt and never into the output of
         # `dotnet test`. Appended, so that each run's log holds its own.
         Add-Shared -Path $log -Source $coverage
+        # What was slow and still green stands in the block. It is shown here too, because nobody opens the
+        # log of a green run. No run is red because of it.
+        Select-String -LiteralPath $coverage -Pattern '^  (asked again|longest waits|grew most) ' -CaseSensitive -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.Line } | Write-Host
         Copy-Kept -Root $root -Tag $Tag -Before $keptBefore -Log $log
 
         # Whatever the run did, its records are kept and the PC is looked at first.

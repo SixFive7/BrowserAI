@@ -221,6 +221,7 @@ StraySweepLockTests 1
 StraySweepTests 34
 SuiteCasesTests 11
 SuiteCoverageTests 44
+SuiteTimesTests 7
 TabRestoreTests 43
 ThirdPartyNoticeTests 10
 ToastActivationTests 12

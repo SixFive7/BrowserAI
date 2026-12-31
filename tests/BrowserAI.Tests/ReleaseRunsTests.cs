@@ -46,7 +46,9 @@ internal sealed class ReleaseRunsTests
         var six = await CountAsync(scratch, "six", [.. powerShell, .. gitBash]);
 
         await Assert.That(six.ExitCode).IsEqualTo(0).Because(six.Said);
-        await Assert.That(six.StandardOutput.ReplaceLineEndings("\n").Trim()).IsEqualTo(string.Join('\n', powerShell.Concat(gitBash)));
+
+        // Behind the runs stands how long the tests took, which SuiteTimesTests has.
+        await Assert.That(six.StandardOutput.ReplaceLineEndings("\n")).StartsWith(string.Join('\n', powerShell.Concat(gitBash)) + "\nThe times of this release ");
 
         var five = await CountAsync(scratch, "five", [.. powerShell, .. gitBash[..2]]);
 

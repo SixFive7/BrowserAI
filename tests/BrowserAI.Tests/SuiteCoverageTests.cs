@@ -124,6 +124,13 @@ internal static class SuiteCoverage
         // another record. The clearance snapshot names a record this cannot remove.
         _ = await SuiteToolLists.RemoveThisTestHostsRecordsAsync();
 
+        // Only a whole run of this checkout. A test host that a test starts, a filter and a quick check each run a part,
+        // beside other things or beside nothing, and their times would stand as the best ones.
+        if (SuiteFilter.Verdict is SuiteFilterVerdict.NotFiltered && ProbeReportFile is null && !QuickCheck.IsOn)
+        {
+            await SuiteTimes.KeepAsync(TestSessionContext.Current?.AllTests ?? []);
+        }
+
         var summary = await SuiteEnvironment.SummaryAsync(onlyWhatWasAsked: QuickCheck.IsOn);
 
         // Console.WriteLine does not reach the output from a session hook: the platform replaces
@@ -132,13 +139,7 @@ internal static class SuiteCoverage
         // reaches a direct run of the test executable and not `dotnet test`, which does not forward the
         // test host's console (TUnit 1.65). A gate run therefore reads the file at ReportPath. The pump
         // writes the handle on a thread of its own, so no pool thread is blocked.
-#pragma warning disable CA2000 // The pump disposes the stream it wraps.
-        await using (var standardOutput = BrowserAI.Protocol.StdioChannel.PumpWrites(Console.OpenStandardOutput()))
-#pragma warning restore CA2000
-        {
-            await standardOutput.WriteAsync(new UTF8Encoding(false).GetBytes(summary + Environment.NewLine));
-            await standardOutput.FlushAsync();
-        }
+        await WriteLineAsync(Console.OpenStandardOutput(), summary);
 
         await (TestSessionContext.Current?.OutputWriter.WriteLineAsync(summary) ?? Task.CompletedTask);
 
@@ -149,12 +150,11 @@ internal static class SuiteCoverage
             // Moved into place, so that a write that fails leaves no part of a block for a gate to read.
             await TextRecord.WriteAsync(ReportPath, summary + Environment.NewLine);
         }
-        catch (IOException)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            // It fails no run by itself. A gate needs the file, and its driver ends red without it.
-        }
-        catch (UnauthorizedAccessException)
-        {
+            // It fails no run by itself. A gate needs the file, and its driver ends red without it, so the reason has to
+            // stand where the driver's log has it.
+            await WriteLineAsync(Console.OpenStandardError(), $"The coverage block could not be written to '{ReportPath}': {failure.Message}");
         }
 
         // The child writes what it read before the refusal below throws, because a refused run has to
@@ -178,6 +178,15 @@ internal static class SuiteCoverage
                 ? await SuiteCases.CompareAsync(SuiteCases.OfTheSession(TestSessionContext.Current?.AllTests ?? []))
                 : null,
         ]);
+    }
+
+    private static async Task WriteLineAsync(Stream handle, string text)
+    {
+#pragma warning disable CA2000 // The pump disposes the stream it wraps.
+        await using var pump = BrowserAI.Protocol.StdioChannel.PumpWrites(handle);
+#pragma warning restore CA2000
+        await pump.WriteAsync(new UTF8Encoding(false).GetBytes(text + Environment.NewLine));
+        await pump.FlushAsync();
     }
 
     /// <summary>
@@ -622,6 +631,9 @@ internal sealed partial class SuiteCoverageTests
         // What was slow and still came. PatienceTests asserts the rows.
         await Assert.That(summary).Contains("\n  " + Patience.AskedTitle.PadRight(20));
         await Assert.That(summary).Contains("\n  " + Patience.WaitsTitle.PadRight(20));
+
+        // How long the tests took. SuiteTimesTests asserts the rows.
+        await Assert.That(summary).Contains("\n  " + SuiteTimes.Title.PadRight(20));
 
         // The start reading was taken, which shows that the session hook ran.
         await Assert.That(CommitCharge.AtStart.Answered)

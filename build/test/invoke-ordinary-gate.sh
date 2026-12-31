@@ -148,6 +148,9 @@ stopped=()
 
 # The coverage block never reaches the output of `dotnet test`, so it is appended.
 cat .work/suite-coverage.txt >> "$log" 2>/dev/null
+# What was slow and still green stands in the block. It is shown here too, because nobody opens the
+# log of a green run. No run is red because of it.
+grep -aE '^  (asked again|longest waits|grew most) ' .work/suite-coverage.txt 2>/dev/null
 said=$(copy_kept "$tag" "$kept_before")
 printf '%s\n' "$said"
 printf '%s\n' "$said" >> "$log"

@@ -84,6 +84,12 @@ internal sealed class GateDriverTests
         await Assert.That(log).Contains(marker);
         await Assert.That(log).Contains(GateTree.CoverageOfThisRun);
 
+        // What was slow in a green run is in the driver's own output, because nobody opens the log of one.
+        foreach (var row in GateTree.WhatWasSlow)
+        {
+            await Assert.That(said.ReplaceLineEndings("\n")).Contains(row + "\n").Because(said);
+        }
+
         // A run that kept nothing says so: this tree has no .work\kept.
         await Assert.That(said).Contains(@"kept folders: none under .work\kept").Because(said);
 
@@ -682,6 +688,14 @@ internal sealed class GateDriverTests
         /// <summary>The first line of the coverage block that the stand-in run writes.</summary>
         public const string CoverageOfThisRun = "the coverage block of the stand-in run";
 
+        /// <summary>The rows of that block about what was slow, with the labels of the real ones.</summary>
+        public static readonly string[] WhatWasSlow =
+        [
+            Patience.Row(Patience.AskedTitle, "2x the stand-in, past 5 s"),
+            Patience.Row(Patience.WaitsTitle, "7 s  `the stand-in is there` at StandIn.cs:1"),
+            Patience.Row(SuiteTimes.Title, "+3 s  StandIn.Grew, 5 s and at best 1 s"),
+        ];
+
         /// <summary>The block <see cref="LeaveAnOlderCoverageBlockAsync"/> leaves.</summary>
         public const string CoverageOfAnEarlierRun = "the coverage block of an earlier run";
 
@@ -758,7 +772,9 @@ internal sealed class GateDriverTests
         /// row of a run that was not filtered, as this suite writes it. Set before the driver runs.
         /// </summary>
         public string? Coverage { get; set; } =
-            CoverageOfThisRun + "\n" + SuiteFilter.RowFor(new SuiteFilterReading(Taken: true, SessionContextPopulated: true, Global: null, Session: null), isReleaseRun: false) + "\n";
+            CoverageOfThisRun + "\n"
+            + SuiteFilter.RowFor(new SuiteFilterReading(Taken: true, SessionContextPopulated: true, Global: null, Session: null), isReleaseRun: false) + "\n"
+            + string.Join('\n', WhatWasSlow) + "\n";
 
         /// <summary>
         /// The snapshots that differ from the clean one, by their names. One that is <see langword="null"/> is not
