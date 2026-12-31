@@ -271,7 +271,7 @@ internal sealed partial class SuiteCoverageTests
 
             await Assert.That(run.Exited).IsTrue();
 
-            return await File.ReadAllLinesAsync(Path.Combine(sandbox.Path, ".work", "clearance", $"{tag}.txt"));
+            return await SnapshotOfAsync(run, Path.Combine(sandbox.Path, ".work", "clearance", $"{tag}.txt"));
         }
 
         string[] clean;
@@ -361,7 +361,7 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(left[at]).IsEqualTo($"{label}PRESENT <<< MUST BE ABSENT");
         await Assert.That(left[at + 1]).IsEqualTo($"  remove with: Remove-Item -LiteralPath '{suites}'");
 
-        File.Delete(suites);
+        await TestFiles.RemoveAsync(suites);
 
         var gone = await SnapshotAsync("suite-shortcut-gone", environment);
 
@@ -374,22 +374,8 @@ internal sealed partial class SuiteCoverageTests
     }
 
     /// <summary>Runs the clearance script and returns the whole snapshot.</summary>
-    private static async Task<List<string>> SnapshotAsync(string name, IReadOnlyDictionary<string, string?>? environment = null)
-    {
-        var tag = $"{name}-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
-
-        await RunTheClearanceScriptAsync(["-Tag", tag], environment);
-
-        try
-        {
-            return [.. await File.ReadAllLinesAsync(snapshot)];
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
-    }
+    private static async Task<List<string>> SnapshotAsync(string name, IReadOnlyDictionary<string, string?>? environment = null) =>
+        [.. await ClearanceAsync(name, [], environment)];
 
     /// <summary>Runs one line the snapshot printed, the way a person pastes it.</summary>
     private static async Task RunTheLineAsync(string line)

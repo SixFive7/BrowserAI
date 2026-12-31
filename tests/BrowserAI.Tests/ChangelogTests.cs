@@ -899,12 +899,12 @@ internal sealed partial class ChangelogTests
 
         await File.WriteAllTextAsync(changelog, Lf(Fixture));
 
-        _ = await RunGitAsync(repository, "init", "-q", ".");
-        _ = await RunGitAsync(repository, "add", "CHANGELOG.md");
-        _ = await RunGitAsync(repository, "-c", "user.email=suite@invalid", "-c", "user.name=suite", "commit", "-q", "-m", "the changelog");
-        _ = await RunGitAsync(repository, "tag", "v9.9.9");
+        _ = await GitAsync(repository, "init", "-q", ".");
+        _ = await GitAsync(repository, "add", "CHANGELOG.md");
+        _ = await GitAsync(repository, "-c", "user.email=suite@invalid", "-c", "user.name=suite", "commit", "-q", "-m", "the changelog");
+        _ = await GitAsync(repository, "tag", "v9.9.9");
 
-        var head = (await RunGitAsync(repository, "rev-parse", "HEAD")).Output.Trim();
+        var head = (await GitAsync(repository, "rev-parse", "HEAD")).Trim();
 
         // Committed and tagged at HEAD: the state a release is cut in.
         var tagged = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
@@ -924,12 +924,12 @@ internal sealed partial class ChangelogTests
         await Assert.That(edited.StandardError).Contains("is at " + head);
 
         // The tag left behind on an older commit.
-        _ = await RunGitAsync(repository, "checkout", "-q", "--", "CHANGELOG.md");
+        _ = await GitAsync(repository, "checkout", "-q", "--", "CHANGELOG.md");
         await File.AppendAllTextAsync(changelog, "\nA line that was committed.\n");
-        _ = await RunGitAsync(repository, "add", "CHANGELOG.md");
-        _ = await RunGitAsync(repository, "-c", "user.email=suite@invalid", "-c", "user.name=suite", "commit", "-q", "-m", "one more");
+        _ = await GitAsync(repository, "add", "CHANGELOG.md");
+        _ = await GitAsync(repository, "-c", "user.email=suite@invalid", "-c", "user.name=suite", "commit", "-q", "-m", "one more");
 
-        var moved = (await RunGitAsync(repository, "rev-parse", "HEAD")).Output.Trim();
+        var moved = (await GitAsync(repository, "rev-parse", "HEAD")).Trim();
         var behind = await RunScriptAsync(NotesScript, "-Path", changelog, "-Version", "9.9.9", "-Destination", body);
 
         await Assert.That(behind.ExitCode).IsEqualTo(1).Because(behind.Said);
@@ -947,6 +947,19 @@ internal sealed partial class ChangelogTests
 
         await Assert.That(unpinned.ExitCode).IsEqualTo(0).Because(unpinned.Said);
         await Assert.That(unpinned.StandardOutput).Contains("pins these line numbers to a tag");
+    }
+
+    /// <summary>
+    /// Runs git in the given directory for a step that has to succeed, and returns what it said. A step that git refused
+    /// would show later as a wrong body.
+    /// </summary>
+    private static async Task<string> GitAsync(string directory, params string[] arguments)
+    {
+        var (exitCode, output) = await RunGitAsync(directory, arguments);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because($"git {string.Join(' ', arguments)} said: {output}");
+
+        return output;
     }
 
     /// <summary>

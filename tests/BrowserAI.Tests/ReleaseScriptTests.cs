@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using BrowserAI.Protocol;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -778,7 +780,8 @@ internal sealed partial class ReleaseScriptTests
     /// The script runs for real in a scratch tree, with stand-ins for <c>vpk</c> and <c>dotnet</c>. The
     /// publish starts a process that inherits its output and lives on. The next step of the script is a
     /// stand-in as well, and says whether that process is still there: a script that waited for it finds it
-    /// gone.
+    /// gone. It looks by the process id and the start time, because Windows gives an id out again. The process
+    /// lives longer than any test waits, and the end of the test's own job is what ends it.
     /// </remarks>
     [Test]
     [Property("Ring", "Scripts")]
@@ -789,6 +792,11 @@ internal sealed partial class ReleaseScriptTests
         var standIn = Directory.CreateDirectory(Path.Combine(scratch.Path, "bin")).FullName;
         var project = Directory.CreateDirectory(Path.Combine(scratch.Path, "tree", "src", "BrowserAI")).FullName;
         var left = Path.Combine(scratch.Path, "left.txt");
+        var document = Path.Combine(scratch.Path, "document.txt");
+        var hold = (TestDefaults.ProcessHang * 2).TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);
+
+        // Before the scratch folder in what is disposed last, so that nothing in it is open when it goes.
+        using var scope = new JobObjectScope();
 
         foreach (var name in (string[])["New-Release.ps1", "Test-DriftCheck.ps1", "Test-ReleaseVersion.ps1"])
         {
@@ -798,46 +806,46 @@ internal sealed partial class ReleaseScriptTests
         await File.WriteAllTextAsync(Path.Combine(project, "packages.lock.json"), """{"dependencies":{"net":{"Velopack":{"resolved":"1.2.3"}}}}""");
         await File.WriteAllTextAsync(Path.Combine(standIn, "vpk.cmd"), "@echo Velopack CLI 1.2.3, for distributing applications\r\n");
         await File.WriteAllTextAsync(Path.Combine(standIn, "git.cmd"), "@exit /b 0\r\n");
-        await File.WriteAllTextAsync(Path.Combine(standIn, "dotnet.cmd"), "@pwsh -NoProfile -NonInteractive -File \"%~dp0publish.ps1\"\r\n@exit /b %errorlevel%\r\n");
+        await File.WriteAllTextAsync(document, "the publish wrote this line\r\n");
         await File.WriteAllTextAsync(
-            Path.Combine(standIn, "publish.ps1"),
-            $$"""
-            $left = Start-Process (Join-Path $env:SystemRoot 'System32' 'PING.EXE') -ArgumentList '-n', '60', '127.0.0.1' -NoNewWindow -PassThru
-            Set-Content -LiteralPath {{Shells.Quoted(left)}} -Value $left.Id
-            'the publish wrote this line'
-            """);
+            Path.Combine(standIn, "dotnet.cmd"),
+            $"@\"{OutputHolder.Program}\" output-holder \"{document}\" {hold} \"{left}\"\r\n@exit /b %errorlevel%\r\n");
         await File.WriteAllTextAsync(
             RepositoryLayout.ScriptIn(tree, "Test-IlcFullPass.ps1"),
             $$"""
             param([string] $Log)
-            $left = Get-Process -Id (Get-Content -LiteralPath {{Shells.Quoted(left)}}) -ErrorAction SilentlyContinue
-            $alive = $null -ne $left -and $left.Path -eq (Join-Path $env:SystemRoot 'System32' 'PING.EXE')
+            $id, $created = (Get-Content -LiteralPath {{Shells.Quoted(left)}}).Split(' ')
+            $process = Get-Process -Id $id -ErrorAction SilentlyContinue
+            $alive = $null -ne $process -and $process.StartTime.ToFileTimeUtc() -eq [long] $created
             Write-Host "the process left behind is alive: $alive"
-            if ($alive) { $left.Kill() }
             Get-Content -LiteralPath $Log | Where-Object { $_ -match 'the publish wrote' } | Write-Host
             exit 1
             """);
 
         const string Today = "2026-10-10";
 
-        var run = await ChildRunner.RunAsync(
-            "pwsh",
-            [
-                "-NoProfile", "-NonInteractive", "-File", RepositoryLayout.ScriptIn(tree, "New-Release.ps1"),
-                "-DriftCheckFile", await WriteDriftCheckAsync(scratch.Path, "current", Today, _ => { }),
-                "-DriftCheckToday", Today,
-                "-PackVersion", "9.9.9",
-                "-OutputDir", Path.Combine(scratch.Path, "Releases"),
-            ],
+        var run = await scope.LaunchWithAsync(
+            ChildRunner.Resolve("pwsh"),
             scratch.Path,
-            TestDefaults.ProcessHang,
-            new Dictionary<string, string?> { ["PATH"] = standIn + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH") });
+            ChildEnvironment.Build([new("PATH", standIn + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"))]),
+            "-NoProfile", "-NonInteractive", "-File", RepositoryLayout.ScriptIn(tree, "New-Release.ps1"),
+            "-DriftCheckFile", await WriteDriftCheckAsync(scratch.Path, "current", Today, _ => { }),
+            "-DriftCheckToday", Today,
+            "-PackVersion", "9.9.9",
+            "-OutputDir", Path.Combine(scratch.Path, "Releases"));
 
-        var said = run.StandardOutput + run.StandardError;
+        var finished = await run.WaitForExitAsync(TestDefaults.ProcessHang);
 
+        // The script's last words, because the process that is left can keep the script's own output open.
+        var said = await scope.SaidByAsync(run.Id, TestDefaults.ProcessHang, "shows no full ILC pass");
+
+        await Assert.That(finished).IsTrue().Because(said);
         await Assert.That(said).Contains("the process left behind is alive: True").Because(said);
         await Assert.That(said).Contains("the publish wrote this line").Because(said);
-        await Assert.That(run.ExitCode).IsEqualTo(1).Because(said);
+        await Assert.That(run.TryReadExitCode()).IsEqualTo(1).Because(said);
+
+        // Ended by the job and not by its number: closing the scope ends whatever is in it.
+        await Assert.That(scope.ProcessIds()).IsNotEmpty().Because("the process that the publish left behind is in the job that ends it");
     }
 
     /// <summary>

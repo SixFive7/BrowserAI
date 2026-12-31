@@ -145,7 +145,8 @@ if ($PSCmdlet.ParameterSetName -eq 'End') {
             return
         }
 
-        if (-not $held.EndAndWait(30000)) { throw "pid $End was ended and had not gone 30 seconds later" }
+        # The wait is over as soon as the process is gone, and a full PC can take a while to let one go.
+        if (-not $held.EndAndWait(300000)) { throw "pid $End was ended and had not gone 5 minutes later" }
         "pid $End has ended"
     }
     finally {

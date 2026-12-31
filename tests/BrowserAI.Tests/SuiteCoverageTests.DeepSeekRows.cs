@@ -125,11 +125,9 @@ internal sealed partial class SuiteCoverageTests
 
         async Task<string> readingAsync()
         {
-            var tag = $"suite-dsh-{Guid.NewGuid():N}";
-            var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
-
-            await RunTheClearanceScriptAsync(
-                ["-Tag", tag],
+            var lines = await ClearanceAsync(
+                "suite-dsh",
+                [],
                 new Dictionary<string, string?>
                 {
                     ["USERPROFILE"] = profile.Path,
@@ -137,21 +135,12 @@ internal sealed partial class SuiteCoverageTests
                     [AppVariables.DeepSeekHome] = elsewhere.Path,
                 });
 
-            try
-            {
-                var lines = await File.ReadAllLinesAsync(snapshot);
+            // The user's own text is nowhere in the snapshot.
+            await Assert.That(lines.Any(line => line.Contains("OF_THEIRS", StringComparison.Ordinal) || line.Contains("secret", StringComparison.Ordinal))).IsFalse();
 
-                // The user's own text is nowhere in the snapshot.
-                await Assert.That(lines.Any(line => line.Contains("OF_THEIRS", StringComparison.Ordinal) || line.Contains("secret", StringComparison.Ordinal))).IsFalse();
-
-                return string.Join(
-                    "\n",
-                    lines.SkipWhile(line => line != DeepSeekRowsHeading).Skip(1).TakeWhile(line => line.StartsWith("  ", StringComparison.Ordinal)));
-            }
-            finally
-            {
-                File.Delete(snapshot);
-            }
+            return string.Join(
+                "\n",
+                lines.SkipWhile(line => line != DeepSeekRowsHeading).Skip(1).TakeWhile(line => line.StartsWith("  ", StringComparison.Ordinal)));
         }
     }
 }

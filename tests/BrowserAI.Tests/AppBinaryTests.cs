@@ -405,6 +405,10 @@ internal sealed class AppBinaryTests
 
         await Assert.That(document.RootElement.GetProperty("apartment").GetString()).IsEqualTo("STA");
 
+        // Without an answer of RegisterAI the report has no app in it, and the loop below looks at nothing.
+        await Assert.That(document.RootElement.GetProperty("unanswered").GetString()).IsNull();
+        await Assert.That(document.RootElement.GetProperty("clients").GetArrayLength()).IsGreaterThan(0);
+
         // Each client this PC has was read in the home the arguments named.
         List<string> elsewhere = [];
 

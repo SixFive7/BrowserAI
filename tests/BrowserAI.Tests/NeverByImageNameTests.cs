@@ -80,6 +80,12 @@ internal sealed class NeverByImageNameTests
             $"$all | Where-Object {{ $_.{nm} -eq 'chrome.exe' }}   # in a file that runs {get}",
             $"if (entry.{field}[0] == 'c') {{ }}",
 
+            // The name on the other side of the comparison.
+            $"{get} | Where-Object {{ 'example' -eq $_.Process{nm} }}",
+            $"$all | Where-Object {{ $names -contains $_.{nm} }}   # in a file that runs {get}",
+            $"$all | Where-Object {{ 'chrome.exe' -eq ([string] $_.{nm}) }}   # in a file that runs {get}",
+            $"var live = all.Where(p => \"chrome\" == p.Process{nm}); // beside {wmi}",
+
             // Neither switch is spelled, so what it selects cannot be read, and that is refused.
             $"{kill} $arguments",
         ];
@@ -111,6 +117,9 @@ internal sealed class NeverByImageNameTests
             // Reading a name to report it observes a process and does not select one.
             $"Get-CimInstance {wmi} | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath",
             $"@{{ pid_ = $p.ProcessId; ppid = $p.ParentProcessId; name = $p.Name }}",
+
+            // A comparison of something else beside a name that is only reported.
+            $"{get} | Where-Object {{ $_.Id -eq $wanted }} | ForEach-Object {{ $_.Process{nm} }}",
             $"OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);",
         ];
 

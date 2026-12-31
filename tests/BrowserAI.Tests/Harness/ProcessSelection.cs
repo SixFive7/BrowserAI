@@ -40,6 +40,15 @@ internal static class ProcessSelection
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         ScanPatience);
 
+    /// <summary>
+    /// The same with the name on the right: <c>'x' -eq $_.ProcessName</c>, and a list that is asked whether it
+    /// <c>-contains</c> one. The name has to be a property of something, because a word that ends in "name" stands there often.
+    /// </summary>
+    private static readonly Regex ComparedWithName = new(
+        @"(-eq|-ne|-like|-notlike|-match|-notmatch|-contains|-notcontains|==|===|!=)\s*\(*\s*(\[\w+\]\s*)?\$?[\w:]+(\??\.\w+(\(\))?)*\??\.(Process|Image)?Name\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        ScanPatience);
+
     /// <summary>A name compared inside a query string, where <c>=</c> is a comparison.</summary>
     private static readonly Regex FilteredName = new(
         @"(?<![A-Za-z])(Process|Image)?Name\s*(=|-eq|-like|-match|\bLIKE\b)",
@@ -124,7 +133,7 @@ internal static class ProcessSelection
                 offences.Add(new Offence($"{WmiClass} ... Name=", "a query filtered on Name picks processes by image name, which is the same rule wearing a different API"));
             }
 
-            if (processFile && ComparedName.IsMatch(line))
+            if (processFile && (ComparedName.IsMatch(line) || ComparedWithName.IsMatch(line)))
             {
                 offences.Add(new Offence("Name" + " -eq", "comparing a process's Name selects it by image name, however the list it came from was built"));
             }

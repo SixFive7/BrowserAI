@@ -47,7 +47,7 @@ internal sealed class ScriptShell : IAsyncDisposable
     private readonly JobObjectScope _job;
     private readonly TimeSpan _patience;
     private readonly SemaphoreSlim _writing = new(1, 1);
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject?>> _waiting = [];
+    private readonly ConcurrentDictionary<int, Awaited> _waiting = [];
 
     private Task _reading = Task.CompletedTask;
     private LaunchedProcess? _process;
@@ -118,13 +118,14 @@ internal sealed class ScriptShell : IAsyncDisposable
     /// The PowerShell ended before it answered, or could not run the script at all.
     /// </exception>
     /// <exception cref="TimeoutException">
-    /// There was no answer in time. The turn to write, the write and the script share one patience: a
-    /// PowerShell that has stopped reading holds up the first two for good.
+    /// There was no answer in time, and the message says whether the script had begun. The turn to write, the write
+    /// and the wait for a free place share one patience: a PowerShell that has stopped reading holds up the first two
+    /// for good. The script has one of its own, because others can hold the places for long.
     /// </exception>
     public async Task<ScriptRun> AnswerAsync(string script, params string[] arguments)
     {
         var id = Interlocked.Increment(ref _lastId);
-        var waiting = new TaskCompletionSource<JsonObject?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new Awaited();
 
         var request = new JsonObject
         {
@@ -148,14 +149,20 @@ internal sealed class ScriptShell : IAsyncDisposable
 
             if (_ended is not null)
             {
-                _ = waiting.TrySetResult(null);
+                waiting.Give(null);
             }
 
-            answer = await waiting.Task.WaitAsync(patience.Token);
+            await waiting.Begun.Task.WaitAsync(patience.Token);
+            answer = await waiting.Answer.Task.WaitAsync(_patience);
         }
-        catch (OperationCanceledException slow)
+        catch (Exception slow) when (slow is OperationCanceledException or TimeoutException)
         {
-            throw new TimeoutException($"The PowerShell that the script tests share gave no answer for '{script}' within {_patience}.", slow);
+            throw new TimeoutException(
+                $"The PowerShell that the script tests share gave no answer for '{script}' within {_patience}, "
+                + (waiting.Begun.Task.IsCompleted
+                    ? "counted from when the script began."
+                    : "and the script had not begun: the others had its four places, or it does not read."),
+                slow);
         }
         finally
         {
@@ -254,9 +261,19 @@ internal sealed class ScriptShell : IAsyncDisposable
             {
                 var answer = JsonNode.Parse(line)!.AsObject();
 
+                if (answer["begins"] is not null)
+                {
+                    if (_waiting.TryGetValue((int)answer["id"]!, out var begun))
+                    {
+                        _ = begun.Begun.TrySetResult();
+                    }
+
+                    continue;
+                }
+
                 if (_waiting.TryRemove((int)answer["id"]!, out var waiting))
                 {
-                    _ = waiting.TrySetResult(answer);
+                    waiting.Give(answer);
                 }
             }
         }
@@ -273,7 +290,7 @@ internal sealed class ScriptShell : IAsyncDisposable
         {
             if (_waiting.TryRemove(id, out var waiting))
             {
-                _ = waiting.TrySetResult(null);
+                waiting.Give(null);
             }
         }
     }
@@ -306,6 +323,22 @@ internal sealed class ScriptShell : IAsyncDisposable
         }
 
         return named;
+    }
+
+    /// <summary>A run that somebody waits for.</summary>
+    private sealed class Awaited
+    {
+        /// <summary>Done when the script has a place and begins, or when there is an answer.</summary>
+        public TaskCompletionSource Begun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>The answer, or <see langword="null"/> when the PowerShell ended before it gave one.</summary>
+        public TaskCompletionSource<JsonObject?> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Give(JsonObject? answer)
+        {
+            _ = Answer.TrySetResult(answer);
+            _ = Begun.TrySetResult();
+        }
     }
 }
 

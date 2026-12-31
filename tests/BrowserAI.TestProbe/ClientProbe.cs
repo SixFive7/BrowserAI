@@ -8,6 +8,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
+using BrowserAI.Proxy;
+using BrowserAI.Sessions;
 using Microsoft.Win32.SafeHandles;
 
 namespace BrowserAI.TestProbe;
@@ -89,7 +91,7 @@ internal static partial class ClientProbe
         // that never listed, so without this line the `browserai_init` below is refused and no session opens.
         _ = await ExchangeAsync(writer, reader, 2, "tools/list", new JsonObject());
 
-        _ = await ExchangeAsync(writer, reader, 3, "tools/call", new JsonObject
+        var opened = await CallAsync(writer, reader, 3, new JsonObject
         {
             ["name"] = "browserai_init",
             ["arguments"] = new JsonObject
@@ -103,7 +105,7 @@ internal static partial class ClientProbe
             },
         });
 
-        var navigate = await ExchangeAsync(writer, reader, 4, "tools/call", new JsonObject
+        var navigate = await CallAsync(writer, reader, 4, new JsonObject
         {
             ["name"] = "browser_navigate",
             ["arguments"] = new JsonObject
@@ -126,6 +128,10 @@ internal static partial class ClientProbe
             // BrowserAI's parent, so the pid its client-liveness watcher must have opened.
             ["wrapperPid"] = Environment.ProcessId,
             ["navigated"] = navigated,
+
+            // For the test's failure: a navigate that was refused says little without the init before it.
+            ["opened"] = opened.DeepClone(),
+            ["navigate"] = navigate.DeepClone(),
             ["session"] = session,
             ["why"] = "the suite exercising this call",
             ["jobPids"] = new JsonArray([.. members.Select(pid => (JsonNode)pid)]),
@@ -230,6 +236,35 @@ internal static partial class ClientProbe
         {
         }
     }
+
+    /// <summary>
+    /// Calls a tool and returns its result. A call that takes longer than the relay lets a client wait is answered with
+    /// <c>still_running</c>, and its result is fetched, as a real client does.
+    /// </summary>
+    private static async Task<JsonObject> CallAsync(StreamWriter writer, StreamReader reader, int id, JsonObject parameters)
+    {
+        var answer = await ExchangeAsync(writer, reader, id, "tools/call", parameters);
+
+        // Ids of its own, a thousand for each call. The test ends this process when it has waited long enough.
+        for (var again = 1; StillRunningUnder(answer) is { } call; again++)
+        {
+            answer = await ExchangeAsync(writer, reader, (id * 1000) + again, "tools/call", new JsonObject
+            {
+                ["name"] = SessionToolSurface.WaitForResult,
+                ["arguments"] = new JsonObject { [SessionToolSurface.CallParameter] = call },
+            });
+        }
+
+        return answer;
+    }
+
+    /// <summary>The value to fetch a call's result with, or <see langword="null"/> for an answer that is the result.</summary>
+    private static string? StillRunningUnder(JsonObject answer) =>
+        answer["result"]?["content"] is JsonArray { Count: 1 } content
+        && (string?)content[0]?["text"] is { } text
+        && text.StartsWith($$"""{"status":"{{StillRunningText.Status}}",""", StringComparison.Ordinal)
+            ? (string?)JsonNode.Parse(text)?[SessionToolSurface.CallParameter]
+            : null;
 
     /// <summary>Sends one request and reads until the answer with the same id.</summary>
     private static async Task<JsonObject> ExchangeAsync(StreamWriter writer, StreamReader reader, int id, string method, JsonNode parameters)

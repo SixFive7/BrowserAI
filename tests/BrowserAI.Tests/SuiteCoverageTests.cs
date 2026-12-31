@@ -405,6 +405,8 @@ internal sealed partial class SuiteCoverageTests
     [Test]
     public async Task AClientQuestionThatRunsOutOfTimeIsAskedOnceMoreWithALongerLimit()
     {
+        _ = Patience.KeepApart();
+
         var tool = new ScriptedRegisterAi(
             TimedOutRun,
             StatusAnswer((ClaudeId, ScriptedClaude, null), (CodexId, null, "Codex was not found on this machine.")));
@@ -414,8 +416,6 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(tool.Calls.Count).IsEqualTo(2).Because("the first ask ran out of time and the question is asked once more");
         await Assert.That(FakeRegisterAi.Option(tool.Calls[0].Arguments, "--timeout")).IsEqualTo(WholeSeconds(Registration.McpRegistrar.ToolTimeout));
         await Assert.That(tool.Calls[0].Budget).IsEqualTo(ProcessBounds.RegisterAiBudget);
-        _ = Patience.KeepApart();
-
         await Assert.That(FakeRegisterAi.Option(tool.Calls[1].Arguments, "--timeout")).IsEqualTo(WholeSeconds(SuiteEnvironment.SecondAskTimeout));
         await Assert.That(tool.Calls[1].Budget).IsEqualTo(SuiteEnvironment.SecondAskWait);
 
@@ -438,6 +438,8 @@ internal sealed partial class SuiteCoverageTests
     [Test]
     public async Task AClientQuestionWithNoAnswerCannotTellAndOneThatFindsNoClientIsAnAbsence()
     {
+        _ = Patience.KeepApart();
+
         // Out of time twice.
         var twice = new ScriptedRegisterAi(TimedOutRun, TimedOutRun);
         var outOfTime = await SuiteEnvironment.FindClientsAsync(twice);
@@ -446,8 +448,6 @@ internal sealed partial class SuiteCoverageTests
         await Assert.That(outOfTime.Claude.State).IsEqualTo(CapabilityState.Unknown);
         await Assert.That(outOfTime.Codex.State).IsEqualTo(CapabilityState.Unknown);
         await Assert.That(outOfTime.Claude.Why).Contains("asked twice");
-
-        _ = Patience.KeepApart();
 
         // Not started at all: asked once, because a longer limit does not start it either.
         var unstarted = new ScriptedRegisterAi(new Registration.ToolRun(null, string.Empty, string.Empty, TimedOut: false, Failure: "Access is denied."));
@@ -1417,7 +1417,7 @@ internal sealed partial class SuiteCoverageTests
         var before = await RegistrationReadingsAsync(profile.Path);
 
         // The entry is read from each file.
-        await Assert.That(before.Count(line => line.Contains(Ours, StringComparison.Ordinal))).IsEqualTo(2);
+        await Assert.That(before.Count(line => line.Contains(Ours, StringComparison.Ordinal))).IsEqualTo(2).Because(string.Join("\n", before));
 
         // Everything around the entry changes, in both files.
         await File.WriteAllTextAsync(claude, ClaudeConfiguration(Ours, other: "two", startups: 2));
@@ -1435,14 +1435,14 @@ internal sealed partial class SuiteCoverageTests
         var codexMoved = await RegistrationReadingsAsync(profile.Path);
 
         await Assert.That(string.Join("\n", codexMoved)).IsNotEqualTo(string.Join("\n", around));
-        await Assert.That(codexMoved.Any(line => line.Contains(Moved, StringComparison.Ordinal))).IsTrue();
+        await Assert.That(codexMoved.Any(line => line.Contains(Moved, StringComparison.Ordinal))).IsTrue().Because(string.Join("\n", codexMoved));
 
         await File.WriteAllTextAsync(claude, ClaudeConfiguration(Moved, other: "two", startups: 2));
 
         var claudeMoved = await RegistrationReadingsAsync(profile.Path);
 
         await Assert.That(string.Join("\n", claudeMoved)).IsNotEqualTo(string.Join("\n", codexMoved));
-        await Assert.That(claudeMoved.Count(line => line.Contains(Moved, StringComparison.Ordinal))).IsEqualTo(2);
+        await Assert.That(claudeMoved.Count(line => line.Contains(Moved, StringComparison.Ordinal))).IsEqualTo(2).Because(string.Join("\n", claudeMoved));
 
         // Codex reads a name between quotes as the same name, in each shape that the entry can have.
         await File.WriteAllTextAsync(
@@ -1506,7 +1506,7 @@ internal sealed partial class SuiteCoverageTests
 
         var absent = await RegistrationReadingsAsync(profile.Path);
 
-        await Assert.That(absent.Count(line => line.Contains("ABSENT", StringComparison.Ordinal))).IsEqualTo(2);
+        await Assert.That(absent.Count(line => line.Contains("ABSENT", StringComparison.Ordinal))).IsEqualTo(2).Because(string.Join("\n", absent));
     }
 
     /// <summary>
@@ -1581,27 +1581,14 @@ internal sealed partial class SuiteCoverageTests
     {
         using var profile = await ScratchDirectory.CreateAsync("clearance-path");
 
-        var tag = $"suite-path-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
-
-        await RunTheClearanceScriptAsync(
-            ["-Tag", tag],
+        var lines = await ClearanceAsync(
+            "suite-path",
+            [],
             new Dictionary<string, string?>
             {
                 ["USERPROFILE"] = profile.Path,
                 ["APPDATA"] = Path.Combine(profile.Path, "AppData", "Roaming"),
             });
-
-        string[] lines;
-
-        try
-        {
-            lines = await File.ReadAllLinesAsync(snapshot);
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
 
         var header = Array.FindIndex(lines, line => line.Contains(@"HKCU\Environment Path", StringComparison.Ordinal));
 
@@ -1730,22 +1717,7 @@ internal sealed partial class SuiteCoverageTests
     /// </summary>
     private static async Task<(string Flag, List<string> Removals)> UserPathReadingAsync(string environmentKey)
     {
-        var tag = $"suite-path-entries-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
-
-        await RunTheClearanceScriptAsync(["-Tag", tag, "-EnvironmentKey", environmentKey]);
-
-        string[] lines;
-
-        try
-        {
-            lines = await File.ReadAllLinesAsync(snapshot);
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
-
+        var lines = await ClearanceAsync("suite-path-entries", ["-EnvironmentKey", environmentKey]);
         var header = Array.FindIndex(lines, line => line == $@"--- HKCU\{environmentKey} Path, read raw ---");
         var flag = Array.FindIndex(lines, Math.Max(header, 0), line => line.StartsWith(UserPathScratchLabel, StringComparison.Ordinal));
 
@@ -1954,44 +1926,27 @@ internal sealed partial class SuiteCoverageTests
     /// </summary>
     private static async Task<(string Real, string Test, string? Removal)> SchemeReadingAsync(string classesKey)
     {
-        var tag = $"suite-scheme-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
+        var lines = await ClearanceAsync("suite-scheme", ["-ClassesKey", classesKey]);
+        var real = Array.FindIndex(lines, line => line.StartsWith("  browserai: ", StringComparison.Ordinal));
+        var test = Array.FindIndex(lines, line => line.StartsWith("  browserai-test: ", StringComparison.Ordinal));
 
-        await RunTheClearanceScriptAsync(["-Tag", tag, "-ClassesKey", classesKey]);
-
-        try
+        if (real < 0 || test < 0)
         {
-            var lines = await File.ReadAllLinesAsync(snapshot);
-
-            var test = Array.FindIndex(lines, line => line.StartsWith("  browserai-test: ", StringComparison.Ordinal));
-            var removal = test + 1 < lines.Length && lines[test + 1].StartsWith("  remove with: ", StringComparison.Ordinal) ? lines[test + 1] : null;
-
-            return (lines.Single(line => line.StartsWith("  browserai: ", StringComparison.Ordinal)), lines[test], removal);
+            throw new InvalidOperationException($"The clearance printed no reading of the folder links' scheme:\n{string.Join("\n", lines)}");
         }
-        finally
-        {
-            File.Delete(snapshot);
-        }
+
+        var removal = test + 1 < lines.Length && lines[test + 1].StartsWith("  remove with: ", StringComparison.Ordinal) ? lines[test + 1] : null;
+
+        return (lines[real], lines[test], removal);
     }
 
     /// <summary>Runs the clearance script over a classes key and returns one id's activator line.</summary>
     private static async Task<string> ActivatorReadingAsync(string classesKey, string id)
     {
-        var tag = $"suite-activator-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
+        var lines = await ClearanceAsync("suite-activator", ["-ClassesKey", classesKey]);
 
-        await RunTheClearanceScriptAsync(["-Tag", tag, "-ClassesKey", classesKey]);
-
-        try
-        {
-            var lines = await File.ReadAllLinesAsync(snapshot);
-
-            return lines.Single(line => line.StartsWith($"  {id} class ", StringComparison.Ordinal));
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
+        return lines.SingleOrDefault(line => line.StartsWith($"  {id} class ", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"The clearance printed no reading of the activator of {id}:\n{string.Join("\n", lines)}");
     }
 
     /// <summary>
@@ -2034,34 +1989,33 @@ internal sealed partial class SuiteCoverageTests
     /// </summary>
     private static async Task<List<string>> RegistrationReadingsAsync(string profile)
     {
-        var tag = $"suite-tag-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
-
         // The child's own block, so this process's environment stays as it is.
-        await RunTheClearanceScriptAsync(
-            ["-Tag", tag],
+        return RegistrationReadingsIn(await ClearanceAsync(
+            "suite-tag",
+            [],
             new Dictionary<string, string?>
             {
                 ["USERPROFILE"] = profile,
                 ["APPDATA"] = Path.Combine(profile, "AppData", "Roaming"),
-            });
-
-        try
-        {
-            return RegistrationReadingsIn(await File.ReadAllLinesAsync(snapshot));
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
+            }));
     }
 
-    /// <summary>Runs the clearance script and waits for it to end.</summary>
-    private static async Task RunTheClearanceScriptAsync(string[] arguments, IReadOnlyDictionary<string, string?>? environment = null)
+    /// <summary>Runs the clearance script, and returns the lines of the snapshot it wrote.</summary>
+    /// <remarks>
+    /// It ends with an error when one of its readings failed, and that can be a reading that the test does not ask about.
+    /// So its words go into the test's output, and only a snapshot that is not there fails here.
+    /// </remarks>
+    /// <param name="name">What the snapshot is for. It becomes a part of the file's name.</param>
+    /// <param name="arguments">The arguments besides the tag.</param>
+    /// <param name="environment">What the script's own environment has instead of this process's.</param>
+    private static async Task<string[]> ClearanceAsync(string name, string[] arguments, IReadOnlyDictionary<string, string?>? environment = null)
     {
+        var tag = $"{name}-{Guid.NewGuid():N}";
+        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
+
         var run = await ChildRunner.RunAsync(
             "pwsh",
-            ["-NoProfile", "-NonInteractive", "-File", RepositoryLayout.Script("Get-ClearanceSnapshot.ps1"), .. arguments],
+            ["-NoProfile", "-NonInteractive", "-File", RepositoryLayout.Script("Get-ClearanceSnapshot.ps1"), "-Tag", tag, .. arguments],
             RepositoryLayout.Root.FullName,
             TestDefaults.ProcessHang,
             environment);
@@ -2069,6 +2023,33 @@ internal sealed partial class SuiteCoverageTests
         if (!run.Exited)
         {
             throw new TimeoutException($"The clearance script did not exit within {TestDefaults.ProcessHang} and was terminated. It said: {run.StandardOutput}{run.StandardError}");
+        }
+
+        return await SnapshotOfAsync(run, snapshot);
+    }
+
+    /// <summary>The snapshot that a run of the clearance script wrote, which is removed once it is read.</summary>
+    private static async Task<string[]> SnapshotOfAsync(ChildRunner.Result run, string snapshot)
+    {
+        var ended = $"The clearance script ended with {run.ExitCode}. It said: {run.StandardOutput}{run.StandardError}";
+
+        if (run.ExitCode is not 0)
+        {
+            Patience.Say(ended);
+        }
+
+        if (!File.Exists(snapshot))
+        {
+            throw new InvalidOperationException($"There is no snapshot '{snapshot}'. {ended}");
+        }
+
+        try
+        {
+            return await File.ReadAllLinesAsync(snapshot);
+        }
+        finally
+        {
+            await TestFiles.RemoveAsync(snapshot);
         }
     }
 

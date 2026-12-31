@@ -135,7 +135,7 @@ internal sealed partial class SuiteCoverageTests
 
         var left = await ToolListReadingAsync(data.Path);
 
-        File.Delete(leftBehind);
+        await TestFiles.RemoveAsync(leftBehind);
 
         var gone = await ToolListReadingAsync(data.Path);
 
@@ -146,20 +146,9 @@ internal sealed partial class SuiteCoverageTests
     /// <summary>Runs the clearance script over a data root and returns its tool-list line.</summary>
     private static async Task<string> ToolListReadingAsync(string dataRoot)
     {
-        var tag = $"suite-tool-lists-{Guid.NewGuid():N}";
-        var snapshot = Path.Combine(RepositoryLayout.Root.FullName, ".work", "clearance", $"{tag}.txt");
+        var lines = await ClearanceAsync("suite-tool-lists", ["-DataRoot", dataRoot]);
 
-        await RunTheClearanceScriptAsync(["-Tag", tag, "-DataRoot", dataRoot]);
-
-        try
-        {
-            var lines = await File.ReadAllLinesAsync(snapshot);
-
-            return lines.Single(line => line.StartsWith("  keyed by a test host: ", StringComparison.Ordinal));
-        }
-        finally
-        {
-            File.Delete(snapshot);
-        }
+        return lines.SingleOrDefault(line => line.StartsWith("  keyed by a test host: ", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"The clearance printed no reading of the tool lists:\n{string.Join("\n", lines)}");
     }
 }

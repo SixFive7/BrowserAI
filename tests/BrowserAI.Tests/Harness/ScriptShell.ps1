@@ -18,7 +18,8 @@
     does not belong here.
 
     A request has an `id`, the `script`, the `folder` it starts in, and its `parameters` by
-    name. An answer has the `id`, the `exit` code, and the `output` and `error` as text.
+    name. The first line back has the `id` and `begins`, when one of the four places here is
+    free. The answer has the `id`, the `exit` code, and the `output` and `error` as text.
     Without an exit code the script did not run, and `error` says why.
 
 .PARAMETER Pipe
@@ -53,6 +54,7 @@ $answer = {
     try {
         $request = ConvertFrom-Json -InputObject $Line -AsHashtable
         $id = $request.id
+        $Answers.WriteLine((ConvertTo-Json -Compress -InputObject @{ id = $id; begins = $true }))
         $session = [runspacefactory]::CreateRunspace()
 
         try {
