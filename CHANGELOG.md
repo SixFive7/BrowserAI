@@ -420,7 +420,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 
 - 🐛 **A Firefox session, and one that acts as a phone, comes back with all its tabs on a busy PC too.**
   When the browser was slow to start, the answer could leave out a tab that came up late, or keep a blank
-  page beside them. BrowserAI waits longer for the tabs then.
+  page beside them. BrowserAI waits longer for the tabs then. When the browser does not answer in time, the
+  agent hears what BrowserAI does not know, and to look at the tabs. And when you close that blank page
+  yourself just then, BrowserAI no longer closes your first tab in its place.
 
 - 🐛 **A new session is in the list also when a virus scanner is slow to let go of its entry.**
   BrowserAI gave up after half a second, and the session was missing from the list until an agent opened
@@ -750,8 +752,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   that says why.
 
 - 🐛 **Opening a session no longer waits without end for a browser server that hangs.**
-  After five minutes the answer says so. A close that waited for it goes on, and a session that was not
-  open yet leaves its folder free.
+  After five minutes the answer says so, and what BrowserAI still waited for. A close that waited for it
+  goes on, and a session that was not open yet leaves its folder free.
 
 - 🐛 **A chat that takes a session over just as the chat before it ends keeps the browser.**
   Now and then the browser was closed under it.

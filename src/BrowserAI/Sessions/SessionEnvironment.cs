@@ -158,6 +158,12 @@ internal sealed record SessionEnvironment
         static (child, executable, ended) => executable is null ? null : BrowserExitWatch.Start(child, executable, ended);
 
     /// <summary>
+    /// Waited for by an opening that has made its answer and has not yet looked whether the session is still
+    /// open, or <c>null</c>. Only tests set it: what ends a session in that moment cannot be timed from outside.
+    /// </summary>
+    public Func<Task>? BeforeAnOpeningIsAnswered { get; init; }
+
+    /// <summary>
     /// Starts one session's <c>@playwright/mcp</c> child and completes the handshake. A seam, so
     /// that tests can run many sessions at once without node or a browser.
     /// </summary>

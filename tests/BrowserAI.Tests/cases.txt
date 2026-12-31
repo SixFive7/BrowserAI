@@ -223,7 +223,7 @@ StraySweepTests 35
 SuiteCasesTests 11
 SuiteCoverageTests 44
 SuiteTimesTests 7
-TabRestoreTests 43
+TabRestoreTests 49
 ThirdPartyNoticeTests 10
 ToastActivationTests 12
 ToastCallsTests 3

@@ -58,7 +58,10 @@ internal sealed class FakeFirefoxTabs
     /// <param name="listsBeforeTheLastTab">
     /// How many lists hold the other restored tabs before the last one comes up too.
     /// </param>
-    public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, int listsWithoutAnAddress = 0, bool blankPageFirst = true, int listsBeforeTheLastTab = 0)
+    /// <param name="blankPageGoesAtTheSelect">
+    /// Whether a person closes the blank page in the browser's window just before the first select arrives.
+    /// </param>
+    public FakeFirefoxTabs(IReadOnlyList<(string Title, string Url)> reopened, int listsBeforeTheRestore = 1, IReadOnlyCollection<string>? errorPages = null, int listsWithoutAnAddress = 0, bool blankPageFirst = true, int listsBeforeTheLastTab = 0, bool blankPageGoesAtTheSelect = false)
     {
         ArgumentNullException.ThrowIfNull(reopened);
 
@@ -68,7 +71,10 @@ internal sealed class FakeFirefoxTabs
         _errorPages = [.. errorPages ?? []];
         _blankPageFirst = blankPageFirst;
         _listsBeforeTheLastTab = listsBeforeTheLastTab;
+        _blankPageGoesAtTheSelect = blankPageGoesAtTheSelect;
     }
+
+    private bool _blankPageGoesAtTheSelect;
 
     private readonly int _listsBeforeTheLastTab;
 
@@ -180,6 +186,13 @@ internal sealed class FakeFirefoxTabs
             var before = List();
 
             _actions.Add(index is { } at ? $"{action} {at.ToString(CultureInfo.InvariantCulture)}" : action);
+
+            if (action is "select" && _blankPageGoesAtTheSelect)
+            {
+                _blankPageGoesAtTheSelect = false;
+                _tabs.RemoveAt(0);
+                _current = 0;
+            }
 
             switch (action)
             {

@@ -317,7 +317,7 @@ internal sealed partial class LiveSession
     }
 
     /// <summary>Whether a close's cause is a browser that ended with nobody asking.</summary>
-    private static bool EndedWithNobodyAsking(SessionCloseCause cause) =>
+    internal static bool EndedWithNobodyAsking(SessionCloseCause cause) =>
         cause is SessionCloseCause.BrowserCrashed or SessionCloseCause.BrowserEnded or SessionCloseCause.WindowClosed or SessionCloseCause.ServerEnded;
 
     /// <summary>

@@ -81,6 +81,9 @@ internal sealed class SessionOpening(
         using var limit = new CancellationTokenSource(SessionTimes.BrowserStartCap, _environment.Clock);
         using var untilOpen = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
 
+        // What the answer names when that limit runs out: the servers may have answered all that was asked before.
+        var waitsFor = "the browser to say what it calls itself";
+
         try
         {
             // The session's log is opened before the lock is taken, so that taking the lock is
@@ -130,6 +133,7 @@ internal sealed class SessionOpening(
                 && !await DeviceTabs.AreKeptAsync(config.ProfileDirectory).ConfigureAwait(false)
                 && await browsers.TheBrowserIsInstalledAsync(request.Browser).ConfigureAwait(false))
             {
+                waitsFor = "the browser that prepares the tabs of a phone or a tablet";
                 await DeviceTabs.KeepAsync(_environment, location, logging, ChildRequestIdPrefix(location), untilOpen.Token).ConfigureAwait(false);
             }
 
@@ -166,6 +170,8 @@ internal sealed class SessionOpening(
                     ? driving.RelayAsync(notification, token)
                     : ValueTask.CompletedTask;
 
+            waitsFor = "the browser server to start";
+
 #pragma warning disable CA2000
             child = await _environment.ConnectChild(
                 options,
@@ -177,6 +183,7 @@ internal sealed class SessionOpening(
             // `tools/list` is answered from the list compiled into this binary, so a child that
             // lists anything else is a broken install and the session does not open. Asked before
             // any call: no page exists yet, so none of a page's own tools can be in the answer.
+            waitsFor = "the browser server to list its tools";
             await _environment.UpstreamTools.CheckSessionChildAsync(child, location.FullPath, untilOpen.Token).ConfigureAwait(false);
 
             // Ends the notice of a broken install, once a later session's child lists the right
@@ -214,6 +221,7 @@ internal sealed class SessionOpening(
             // a call that ends here has opened nothing.
             while (_live.TryGetValue(location.Key, out var going))
             {
+                waitsFor = "the end of the browser that was open in this folder before";
                 await going.Released.WaitAsync(untilOpen.Token).ConfigureAwait(false);
             }
 
@@ -314,16 +322,22 @@ internal sealed class SessionOpening(
                     started is { } start ? [.. notes, start.Note] : notes,
                     closing: settings.Headed ? SettingsHoldBack.HeadedHint : null).ConfigureAwait(false);
 
-            // Its browser server can have ended since it was published, and nothing else asks for that here.
-            if (!startTheBrowser && session.Child.ChildHasGone)
+            if (_environment.BeforeAnOpeningIsAnswered is { } hold)
+            {
+                await hold().ConfigureAwait(false);
+            }
+
+            // Its browser server can have ended since it was published or since its browser started, and nothing else
+            // asks for that here.
+            if (session.Child.ChildHasGone)
             {
                 await session.RecordTheServerEndedAsync().ConfigureAwait(false);
             }
 
-            // Nor is one that another call has closed since it was published. Where this call starts the
-            // browser, such a close waits for the start and comes after it. Asked last, because the answer
-            // is made from the disk, and that takes a while.
-            if (!startTheBrowser && !answer.IsError && session.Ended is { } closed)
+            // Nor is one that has been closed since. Where this call starts the browser, a close that somebody asked for
+            // waits for the start and comes after it, so there only an end that nobody asked for counts. Asked last,
+            // because the answer is made from the disk, and that takes a while.
+            if (!answer.IsError && session.Ended is { } closed && (!startTheBrowser || LiveSession.EndedWithNobodyAsking(closed.Cause)))
             {
                 session.NoticeGiven = noticeGiven;
                 answer = new ToolOutcome(ClosedBeforeTheAnswer(location.FullPath, CloseReasons.Of(closed, connection), notes), IsError: true);
@@ -377,7 +391,7 @@ internal sealed class SessionOpening(
         }
         catch (OperationCanceledException) when (!handedOver && limit.IsCancellationRequested)
         {
-            return await didNotStartAsync(new TimeoutException($"The browser server gave no answer for {SessionErrors.Duration(SessionTimes.BrowserStartCap)}.")).ConfigureAwait(false);
+            return await didNotStartAsync(new TimeoutException($"The opening was not done after {SessionErrors.Duration(SessionTimes.BrowserStartCap)}, and BrowserAI still waited for {waitsFor}.")).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -524,9 +538,9 @@ internal sealed class SessionOpening(
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                TabRestoreLog.NoAnswer(session.Logger, session.Location.FullPath, SessionTimes.BrowserStartCap);
+                TabRestoreLog.OutOfTime(session.Logger, session.Location.FullPath, session.BrowserWasSeenUp, SessionTimes.BrowserStartCap);
 
-                return TabRestore.NoAnswer;
+                return TabRestore.OutOfTime(session.BrowserWasSeenUp);
             }
         }
     }

@@ -6,7 +6,6 @@ using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests;
 
@@ -125,31 +124,60 @@ internal sealed class DeadChildTests
     }
 
     /// <summary>
-    /// A resume writes the session into the list before it answers, and that waits for a program that has the entry open. A
-    /// browser server that ends in that time leaves nothing that is ready.
+    /// A resume writes the session into the list before it answers and reads what it says from the disk, and both can wait
+    /// for another program. A browser server that ends in that time leaves nothing that is ready.
     /// </summary>
     [Test]
     public async Task AResumeWhoseChildEndsBeforeItIsAnsweredDoesNotSayThatTheSessionIsReady()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
-        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
+        var made = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holds = false;
 
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+
+        // Held by a signal, because no file that a test holds keeps an opening for as long as a busy PC may need to notice
+        // the end of a server.
+        await using var rig = await SessionHostRig.StartAsync(sessions, environment => environment with
+        {
+            BeforeAnOpeningIsAnswered = () =>
+            {
+                if (!Volatile.Read(ref holds))
+                {
+                    return Task.CompletedTask;
+                }
+
+                _ = made.TrySetResult();
+                return goOn.Task;
+            },
+        });
+
+        var client = await rig.ConnectAsync("a client whose browser server ends before the answer");
         var path = SessionPath.For(Path.Combine(sessions.Root, "ends-before-the-answer"));
 
-        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Init, OpeningOf(SessionToolSurface.Init, path.FullPath)))["isError"]).IsNotEqualTo(true);
-        _ = await CallAsync(rig, SessionToolSurface.Close, new JsonObject { ["session"] = path.FullPath, ["why"] = "the suite closing it, so that a resume starts a new server" });
+        await Assert.That((bool?)(await client.CallAsync(SessionToolSurface.Init, OpeningOf(SessionToolSurface.Init, path.FullPath)))["isError"]).IsNotEqualTo(true);
+        _ = await client.CallAsync(SessionToolSurface.Close, new JsonObject { ["session"] = path.FullPath, ["why"] = "the suite closing it, so that a resume starts a new server" });
 
-        var first = rig.Host.Sessions.Find(path.FullPath);
-        var entry = Path.Combine(new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).Root, path.IndexKey);
-        Task<JsonObject> resuming;
+        Volatile.Write(ref holds, true);
 
-        await using (await TestFiles.OpenAloneAsync(entry, FileAccess.Read))
+        var resuming = client.CallAsync(SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
+
+        try
         {
-            resuming = CallAsync(rig, SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
+            await made.Task.WaitAsync(TestDefaults.InProcessHang);
 
-            await WaitUntilAsync(() => rig.Host.Sessions.Find(path.FullPath) is { } opened && opened != first, "the resume never published the session");
+            // Everything that the opening asks before is over, and its server was there all that time.
+            var server = rig.Host.Sessions.Find(path.FullPath)!.Child;
+
+            await Assert.That(server.ChildHasGone).IsFalse();
             await sessions.SessionChildren[^1].DisposeAsync();
-            await WaitUntilTheServerCountsAsGoneAsync(rig, path.FullPath);
+            await WaitUntilAsync(() => server.ChildHasGone, "the end of the browser server was never noticed");
+            await Assert.That(resuming.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            Volatile.Write(ref holds, false);
+            goOn.SetResult();
         }
 
         var resumed = await resuming.WaitAsync(TestDefaults.InProcessHang);
@@ -159,7 +187,7 @@ internal sealed class DeadChildTests
         await Assert.That(TextOf(resumed)).DoesNotContain("Session ready");
 
         // The control: with a browser server that stays, the same resume opens it.
-        var opens = await CallAsync(rig, SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
+        var opens = await client.CallAsync(SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
 
         await Assert.That((bool?)opens["isError"]).IsNotEqualTo(true).Because(TextOf(opens));
     }
