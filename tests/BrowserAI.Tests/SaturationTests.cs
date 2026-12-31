@@ -90,11 +90,7 @@ internal sealed partial class SaturationTests
 
             // 1. Every relay answered.
 
-            var broken = reports.Where(report => report.Failure is not null)
-                .Select(report => $"peer {report.Index.ToString(CultureInfo.InvariantCulture)}: {report.Failure}")
-                .ToList();
-
-            await Assert.That(string.Join(Environment.NewLine + Environment.NewLine, broken)).IsEmpty();
+            await Assert.That(FailuresOf(reports)).IsEmpty();
             await Assert.That(reports.Length).IsEqualTo(Processes);
 
             // 2. Every session belongs to exactly one relay, and the background holds it.
@@ -376,6 +372,42 @@ internal sealed partial class SaturationTests
     ];
 
     /// <summary>
+    /// A close that fails leaves a browser that works, and so does a resume that finds the session open. Neither browser
+    /// came back, and the report names the peer and what BrowserAI said.
+    /// </summary>
+    /// <param name="closes">What the close answers, or nothing for a close that closed the browser.</param>
+    /// <param name="resumes">What the resume answers.</param>
+    /// <param name="failure">What the report says, or nothing.</param>
+    [Test]
+    [Arguments(null, "Session ready.", null)]
+    [Arguments("this close went wrong", "Session ready.", "peer 7: browserai_close did not close the browser: this close went wrong")]
+    [Arguments(null, "The session is already live, so nothing changed", "peer 7: browserai_resume found the session open after browserai_close: The session is already live, so nothing changed")]
+    public async Task APeerWhoseBrowserNeverWentAwayIsReported(string? closes, string resumes, string? failure)
+    {
+        static JsonObject answer(string text, bool isError = false) => new()
+        {
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+            ["isError"] = isError,
+        };
+
+        var why = await Peer.WhyItsBrowserDidNotComeBackAsync(
+            (tool, _) => Task.FromResult(tool switch
+            {
+                SessionToolSurface.Close => answer(closes ?? SessionAnswers.ClosedByTheAgent, isError: closes is not null),
+                SessionToolSurface.Resume => answer(resumes),
+                _ => answer("the page answered"),
+            }),
+            "a session");
+
+        await Assert.That(FailuresOf([new PeerReport { Index = 7, ProcessId = 0, ProcessCreated = 0, Session = "a session", LaunchesABrowser = true, Failure = why }])).IsEqualTo(failure ?? string.Empty);
+    }
+
+    private static string FailuresOf(IEnumerable<PeerReport> reports) =>
+        string.Join(
+            Environment.NewLine + Environment.NewLine,
+            reports.Where(static report => report.Failure is not null).Select(static report => $"peer {report.Index.ToString(CultureInfo.InvariantCulture)}: {report.Failure}"));
+
+    /// <summary>
     /// The clean-up takes only the instance directories this run's background made while it lived:
     /// nothing of a later or an earlier process with the same pid, and nothing of another pid.
     /// </summary>
@@ -652,51 +684,9 @@ internal sealed partial class SaturationTests
                     return report with { Failure = $"browserai_init was refused: {report.InitText}" };
                 }
 
-                if (LaunchesABrowser)
+                if (LaunchesABrowser && await WhyItsBrowserDidNotComeBackAsync(callAsync, Session) is { } failure)
                 {
-                    var navigated = await client.RoundTripAsync("tools/call", new JsonObject
-                    {
-                        ["name"] = "browser_navigate",
-                        ["arguments"] = new JsonObject { ["url"] = SliceRun.TargetUrl, ["session"] = Session, ["why"] = "the suite exercising this call" },
-                    });
-
-                    if ((bool?)navigated["isError"] is true)
-                    {
-                        return report with { Failure = $"browser_navigate was refused: {LinesOf(navigated)}" };
-                    }
-
-                    // Close, resume, then launch again: a session whose browser cannot come back has been
-                    // broken by the close. Every call is refused between the close and the resume.
-                    _ = await client.RoundTripAsync("tools/call", new JsonObject
-                    {
-                        ["name"] = SessionToolSurface.Close,
-                        ["arguments"] = new JsonObject { ["session"] = Session, ["why"] = "the suite exercising this call" },
-                    });
-
-                    var resumed = await LongIdle.OpenAsync(callAsync, SessionToolSurface.Resume, new JsonObject
-                    {
-                        ["directory"] = Session,
-                        ["why"] = "the suite resuming after its own close",
-                        ["headed"] = false,
-                        ["transcript"] = false,
-                        ["captureNetwork"] = false,
-                    });
-
-                    if ((bool?)resumed["isError"] is true)
-                    {
-                        return report with { Failure = $"browserai_resume was refused after browserai_close: {LinesOf(resumed)}" };
-                    }
-
-                    var again = await client.RoundTripAsync("tools/call", new JsonObject
-                    {
-                        ["name"] = "browser_navigate",
-                        ["arguments"] = new JsonObject { ["url"] = SliceRun.TargetUrl, ["session"] = Session, ["why"] = "the suite exercising this call" },
-                    });
-
-                    if ((bool?)again["isError"] is true)
-                    {
-                        return report with { Failure = $"the browser did not come back after browserai_close and browserai_resume: {LinesOf(again)}" };
-                    }
+                    return report with { Failure = failure };
                 }
 
                 // Read while everything is up.
@@ -717,6 +707,57 @@ internal sealed partial class SaturationTests
             }
 
             Task<JsonObject> callAsync(string tool, JsonObject arguments) => CallAsync(client, tool, arguments);
+        }
+
+        /// <summary>
+        /// Launches a browser, closes it, resumes and launches it again. A session whose browser cannot come back has been
+        /// broken by the close. Returns why that failed, or <see langword="null"/>.
+        /// </summary>
+        /// <param name="call">Makes one call of a tool.</param>
+        /// <param name="session">The session.</param>
+        public static async Task<string?> WhyItsBrowserDidNotComeBackAsync(Func<string, JsonObject, Task<JsonObject>> call, string session)
+        {
+            var navigated = await call("browser_navigate", new JsonObject { ["url"] = SliceRun.TargetUrl, ["session"] = session, ["why"] = "the suite exercising this call" });
+
+            if ((bool?)navigated["isError"] is true)
+            {
+                return $"browser_navigate was refused: {LinesOf(navigated)}";
+            }
+
+            // A browser that is still open answers all that comes after this as well as one that came back.
+            var closed = await call(SessionToolSurface.Close, new JsonObject { ["session"] = session, ["why"] = "the suite exercising this call" });
+            var said = LinesOf(closed);
+
+            // On a PC as busy as this one a browser can need longer than BrowserAI waits for it, and is ended then.
+            if ((bool?)closed["isError"] is true || said is not (SessionAnswers.ClosedByTheAgent or SessionAnswers.ClosedWhenTheCapRanOut))
+            {
+                return $"browserai_close did not close the browser: {said}";
+            }
+
+            var resumed = await LongIdle.OpenAsync(call, SessionToolSurface.Resume, new JsonObject
+            {
+                ["directory"] = session,
+                ["why"] = "the suite resuming after its own close",
+                ["headed"] = false,
+                ["transcript"] = false,
+                ["captureNetwork"] = false,
+            });
+
+            if ((bool?)resumed["isError"] is true)
+            {
+                return $"browserai_resume was refused after browserai_close: {LinesOf(resumed)}";
+            }
+
+            if (LinesOf(resumed).Contains("The session is already live", StringComparison.Ordinal))
+            {
+                return $"browserai_resume found the session open after browserai_close: {LinesOf(resumed)}";
+            }
+
+            var again = await call("browser_navigate", new JsonObject { ["url"] = SliceRun.TargetUrl, ["session"] = session, ["why"] = "the suite exercising this call" });
+
+            return (bool?)again["isError"] is true
+                ? $"the browser did not come back after browserai_close and browserai_resume: {LinesOf(again)}"
+                : null;
         }
 
         /// <summary>

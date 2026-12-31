@@ -54,7 +54,7 @@ DeadChildTests 10
 DedicatedThreadTests 9
 DestroyBesideALookTests 14
 DestroyGuardTests 2
-DeviceTests 31
+DeviceTests 32
 DirectStdioClientTransportTests 10
 DocumentationLinkTests 21
 DocumentedSymbolTests 16
@@ -178,7 +178,7 @@ RunOptionTests 21
 SafeModeKeyTests 1
 SafeModeWatchTests 4
 SandboxFlagTests 3
-SaturationTests 3
+SaturationTests 6
 ScratchReclaimTests 2
 ScreenshotLimitTests 8
 ScriptShellTests 4
@@ -195,7 +195,7 @@ SessionListTests 12
 SessionLockTests 36
 SessionLogTests 10
 SessionLogTextTests 12
-SessionLookTests 16
+SessionLookTests 17
 SessionPathTests 5
 SessionPlaceTests 27
 SessionPolicyTests 12

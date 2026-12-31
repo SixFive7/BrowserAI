@@ -317,7 +317,10 @@ internal sealed partial class ProvisioningTests
         await Assert.That(clock.GetElapsedTime(0)).IsGreaterThanOrEqualTo((cap - TimeSpan.FromTicks(ManualClock.OneTick)) * UnboundedPolls);
     }
 
-    /// <summary>An install that stops writing is stopped at the first poll after the cap, and at no other.</summary>
+    /// <summary>
+    /// An install that stops writing is stopped at the first poll after ten minutes, and at no other. The program's own cap
+    /// decides here: with a longer one a person would look at a download that stands still for all that time.
+    /// </summary>
     [Test]
     public async Task TheStallCapFiresOnTheFirstPollAfterTheBudgetPassesWithNoBytes()
     {
@@ -339,7 +342,6 @@ internal sealed partial class ProvisioningTests
             log,
             new ProvisioningTimers
             {
-                StallCap = cap,
                 ExtractionCap = TimeSpan.FromDays(3_650),
                 Poll = TimeSpan.FromMinutes(1),
 
@@ -354,11 +356,11 @@ internal sealed partial class ProvisioningTests
             {
                 var poll = Interlocked.Increment(ref polls);
 
-                // One tick short of the cap while it works and one tick past it after, so the first silent poll
-                // is the first at which the detector may fire.
-                clock.Advance(poll <= Moving
-                    ? cap - TimeSpan.FromTicks(ManualClock.OneTick)
-                    : cap + TimeSpan.FromTicks(ManualClock.OneTick));
+                // One tick short of the cap while it works, and also at the first silent poll, at which nothing may happen
+                // yet. The second silent poll is one tick past the cap, and any after that comes too late.
+                clock.Advance(poll is Moving + 2
+                    ? TimeSpan.FromTicks(ManualClock.OneTick * 2)
+                    : cap - TimeSpan.FromTicks(ManualClock.OneTick));
 
                 return poll <= Moving ? poll : previous;
             },
@@ -370,7 +372,7 @@ internal sealed partial class ProvisioningTests
         await Assert.That(status.Detail).Contains("wrote nothing at all under");
         await Assert.That(started!.WasStopped).IsTrue();
 
-        await Assert.That(Volatile.Read(ref polls)).IsEqualTo(Moving + 1);
+        await Assert.That(Volatile.Read(ref polls)).IsEqualTo(Moving + 2);
     }
 
     /// <summary>What a waiting browser call says meanwhile gives the bytes, the measured total and a rate.</summary>

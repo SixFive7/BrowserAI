@@ -113,9 +113,16 @@ internal sealed partial class ActionLimitTests
         await Assert.That(said).Contains($"Timeout {(int)SessionTimes.ActionLimit.TotalMilliseconds}ms exceeded");
 
         // Nothing was pressed, and the answer does not say that something may have been.
-        await Assert.That(said).DoesNotContain(UnfinishedAction.Text);
+        await Assert.That(NotesIn(said)).IsEqualTo((0, 0)).Because(said);
         await Assert.That(await open.TitleAsync()).DoesNotContain("pressed");
     }
+
+    /// <summary>
+    /// How often an answer says that the action may have been done, and how often to look at the page first. Counted in
+    /// words of this test's own, because an agent that misses either one presses "Pay" twice.
+    /// </summary>
+    private static (int MayBeDone, int LookFirst) NotesIn(string said) =>
+        (said.Split("this may have been done all the same").Length - 1, said.Split("Look at the page before you do it again").Length - 1);
 
     [Test]
     [Property("Ring", "Browser")]
@@ -127,13 +134,32 @@ internal sealed partial class ActionLimitTests
     {
         await using var open = await OpenAsync(browser, button);
 
-        var late = await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = $"#{button}" }));
-        var said = LinesOf(late);
+        var began = Stopwatch.StartNew();
 
-        await Assert.That((bool?)late["isError"]).IsTrue().Because(said);
-        await Assert.That(said).StartsWith("### Error\nTimeoutError: ");
-        await Assert.That(said).EndsWith(UnfinishedAction.Text);
-        await Assert.That(await open.TitleAsync()).Contains($"{button} pressed");
+        while (true)
+        {
+            var late = await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = $"#{button}" }));
+            var said = LinesOf(late);
+
+            await Assert.That((bool?)late["isError"]).IsTrue().Because(said);
+            await Assert.That(said).StartsWith("### Error\nTimeoutError: ");
+
+            var pressed = (await open.TitleAsync()).Contains($"{button} pressed", StringComparison.Ordinal);
+
+            // A PC that is very busy can use up the whole limit before the press. The answer is right to have no note then,
+            // and a new page is tried.
+            if (NotesIn(said) is (0, 0) && !pressed && began.Elapsed < TestDefaults.BrowserHang)
+            {
+                Patience.AskedAgain("a click on a button that keeps its page busy", SessionTimes.ActionLimit);
+                _ = await CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
+                continue;
+            }
+
+            await Assert.That(NotesIn(said)).IsEqualTo((1, 1)).Because(said);
+            await Assert.That(said).EndsWith(UnfinishedAction.Text);
+            await Assert.That(pressed).IsTrue().Because("the page never said that its button was pressed");
+            return;
+        }
     }
 
     /// <summary>The note alone, over answers as Playwright writes them.</summary>
@@ -177,6 +203,18 @@ internal sealed partial class ActionLimitTests
             (Click, "### Error\nError: something\n" + Reached, true, false),
             (Click, Reached, false, false),
         ];
+
+        // An action that still looked for its target. The log of a mouse tool shows that nothing was pressed, and a field can
+        // have its text all the same.
+        const string Waiting = RanOut + "  - waiting for locator('#gone')\n";
+
+        string[] mouse = ["browser_click", "browser_drag", "browser_drop"];
+        string[] fields = ["browser_type", "browser_fill_form", "browser_select_option"];
+
+        answers = [.. answers, .. mouse.Select(static tool => (tool, Waiting, true, false)), .. fields.Select(static tool => (tool, Waiting, true, true))];
+
+        // The words, which every answer below is compared with.
+        await Assert.That(NotesIn(UnfinishedAction.Text)).IsEqualTo((1, 1));
 
         foreach (var (tool, said, isError, noted) in answers)
         {

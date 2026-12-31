@@ -191,7 +191,11 @@ internal sealed class SessionPlaceTests
         // And one that lies where its record says, as every session does whose index entry was lost.
         var unlisted = await SessionFolders.PlantAsync(Path.Combine(sessions.Root, "unlisted"));
 
+        // The resume puts it back in the list. Nothing here writes it, or the test would show its own write.
+        await Assert.That(index.Knows(unlisted)).IsFalse();
         _ = await ThroughAsync(rig, SessionToolSurface.Resume, Resume(unlisted.FullPath));
+        await Assert.That(index.Knows(unlisted)).IsTrue().Because("a resume of a closed session left it out of the index");
+        await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root }))).Contains(unlisted.FullPath);
     }
 
     /// <summary>One answer carries both reasons, or the call that is sent again would be held back a second time.</summary>

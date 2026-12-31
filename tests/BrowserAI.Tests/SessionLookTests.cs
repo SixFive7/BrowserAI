@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
@@ -652,9 +653,10 @@ internal sealed class SessionLookTests
             {
                 await taken.DisposeAsync();
             }
-            else if (opened.Outcome is SessionLockOutcome.Unreadable && Stopwatch.GetElapsedTime(asked) >= SessionTimes.RecordReopenPatience)
+            else if (ItsRecordCouldNotBeRead(opened, path) && Stopwatch.GetElapsedTime(asked) >= SessionTimes.RecordReopenPatience)
             {
                 // It tried for as long as it may. On a busy PC two of its tries can be that far apart.
+                await TestContext.Current!.OutputWriter.WriteLineAsync($"round {round}, the opening: {opened.Message}");
                 Patience.AskedAgain("the opening of a session whose record could not be opened", SessionTimes.RecordReopenPatience);
                 openedTooLate++;
             }
@@ -676,6 +678,44 @@ internal sealed class SessionLookTests
         var without = await LooksWithoutARowAsync(took, rig);
 
         await Assert.That(string.Join("\n", looked.Concat(without).Order(StringComparer.Ordinal))).IsEqualTo(string.Join("\n", took.Keys.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// Whether an opening was refused because it could not read the session's record, which is all that a look beside it
+    /// can cause. A folder or a record that it could not write is a fault, however long that took.
+    /// </summary>
+    private static bool ItsRecordCouldNotBeRead(SessionLockResult opened, SessionPath path) =>
+        opened.Outcome is SessionLockOutcome.Unreadable && opened.Message.StartsWith($"'{path.DataFile}' is there and BrowserAI could not read it: ", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The test above passes over an opening that could not read the record in time, and over no other. Both refusals have
+    /// the same outcome.
+    /// </summary>
+    [Test]
+    public async Task OnlyAnOpeningThatCouldNotReadTheRecordCountsAsOneThatCameTooLate()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("look-refusals");
+        var request = new SessionLockRequest { Browser = "chromium", Purpose = "refused" };
+        var written = SessionPath.For(Path.Combine(scratch.Path, "cannot-be-written"));
+        var read = await SessionFolders.PlantAsync(Path.Combine(scratch.Path, "cannot-be-read"));
+
+        SessionFolders.Create(written);
+
+        // SQLite makes a file beside the record to read it, and the lock file is a new one each time.
+        foreach (var path in new[] { written, read })
+        {
+            SessionLockResult refused;
+
+            using (DirectoryDenial.Apply(path.FullPath, FileSystemRights.CreateFiles, InheritanceFlags.None, PropagationFlags.None))
+            {
+                refused = await SessionLock.TryAcquireAsync(path, request, NullLogger.Instance);
+            }
+
+            await refused.Acquired.DisposeIfTakenAsync();
+            await Assert.That(refused.Outcome).IsEqualTo(SessionLockOutcome.Unreadable);
+            await Assert.That(ItsRecordCouldNotBeRead(refused, path)).IsEqualTo(path == read).Because(refused.Message);
+            await Assert.That(refused.Message.Contains($"BrowserAI could not write '{path.LockFile}'", StringComparison.Ordinal)).IsEqualTo(path == written).Because(refused.Message);
+        }
     }
 
     /// <summary>

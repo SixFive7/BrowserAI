@@ -3,6 +3,7 @@
 
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -355,14 +356,81 @@ internal sealed partial class DeviceTests
     }
 
     /// <summary>
-    /// Resumes, and asks again while the answer is that a time of Playwright ran out. A phone's resume drives a page of
-    /// Chromium in a browser that has only just started, and on a very busy PC that takes longer than Playwright allows.
+    /// A resume of a phone is asked for again only when Playwright's time ran out while its tabs were prepared, and not
+    /// for ever: a browser that never gets that far is a fault, however busy the PC is.
     /// </summary>
-    private static async Task<JsonObject> ResumeOkAsync(RawStdioClient client, JsonObject arguments)
+    [Test]
+    public async Task AResumeOfAPhoneIsAskedForAgainForThatOneReasonAndNotForEver()
     {
-        while (true)
+        _ = Patience.KeepApart();
+
+        static JsonObject refusal(string why) => new()
         {
-            var answer = await CallAsync(client, SessionToolSurface.Resume, arguments.DeepClone().AsObject());
+            ["isError"] = true,
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = SessionErrors.BrowserRuntimeDidNotStart(@"C:\phone", why) }),
+        };
+
+        const string RanOut = "TimeoutError: page.goto: Timeout 30000ms exceeded.";
+
+        var notPrepared = refusal(SessionErrors.TabsOfADeviceNotKept(RanOut));
+        var opened = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "Session ready." }) };
+        var asked = 0;
+
+        await Assert.That(await ResumeOkAsync(() => Task.FromResult(asked++ is 0 ? notPrepared : opened), static () => string.Empty, new ManualClock())).IsSameReferenceAs(opened);
+        await Assert.That(asked).IsEqualTo(2);
+
+        // Each one uses up a third of the limit here, so the third is the last.
+        var clock = new ManualClock();
+
+        asked = 0;
+
+        var never = await Assert.ThrowsAsync<InvalidOperationException>(() => ResumeOkAsync(
+            () =>
+            {
+                asked++;
+                clock.Advance(TestDefaults.BrowserHang / 3);
+                return Task.FromResult(notPrepared);
+            },
+            static () => "what the program wrote",
+            clock));
+
+        await Assert.That(asked).IsEqualTo(3);
+        await Assert.That(never!.Message).Contains("refused 3x").And.Contains(RanOut).And.Contains("what the program wrote");
+
+        // The same words about something else: no other step of a resume is asked for again.
+        asked = 0;
+
+        var other = await Assert.ThrowsAsync<InvalidOperationException>(() => ResumeOkAsync(
+            () =>
+            {
+                asked++;
+                return Task.FromResult(refusal(RanOut));
+            },
+            static () => string.Empty,
+            new ManualClock()));
+
+        await Assert.That(asked).IsEqualTo(1);
+        await Assert.That(other!.Message).Contains(RanOut);
+    }
+
+    private static Task<JsonObject> ResumeOkAsync(RawStdioClient client, JsonObject arguments) =>
+        ResumeOkAsync(() => CallAsync(client, SessionToolSurface.Resume, arguments.DeepClone().AsObject()), client.StandardErrorSoFar, TimeProvider.System);
+
+    /// <summary>
+    /// Resumes, and asks again while the answer is that a time of Playwright ran out as the tabs were prepared. That drives
+    /// a page of Chromium in a browser that has only just started, and on a very busy PC it takes longer than Playwright
+    /// allows. All of it together gets <see cref="TestDefaults.BrowserHang"/>.
+    /// </summary>
+    /// <param name="ask">Makes the resume once.</param>
+    /// <param name="written">What the program wrote about it, for the failure.</param>
+    /// <param name="clock">What the limit is counted on.</param>
+    private static async Task<JsonObject> ResumeOkAsync(Func<Task<JsonObject>> ask, Func<string> written, TimeProvider clock)
+    {
+        var began = clock.GetTimestamp();
+
+        for (var asked = 1; ; asked++)
+        {
+            var answer = await ask();
 
             if ((bool?)answer["isError"] is not true)
             {
@@ -371,17 +439,18 @@ internal sealed partial class DeviceTests
 
             var refused = LinesOf(answer);
 
-            if (PlaywrightsTimeRanOut().Match(refused) is not { Success: true } ranOut)
+            if (PreparingRanOut().Match(refused) is not { Success: true } ranOut || clock.GetElapsedTime(began) >= TestDefaults.BrowserHang)
             {
-                throw new InvalidOperationException($"The resume was refused: {refused}{Environment.NewLine}{client.StandardErrorSoFar()}");
+                throw new InvalidOperationException($"The resume was refused {asked.ToString(CultureInfo.InvariantCulture)}x, the last time with: {refused}{Environment.NewLine}{written()}");
             }
 
             Patience.AskedAgain($"{SessionToolSurface.Resume} of a phone", $"{ranOut.Groups["limit"].Value} ms");
         }
     }
 
-    [GeneratedRegex(@"Timeout (?<limit>\d+)ms exceeded")]
-    private static partial Regex PlaywrightsTimeRanOut();
+    /// <summary>The refusal of <see cref="SessionErrors.TabsOfADeviceNotKept"/>, with Playwright's own words for a time that ran out.</summary>
+    [GeneratedRegex(@"The session's tabs could not be prepared for a browser that acts as a phone or a tablet \([^\n]*Timeout (?<limit>\d+)ms exceeded")]
+    private static partial Regex PreparingRanOut();
 
     /// <summary>
     /// The addresses of the tabs that the browser brought back. A resume whose tabs were not all up within its wait
@@ -389,7 +458,9 @@ internal sealed partial class DeviceTests
     /// </summary>
     private static IEnumerable<string> ReopenedOf(IReadOnlyList<UpstreamTab> listed, string resumed)
     {
-        var closedNothing = resumed.Contains("Nothing was closed, so the tabs are:", StringComparison.Ordinal)
+        var closedNothing = resumed.Contains("BrowserAI closed nothing", StringComparison.Ordinal)
+            || resumed.Contains("BrowserAI asked the browser to close the blank page", StringComparison.Ordinal)
+            || resumed.Contains("BrowserAI got no new list of its tabs in time", StringComparison.Ordinal)
             || resumed.Contains("no tab of the session's last run had come up after", StringComparison.Ordinal);
 
         if (!closedNothing || listed is not [{ Url: "about:blank" }, ..])
