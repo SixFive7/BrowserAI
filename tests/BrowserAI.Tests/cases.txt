@@ -157,7 +157,7 @@ RecordAtItsLimitTests 5
 RecordWithoutASessionTests 32
 RegisterAiPayloadTests 6
 RegisterAiTests 22
-RegistrationBudgetTests 18
+RegistrationBudgetTests 21
 RegistrationPassLockTests 30
 RegistrationTests 36
 ReinstallBrowserTests 60

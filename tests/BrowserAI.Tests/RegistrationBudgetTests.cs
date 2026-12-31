@@ -364,10 +364,34 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(RegistrationBudget.UninstallPassWaitAfter(TimeSpan.Zero)).IsGreaterThan(RegistrationBudget.Unbounded.Wait);
 
         // RegisterAI is always told to answer before BrowserAI stops waiting for it.
-        foreach (var budget in new[] { RegistrationBudget.Unbounded, RegistrationBudget.Install, RegistrationBudget.Uninstall, RegistrationBudget.ForUninstallAfter(ProcessBounds.BackgroundStopBound / 2), RegistrationBudget.ForInstallAfter(RegistrationBudget.InstallPassWait / 2) })
+        foreach (var budget in new[] { RegistrationBudget.Unbounded, RegistrationBudget.Install, RegistrationBudget.Uninstall, RegistrationBudget.ForUninstallAfter(ProcessBounds.BackgroundStopBound / 2), RegistrationBudget.ForInstallAfter(ProcessBounds.VelopackInstallHookLimit / 3) })
         {
             await Assert.That(budget.Timeout).IsLessThan(budget.Wait).Because(budget.ToString());
         }
+    }
+
+    /// <summary>
+    /// What Windows takes to start RegisterAI comes out of the run's budget: on a busy PC that is seconds, and Velopack ends
+    /// the hook at the same moment whatever took so long.
+    /// </summary>
+    /// <param name="starting">How many seconds the start took, of a budget of 22.</param>
+    /// <param name="left">How many seconds BrowserAI waits for the run after it.</param>
+    [Test]
+    [Arguments(0, 22)]
+    [Arguments(19, 3)]
+    [Arguments(25, 0)]
+    public async Task WhatTheStartOfRegisterAiTakesIsNotThereForItsRun(int starting, int left)
+    {
+        var clock = new ManualClock();
+        var waits = new List<TimeSpan>();
+
+        var run = await StandInOn(clock, whenStarted: () => clock.Advance(TimeSpan.FromSeconds(starting)), whenEnded: waits.Add)
+            .RunAsync(["say", "registered"], RegistrationBudget.Install.Wait);
+
+        await Assert.That(run.Failure).IsNull();
+        await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(waits).IsEquivalentTo([TimeSpan.FromSeconds(left)])
+            .Because("a hook that waits longer than that is ended by Velopack before its last steps");
     }
 
     /// <summary>
@@ -393,8 +417,8 @@ internal sealed class RegistrationBudgetTests
     /// <param name="drainsLeft">How many times the drain's own bound was left of the budget when the run exited.</param>
     /// <remarks>
     /// The budget is counted on a clock the test moves, from the moment the run may start, so nothing here
-    /// depends on how fast a process starts. The clock is moved to the run's exit while the run is not on the
-    /// list yet, which is before anything reads it again.
+    /// depends on how fast a process starts. The clock is moved to the run's exit once the run has ended, before
+    /// anything reads it again.
     /// </remarks>
     [Test]
     [Arguments(2.0)]
@@ -410,15 +434,7 @@ internal sealed class RegistrationBudgetTests
         using var scratch = await ScratchDirectory.CreateAsync("budget-drain");
         await using var holder = await OutputHolder.InAsync(scratch.Path, """{"tool":"registerai","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
-        var running = new RegisterAiTool(OutputHolder.Program)
-        {
-            Clock = clock,
-            BeforeListed = () =>
-            {
-                clock.Advance(budget - (drain * drainsLeft));
-                return Task.CompletedTask;
-            },
-        }.RunAsync(holder.Arguments, budget);
+        var running = StandInOn(clock, whenEnded: _ => clock.Advance(budget - (drain * drainsLeft))).RunAsync(holder.Arguments, budget);
 
         // The one timer on this clock is the drain's. A drain with no time left makes none and ends the run.
         await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || running.IsCompleted, "the run neither ended nor began its drain");
@@ -440,6 +456,31 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(run.ExitCode).IsEqualTo(0);
         await Assert.That(await holder.HoldsAsync()).IsTrue();
     }
+
+    /// <summary>
+    /// A program that stands in for RegisterAI, its budget counted on a clock of the test. It gets all the time it needs to
+    /// end, whatever the budget says.
+    /// </summary>
+    /// <param name="clock">The clock.</param>
+    /// <param name="whenStarted">Happens once Windows has started the program.</param>
+    /// <param name="whenEnded">Happens once the program has ended, handed how long BrowserAI would have waited for that.</param>
+    private static RegisterAiTool StandInOn(ManualClock clock, Action? whenStarted = null, Action<TimeSpan>? whenEnded = null) =>
+        new RegisterAiTool(OutputHolder.Program)
+        {
+            Clock = clock,
+            BeforeListed = () =>
+            {
+                whenStarted?.Invoke();
+                return Task.CompletedTask;
+            },
+            WaitForTheEnd = async (process, wait) =>
+            {
+                var ended = await process.WaitForExitAsync(TestDefaults.ProcessHang);
+
+                whenEnded?.Invoke(wait);
+                return ended;
+            },
+        };
 
     /// <summary>A duration as RegisterAI's <c>--timeout</c> spells it.</summary>
     private static string Seconds(TimeSpan duration) => duration.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);

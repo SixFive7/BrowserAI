@@ -62,10 +62,15 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     internal Action? WhenRead { get; init; }
 
     /// <summary>
-    /// What measures how much of a run's budget is left for reading its output. The test suite gives a
+    /// What measures how much of a run's budget is left once it has started, and once it has ended. The test suite gives a
     /// clock that it moves itself.
     /// </summary>
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// How a run's end is waited for: the run, and how long. The test suite gives its own, to see how long that is.
+    /// </summary>
+    internal Func<LaunchedProcess, TimeSpan, Task<bool>> WaitForTheEnd { get; init; } = static (run, wait) => run.WaitForExitAsync(wait);
 
     /// <summary>The tool an install ships, beside the image that is running.</summary>
     /// <remarks>
@@ -184,7 +189,9 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
             var error = new PipeText(process.StandardError);
             var timedOut = false;
 
-            if (!await process.WaitForExitAsync(budget).ConfigureAwait(false))
+            // What the start took is no longer there for the run: Windows can take seconds over it on a busy PC, and a
+            // hook has no time beyond the budget.
+            if (!await WaitForTheEnd(process, LeftOf(budget, Clock.GetElapsedTime(started.Value))).ConfigureAwait(false))
             {
                 timedOut = true;
 
@@ -272,10 +279,13 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// </summary>
     internal static TimeSpan DrainFor(TimeSpan budget, TimeSpan elapsed)
     {
-        var left = budget - elapsed;
+        var left = LeftOf(budget, elapsed);
 
-        return left <= TimeSpan.Zero ? TimeSpan.Zero : left < ProcessBounds.RegisterAiOutputDrain ? left : ProcessBounds.RegisterAiOutputDrain;
+        return left < ProcessBounds.RegisterAiOutputDrain ? left : ProcessBounds.RegisterAiOutputDrain;
     }
+
+    /// <summary>What is left of a budget, and never less than nothing.</summary>
+    private static TimeSpan LeftOf(TimeSpan budget, TimeSpan elapsed) => budget > elapsed ? budget - elapsed : TimeSpan.Zero;
 
     /// <summary>One pipe, read to its end without holding a thread, its text kept as it arrives.</summary>
     private sealed class PipeText
