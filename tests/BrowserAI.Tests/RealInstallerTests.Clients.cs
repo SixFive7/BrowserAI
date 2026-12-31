@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -58,13 +59,13 @@ internal sealed partial class RealInstallerTests
         var run = await PatientScheduler.Real.RunAsync(install.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
-        await Assert.That(await WaitForAsync(install.BackgroundRunsAsync)).IsTrue().Because($"{run.Detail} {await install.EvidenceAsync()}");
+        await Assert.That(await WaitForAsync(install.BackgroundRunsAsync, TestDefaults.ProcessHang)).IsTrue().Because($"{run.Detail} {await install.EvidenceAsync()}");
 
         var background = await TheSchedulersBackgroundAsync(install, StartedByTheSuite);
 
         // The install hook registers BrowserAI within a budget, and on a machine too busy for it the
         // background does.
-        await BothClientsGetTheirEntryAsync(install.Place, background);
+        background = await BothClientsGetTheirEntryAsync(install.Place, background);
 
         using var site = LoopbackSite.Start();
         using var sessions = await ScratchDirectory.CreateAsync("real-clients-session");
@@ -94,11 +95,11 @@ internal sealed partial class RealInstallerTests
             };
 
             await turn.CallAsync(SessionToolSurface.Init, open);
-            turn = await model.NextTurnAsync(client);
+            turn = await TurnWithTheResultAsync(model, client);
             await Assert.That(turn.LastToolResult).DoesNotContain(session);
             await turn.CallAsync(SessionToolSurface.Init, open);
 
-            turn = await model.NextTurnAsync(client);
+            turn = await TurnWithTheResultAsync(model, client);
             await Assert.That(turn.LastToolResult).Contains(session);
             await turn.CallAsync("browser_navigate", new JsonObject
             {
@@ -107,11 +108,11 @@ internal sealed partial class RealInstallerTests
                 ["why"] = "the suite's first client opening the page it hands on",
             });
 
-            turn = await model.NextTurnAsync(client);
+            turn = await TurnWithTheResultAsync(model, client);
             await Assert.That(turn.LastToolResult).Contains(HandedPage);
             await turn.CallAsync("browser_evaluate", ReadAndLeave(session, marks[0]));
 
-            turn = await model.NextTurnAsync(client);
+            turn = await TurnWithTheResultAsync(model, client);
             await Assert.That(turn.LastToolResult).Contains(FoundNothing)
                 .Because("a page that has just been loaded holds no client's value, which is what a reload of it would answer too");
 
@@ -145,7 +146,7 @@ internal sealed partial class RealInstallerTests
             var turn = await model.NextTurnAsync(client);
             await turn.CallAsync("browser_evaluate", ReadAndLeave(session, marks[2]));
 
-            var held = await model.NextTurnAsync(client);
+            var held = await TurnWithTheResultAsync(model, client);
             await Assert.That(held.LastToolResult).Contains(Found(marks[1]))
                 .Because("the page still holds what the Codex that was closed left in its memory");
 
@@ -204,7 +205,7 @@ internal sealed partial class RealInstallerTests
     {
         var background = await StartThroughTheTaskAsync(place);
 
-        await BothClientsGetTheirEntryAsync(place, background);
+        background = await BothClientsGetTheirEntryAsync(place, background);
         await EveryAppIsAsAskedAfterThePassAsync(place, background);
 
         var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(place.Pipe, place.Record, TestDefaults.ProcessHang);
@@ -221,7 +222,7 @@ internal sealed partial class RealInstallerTests
         var run = await PatientScheduler.Real.RunAsync(place.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
-        await Assert.That(await WaitForAsync(async () => await BackgroundRecord.ReadAsync(place.Record) is { Ended: null })).IsTrue()
+        await Assert.That(await WaitForAsync(async () => await BackgroundRecord.ReadAsync(place.Record) is { Ended: null }, TestDefaults.ProcessHang)).IsTrue()
             .Because($"the task that the install hook registered starts the background. {run.Detail} {await RegistrationSaidAsync(place)}");
 
         return await BackgroundRecord.ReadAsync(place.Record)
@@ -229,15 +230,26 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// Waits until both clients start the install's BrowserAI, or until the background has made the one pass it
-    /// makes, at its start. After that nothing is left to wait for.
+    /// Holds that both clients start the install's BrowserAI, by the install hook or by a pass that the background makes
+    /// at its start. When the hook left it to the background, that goes to the output.
     /// </summary>
-    private static async Task BothClientsGetTheirEntryAsync(InstalledPlace place, BackgroundRecordState background)
+    /// <returns>The background that runs now.</returns>
+    private static async Task<BackgroundRecordState> BothClientsGetTheirEntryAsync(InstalledPlace place, BackgroundRecordState background)
     {
-        _ = await WaitForAsync(async () => await BothClientsStartAsync(place) || await ThePassEndedAsync(place, background));
+        var began = Stopwatch.GetTimestamp();
+        var byTheHook = await BothClientsStartAsync(place);
+
+        background = await UntilAPassHadTimeAsync(place, background, () => BothClientsStartAsync(place));
 
         await Assert.That(await BothClientsStartAsync(place)).IsTrue()
-            .Because($"the install hook or the background's pass registers BrowserAI with both clients. {await RegistrationSaidAsync(place)}");
+            .Because($"the install hook or the background's pass registers BrowserAI with both clients. {place.HowTheHookEnded}. {await RegistrationSaidAsync(place)}");
+
+        if (!byTheHook)
+        {
+            await SayAsync($"The install hook left a client without its entry, and the background had both done {Stopwatch.GetElapsedTime(began).TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after the test asked. {place.HowTheHookEnded}. {await RegistrationSaidAsync(place)}");
+        }
+
+        return background;
     }
 
     /// <summary>
@@ -246,7 +258,9 @@ internal sealed partial class RealInstallerTests
     /// </summary>
     private static async Task EveryAppIsAsAskedAfterThePassAsync(InstalledPlace place, BackgroundRecordState background)
     {
-        await Assert.That(await WaitForAsync(() => ThePassEndedAsync(place, background))).IsTrue()
+        background = await UntilAPassHadTimeAsync(place, background);
+
+        await Assert.That(await ThePassEndedAsync(place, background)).IsTrue()
             .Because($"the background makes one pass over the apps at its start. {await RegistrationSaidAsync(place)}");
 
         if ((await BackgroundSaidAsync(place, background)).Contains(NothingToChange, StringComparison.Ordinal))
@@ -260,6 +274,78 @@ internal sealed partial class RealInstallerTests
         await Assert.That(record.RootElement.GetProperty("intent").GetString()).IsEqualTo(nameof(RegistrationIntent.Start)).Because(await RegistrationSaidAsync(place));
         await Assert.That(record.RootElement.GetProperty("isWhatWasAskedFor").GetBoolean()).IsTrue().Because(written);
     }
+
+    /// <summary>
+    /// Waits for the one pass that a background makes at its start, and starts the background again as long as RegisterAI
+    /// ran out of time in it: BrowserAI registers what is missing at its next start. A pass that failed for any other
+    /// reason is the last one.
+    /// </summary>
+    /// <param name="place">The install.</param>
+    /// <param name="background">The background whose pass it is.</param>
+    /// <param name="enough">What ends the wait before the pass has ended, or <see langword="null"/> for nothing.</param>
+    /// <returns>The background that runs now.</returns>
+    private static async Task<BackgroundRecordState> UntilAPassHadTimeAsync(InstalledPlace place, BackgroundRecordState background, Func<Task<bool>>? enough = null)
+    {
+        var began = Stopwatch.GetTimestamp();
+
+        while (true)
+        {
+            var current = background;
+
+            _ = await WaitForAsync(async () => (enough is not null && await enough()) || await ThePassEndedAsync(place, current), TestDefaults.ProcessHang);
+
+            if ((enough is not null && await enough())
+                || !await ThePassEndedAsync(place, background)
+                || await WhatThePassHadNoTimeForAsync(place) is not { } late
+                || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
+            {
+                return background;
+            }
+
+            Patience.AskedAgain("the AI apps' entries, at another start of the background", "RegisterAI's own time");
+            await SayAsync($"RegisterAI ran out of time in the pass of background {background.ProcessId.ToString(CultureInfo.InvariantCulture)}, so the background starts again: {late}");
+
+            background = await StartAgainAsync(place);
+        }
+    }
+
+    /// <summary>
+    /// What the record of a background's pass says that RegisterAI had no time for, or <see langword="null"/> when it says
+    /// that of no app. A pass that had nothing to change writes no record, and the one that is there is the hook's.
+    /// </summary>
+    private static async Task<string?> WhatThePassHadNoTimeForAsync(InstalledPlace place)
+    {
+        var path = RegistrationRecord.PathFor(place.DataRoot);
+
+        if (!File.Exists(path) || JsonNode.Parse(await ReadOnceOthersLetGoAsync(path)) is not { } record || (string?)record["intent"] != nameof(RegistrationIntent.Start))
+        {
+            return null;
+        }
+
+        var said = (record["clients"]?.AsArray() ?? [])
+            .Select(client => (string?)client?["error"])
+            .Prepend((string?)record["problem"])
+            .Where(sentence => sentence is not null && RanOutOfTime.Any(words => sentence.Contains(words, StringComparison.Ordinal)))
+            .ToList();
+
+        return said.Count is 0 ? null : string.Join(" ", said);
+    }
+
+    /// <summary>Stops an install's background through its pipe and starts it again through its task.</summary>
+    private static async Task<BackgroundRecordState> StartAgainAsync(InstalledPlace place)
+    {
+        var (stopped, detail) = await BackgroundStop.AskAndWaitAsync(place.Pipe, place.Record, TestDefaults.ProcessHang);
+
+        await Assert.That(stopped).IsEqualTo(BackgroundStopOutcome.Ended).Because(detail);
+        await TheSchedulerSawTheRunEndAsync(place);
+
+        return await StartThroughTheTaskAsync(place);
+    }
+
+    /// <summary>Waits until the scheduler has seen the last run of the task end. It ignores a start for as long as it has not.</summary>
+    private static async Task TheSchedulerSawTheRunEndAsync(InstalledPlace place) =>
+        await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(place.TaskName) is { Result: 0 }, TestDefaults.ProcessHang)).IsTrue()
+            .Because($"the background ended, and the scheduler's last result of '{place.TaskName}' becomes 0. It is {(await StoredTasks.LastRunOfAsync(place.TaskName))?.Result.ToString(CultureInfo.InvariantCulture) ?? "<no such task>"}.");
 
     /// <summary>What the background logs when every app has the entry that BrowserAI asks for.</summary>
     private const string NothingToChange = "RegisterAI had nothing to change in any AI app (Start)";
@@ -338,6 +424,9 @@ internal sealed partial class RealInstallerTests
     /// <c>MCP_TIMEOUT</c> is the suite's hang detector. Without it the client sends its first request
     /// after some 30 s, with none of BrowserAI's tools, when the server is slow to start.
     /// </para>
+    /// <para>
+    /// The tool that waits for a result is allowed too, because a slow call answers that it is still running.
+    /// </para>
     /// </remarks>
     private static async Task<ClientRun> StartClaudeCodeAsync(string claude, SuiteInstall install, ScriptedModel model, string label)
     {
@@ -370,7 +459,7 @@ internal sealed partial class RealInstallerTests
             "--strict-mcp-config",
             "--model", "sonnet",
             "--tools", string.Empty,
-            "--allowedTools", string.Join(',', new[] { SessionToolSurface.Init, "browser_navigate", "browser_evaluate" }.Select(tool => ScriptedModel.ToolPrefix + tool)),
+            "--allowedTools", string.Join(',', new[] { SessionToolSurface.Init, SessionToolSurface.WaitForResult, "browser_navigate", "browser_evaluate" }.Select(tool => ScriptedModel.ToolPrefix + tool)),
             "--permission-mode", "acceptEdits",
             "--output-format", "stream-json",
             "--verbose",
@@ -378,6 +467,36 @@ internal sealed partial class RealInstallerTests
         ],
         without: [BrowserAiPaths.AppRootOverride, UpdateConfiguration.FeedVariable, AppHomes.InstallerVariable]);
     }
+
+    /// <summary>
+    /// The client's next turn that holds the result of its last call. While BrowserAI says that the call is still running,
+    /// the client fetches its result, as that answer asks a model to do: the first page of a cold browser can take longer
+    /// than one answer may.
+    /// </summary>
+    private static async Task<ScriptedModel.Turn> TurnWithTheResultAsync(ScriptedModel model, ClientRun client)
+    {
+        var began = Stopwatch.GetTimestamp();
+
+        while (true)
+        {
+            var turn = await model.NextTurnAsync(client);
+
+            if (StillRunningUnder(turn.LastToolResult) is not { } call || Stopwatch.GetElapsedTime(began) > TestDefaults.RealClientHang)
+            {
+                return turn;
+            }
+
+            Patience.AskedAgain("the result of a real client's call", "the time of one answer");
+            await SayAsync($"Claude Code's call ran past one answer, so its result is fetched: {turn.LastToolResult}");
+            await turn.CallAsync(SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = call });
+        }
+    }
+
+    /// <summary>The value to fetch a result with, or <see langword="null"/> for a text that is a result.</summary>
+    private static string? StillRunningUnder(string text) => StillRunning.Under(new JsonObject
+    {
+        ["result"] = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) },
+    });
 
     /// <summary>Starts a real Codex app-server over the home the install hook registered BrowserAI in.</summary>
     /// <remarks>
@@ -425,21 +544,35 @@ internal sealed partial class RealInstallerTests
             ?? throw new InvalidOperationException($"Codex started a thread and named none: {started.ToJsonString()}");
     }
 
-    /// <summary>Has a Codex thread call <c>browser_evaluate</c>, and requires an answer that is not an error.</summary>
+    /// <summary>
+    /// Has a Codex thread call <c>browser_evaluate</c>, fetches its result while BrowserAI says that the call is still
+    /// running, and requires an answer that is not an error.
+    /// </summary>
     private static async Task<string> EvaluateAsync(RawStdioClient codex, string thread, JsonObject arguments)
     {
-        var result = await codex.RoundTripAsync("mcpServer/tool/call", new JsonObject
+        var began = Stopwatch.GetTimestamp();
+        var result = await CallThroughCodexAsync(codex, thread, "browser_evaluate", arguments);
+
+        while (StillRunningUnder(TextOf(result)) is { } call && Stopwatch.GetElapsedTime(began) <= TestDefaults.RealClientHang)
         {
-            ["threadId"] = thread,
-            ["server"] = McpRegistrar.ServerName,
-            ["tool"] = "browser_evaluate",
-            ["arguments"] = arguments,
-        });
+            Patience.AskedAgain("the result of a real client's call", "the time of one answer");
+            await SayAsync($"Codex's call ran past one answer, so its result is fetched: {TextOf(result)}");
+            result = await CallThroughCodexAsync(codex, thread, SessionToolSurface.WaitForResult, new JsonObject { [SessionToolSurface.CallParameter] = call });
+        }
 
         return (bool?)result["isError"] is true
             ? throw new InvalidOperationException($"Codex's call was refused: {TextOf(result)}{Environment.NewLine}{codex.StandardErrorSoFar()}")
             : TextOf(result);
     }
+
+    private static Task<JsonObject> CallThroughCodexAsync(RawStdioClient codex, string thread, string tool, JsonObject arguments) =>
+        codex.RoundTripAsync("mcpServer/tool/call", new JsonObject
+        {
+            ["threadId"] = thread,
+            ["server"] = McpRegistrar.ServerName,
+            ["tool"] = tool,
+            ["arguments"] = arguments,
+        });
 
     /// <summary>The server a client started and the client's program that started it, each by pid and creation time.</summary>
     private sealed record ClientsServer(int ProcessId, long Created, int StartedBy, long StartedByCreated);
@@ -485,14 +618,14 @@ internal sealed partial class RealInstallerTests
 
         var went = new Regex($@"Relay {server.ProcessId.ToString(CultureInfo.InvariantCulture)}-\d+ disconnected; .*$", RegexOptions.Multiline);
 
-        await Assert.That(await WaitForAsync(async () => went.IsMatch(await BackgroundSaidAsync(install.Place, background)))).IsTrue()
+        await Assert.That(await WaitForAsync(async () => went.IsMatch(await BackgroundSaidAsync(install.Place, background)), TestDefaults.ProcessHang)).IsTrue()
             .Because($"the background records the going of every client. {await install.EvidenceAsync()}");
         await Assert.That(went.Match(await BackgroundSaidAsync(install.Place, background)).Value).Contains("0 relay(s) and 1 session(s) are left")
             .Because($"the session of {client} is kept with its browser up");
 
         var said = await ProcessLogRecords.InAsync(install.Place.LogDirectory, server.ProcessId, server.Created);
 
-        await (TestContext.Current?.OutputWriter.WriteLineAsync($"The BrowserAI of {client} said last: {said.TrimEnd().Split('\n')[^1].TrimEnd()}") ?? Task.CompletedTask);
+        await SayAsync($"The BrowserAI of {client} said last: {said.TrimEnd().Split('\n')[^1].TrimEnd()}");
     }
 
     /// <summary>What the background the task started has recorded in its data root's log so far.</summary>

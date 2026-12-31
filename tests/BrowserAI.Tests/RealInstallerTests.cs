@@ -6,11 +6,13 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BrowserAI.Background;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -164,12 +166,8 @@ internal sealed partial class RealInstallerTests
     /// </summary>
     private static readonly string[] InputIndicatorClasses = ["UAC_InputIndicatorOverlayWnd", "UAC Input Indicator"];
 
-    /// <summary>Polls a condition until it holds or the hang detector runs out.</summary>
-    private static Task<bool> WaitForAsync(Func<bool> condition) => WaitForAsync(() => Task.FromResult(condition()));
-
-    /// <summary>Polls an awaited condition until it holds or the hang detector runs out.</summary>
-    private static Task<bool> WaitForAsync(Func<Task<bool>> condition) =>
-        Waits.WaitForAsync(condition, TestDefaults.ProcessHang);
+    /// <summary>Writes a line to the test's own output, for what a green run has to tell too.</summary>
+    private static Task SayAsync(string line) => TestContext.Current?.OutputWriter.WriteLineAsync(line) ?? Task.CompletedTask;
 
     /// <summary>
     /// Two installs of one pack id into two roots share one Add/Remove key, and uninstalling either root
@@ -268,13 +266,13 @@ internal sealed partial class RealInstallerTests
 
         // Each root put its own folder on the PATH, and an uninstall takes off its own alone, which keeps
         // the suite's pack away from a person's entry.
-        await Assert.That(PathEntriesNaming(first.Current)).IsEqualTo(1);
-        await Assert.That(PathEntriesNaming(second.Current)).IsEqualTo(1);
+        await Assert.That(PathEntriesNaming(first.Current)).IsEqualTo(1).Because(first.HowTheHookEnded);
+        await Assert.That(PathEntriesNaming(second.Current)).IsEqualTo(1).Because(second.HowTheHookEnded);
 
         // Each root registered a sign-in task of its own, for the data root and the folders the installer
         // named.
-        await Assert.That(await SignInCommandOfAsync(first)).IsEqualTo(first.App);
-        await Assert.That(await SignInCommandOfAsync(second)).IsEqualTo(second.App);
+        await Assert.That(await SignInCommandOfAsync(first)).IsEqualTo(first.App).Because(first.HowTheHookEnded);
+        await Assert.That(await SignInCommandOfAsync(second)).IsEqualTo(second.App).Because(second.HowTheHookEnded);
 
         var (goesFirst, staysBehind) = uninstallTheNamedRootFirst ? (second, first) : (first, second);
 
@@ -286,19 +284,19 @@ internal sealed partial class RealInstallerTests
         await Assert.That(IsACompleteInstall(staysBehind)).IsTrue();
 
         // The PATH lost the uninstalled root's entry and kept the other's.
-        await Assert.That(PathEntriesNaming(goesFirst.Current)).IsEqualTo(0);
+        await Assert.That(PathEntriesNaming(goesFirst.Current)).IsEqualTo(0).Because(goesFirst.HowTheHookEnded);
         await Assert.That(PathEntriesNaming(staysBehind.Current)).IsEqualTo(1);
 
         // So did the scheduler.
-        await Assert.That(await SignInCommandOfAsync(goesFirst)).IsNull();
+        await Assert.That(await SignInCommandOfAsync(goesFirst)).IsNull().Because(goesFirst.HowTheHookEnded);
         await Assert.That(await SignInCommandOfAsync(staysBehind)).IsNotNull();
 
         // The root left behind still uninstalls cleanly, with no key to find.
         await Assert.That(await UninstallAsync(staysBehind)).IsEqualTo(0);
         await TheInstallRootWentAsync(staysBehind.InstallRoot);
         await Assert.That(ReadUninstallKey(ReleaseLayout.TestUninstallKey)).IsEqualTo("<absent>");
-        await Assert.That(PathEntriesNaming(staysBehind.Current)).IsEqualTo(0);
-        await Assert.That(await SignInCommandOfAsync(staysBehind)).IsNull();
+        await Assert.That(PathEntriesNaming(staysBehind.Current)).IsEqualTo(0).Because(staysBehind.HowTheHookEnded);
+        await Assert.That(await SignInCommandOfAsync(staysBehind)).IsNull().Because(staysBehind.HowTheHookEnded);
     }
 
     /// <summary>
@@ -370,6 +368,17 @@ internal sealed partial class RealInstallerTests
         /// <summary>Where the hooks, the background and the relays of this data root write their logs.</summary>
         public string LogDirectory => new LocalAppDataPaths(DataRoot).LogDirectory;
 
+        /// <summary>
+        /// Velopack's own line when it ended the last hook of this place at its limit, or <see langword="null"/> for a
+        /// hook that ran to its end.
+        /// </summary>
+        public string? EndedHook { get; set; }
+
+        /// <summary>How the last hook of this place ended, for a failure message about something that a hook does.</summary>
+        public string HowTheHookEnded => EndedHook is { } line
+            ? $"Velopack ended the last hook of this install at its limit, so what the hook had not done yet is not done: {line}"
+            : "Velopack let the last hook of this install run to its end";
+
         /// <summary>Whether a background of this install runs: its record names a live process, or its pipe is there.</summary>
         public async Task<bool> BackgroundRunsAsync() =>
             (await BackgroundRecord.ReadAsync(Record) is { Ended: null } record && ProcessIdentity.IsAlive(record.ProcessId, record.CreatedFileTime))
@@ -391,16 +400,49 @@ internal sealed partial class RealInstallerTests
 
         if (exitCode is 0)
         {
+            var setupSaid = await TestFiles.ReadSharedAsync(log);
+            var hookSaid = (await WhatTheHooksSaidOfTheTaskAsync(place)).Skip(before).LastOrDefault();
+
+            await NoteHowTheHookEndedAsync(place, "install", setupSaid);
+
             await InstalledTask.EnsureAsync(
                 place.TaskName,
                 await PatientScheduler.StateOfAsync(place.TaskName),
-                (await WhatTheHooksSaidOfTheTaskAsync(place)).Skip(before).LastOrDefault(),
+                hookSaid,
                 await SignInTask.SavedDefinitionAsync(place.InstallRoot),
-                await TestFiles.ReadSharedAsync(log),
+                $"{setupSaid}{Environment.NewLine}{place.HowTheHookEnded}",
                 PatientScheduler.Real);
+
+            if (hookSaid is not null && InstalledTask.SaysTooLate(hookSaid))
+            {
+                await SayAsync($"The scheduler was too late for the install hook, so the test looked after the task itself. The hook said: {hookSaid}");
+            }
         }
 
         return exitCode;
+    }
+
+    /// <summary>
+    /// What Velopack 1.2.161 logs when a hook is still running at its limit: 30 seconds for an install, 60 for an uninstall.
+    /// It ends the hook then, and the install or the uninstall goes on and ends with 0.
+    /// </summary>
+    private const string EndedAtItsLimit = "Process timed out after ";
+
+    /// <summary>
+    /// Notes with a place whether Velopack ended its last hook, and writes it to the output. A busy PC can bring that about,
+    /// and the exit code does not tell.
+    /// </summary>
+    /// <param name="place">The install.</param>
+    /// <param name="hook">What the hook is called, for the output.</param>
+    /// <param name="velopackSaid">What Velopack logged of that hook, and of no earlier one.</param>
+    private static async Task NoteHowTheHookEndedAsync(InstalledPlace place, string hook, string velopackSaid)
+    {
+        place.EndedHook = velopackSaid.Split('\n').FirstOrDefault(line => line.Contains(EndedAtItsLimit, StringComparison.Ordinal))?.TrimEnd('\r');
+
+        if (place.EndedHook is { } line)
+        {
+            await SayAsync($"Velopack ended the {hook} hook of {place.InstallRoot} at its limit: {line}");
+        }
     }
 
     /// <summary>
@@ -429,9 +471,17 @@ internal sealed partial class RealInstallerTests
     {
         var exitCode = await RunAsync(place.UpdateExe, ["--uninstall", "--silent"], place);
 
+        // The log is of every install of this pack, and only one of them runs at a time. So this hook is the last one in it.
+        var log = await VelopackLogOfAsync(ReleaseLayout.TestPackId);
+        var hook = log.LastIndexOf("Running --veloapp-uninstall hook...", StringComparison.Ordinal);
+
+        await NoteHowTheHookEndedAsync(place, "uninstall", hook < 0 ? string.Empty : log[hook..]);
+
         if ((await WhatTheHooksSaidOfTheTaskAsync(place, RegistrationIntent.Uninstall)).LastOrDefault() is { } said && InstalledTask.SaysTooLate(said))
         {
-            _ = await PatientScheduler.Real.RemoveAsync(place.TaskName);
+            var removed = await PatientScheduler.Real.RemoveAsync(place.TaskName);
+
+            await SayAsync($"The scheduler was too late for the uninstall hook, so the test removed the task itself: {removed.Detail} The hook said: {said}");
         }
 
         return exitCode;
@@ -649,7 +699,13 @@ internal sealed partial class RealInstallerTests
         // Each install has to write a record of its own. The first one's goes, because the second leaves it as it is when
         // it cannot write.
         _ = await WhatTheHookRecordedAsync(place, RegistrationIntent.Install);
-        File.Delete(RegistrationRecord.PathFor(place.DataRoot));
+
+        // A virus scanner can have the record open, which was just written.
+        _ = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() =>
+        {
+            File.Delete(RegistrationRecord.PathFor(place.DataRoot));
+            return true;
+        });
 
         // In the program folder, which the second install renames aside with everything in it.
         var session = await MovedSession.LayDownAsync(Path.Combine(place.Current, "work", "one"));
@@ -677,7 +733,7 @@ internal sealed partial class RealInstallerTests
         await Unchanged(place.DataRoot, planted);
 
         // Two installs over one root put its folder on the PATH once.
-        await Assert.That(PathEntriesNaming(place.Current)).IsEqualTo(1);
+        await Assert.That(PathEntriesNaming(place.Current)).IsEqualTo(1).Because(place.HowTheHookEnded);
 
         // What the hooks put on the PC, held together so that one run names every piece that is wrong:
         // the task as the scheduler stored it, and none under the shipping id for this root; the definition
@@ -686,7 +742,8 @@ internal sealed partial class RealInstallerTests
         // toasts' activator.
         var task = await StoredTaskOfAsync(place.TaskName);
         var saved = Path.Combine(place.InstallRoot, SignInTask.SavedDefinitionFileName);
-        var kept = File.Exists(saved) ? StoredTask.Parse(await File.ReadAllTextAsync(saved)) : null;
+        var kept = File.Exists(saved) ? StoredTask.Parse(await ReadOnceOthersLetGoAsync(saved)) : null;
+        var hooksOnTheTask = await WhatTheHooksSaidOfTheTaskAsync(place);
         var aumid = await AppUserModelIdOfAsync(place.InstallRoot);
 
         using (Assert.Multiple())
@@ -696,7 +753,8 @@ internal sealed partial class RealInstallerTests
             await Assert.That(task?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
             await Assert.That(await StoredTasks.DefinitionOfAsync(SignInTask.NameFor(ReleaseLayout.PackId, place.InstallRoot))).IsNull();
 
-            await Assert.That(kept?.Command is { } savedCommand ? Normalised(savedCommand) : "<no saved definition>").IsEqualTo(Normalised(place.App));
+            await Assert.That(kept?.Command is { } savedCommand ? Normalised(savedCommand) : "<no saved definition>").IsEqualTo(Normalised(place.App))
+                .Because($"{place.HowTheHookEnded}. Of the task and its saved copy the hook said: {hooksOnTheTask.LastOrDefault() ?? "<nothing>"}");
             await Assert.That(kept?.Arguments).IsEqualTo(place.TaskAction);
             await Assert.That(kept?.InstancesPolicy).IsEqualTo(StoredTask.IgnoreNew);
 
@@ -711,21 +769,21 @@ internal sealed partial class RealInstallerTests
                 await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsEqualTo(place.RelayCommand);
             }
 
-            await Assert.That(ToastActivatorOf(aumid)).IsEqualTo(ExpectedToastActivator(aumid, place.App));
+            await Assert.That(ToastActivatorOf(aumid)).IsEqualTo(ExpectedToastActivator(aumid, place.App)).Because(place.HowTheHookEnded);
 
             // The folder links' scheme is the suite pack's own, and the shipping one is untouched.
-            await Assert.That(LinkSchemeOf(TestScheme)).IsEqualTo(LinkScheme.CommandFor(place.App, new InstallerSettings(place.DataRoot, null)));
+            await Assert.That(LinkSchemeOf(TestScheme)).IsEqualTo(LinkScheme.CommandFor(place.App, new InstallerSettings(place.DataRoot, null))).Because(place.HowTheHookEnded);
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);
         }
 
         // The hook's own lines reach the installer's log, although a hook ends as soon as it is done. What each of them
         // has to say was asked for after its install.
-        await Assert.That(await WhatTheHooksSaidOfTheTaskAsync(place)).Count().IsEqualTo(2);
+        await Assert.That(hooksOnTheTask).Count().IsEqualTo(2).Because(place.HowTheHookEnded);
 
         // The hook ran out of time, and then the next start registers. So that is what counts.
         if (left is not null)
         {
-            await (TestContext.Current?.OutputWriter.WriteLineAsync($"The install hook ran out of time for {string.Join(" and ", left.Apps)}, so the next start has to register: {left.Why}") ?? Task.CompletedTask);
+            await SayAsync($"The install hook ran out of time for {string.Join(" and ", left.Apps)}, so the next start has to register: {left.Why}");
             await TheNextStartRegistersAsync(place);
         }
 
@@ -740,7 +798,7 @@ internal sealed partial class RealInstallerTests
 
         if (stays is not null)
         {
-            await (TestContext.Current?.OutputWriter.WriteLineAsync($"The uninstall hook ran out of time for {string.Join(" and ", stays.Apps)}, so their entries may stay: {stays.Why}") ?? Task.CompletedTask);
+            await SayAsync($"The uninstall hook ran out of time for {string.Join(" and ", stays.Apps)}, so their entries may stay: {stays.Why}");
         }
 
         // A silent uninstall keeps the data root, byte for byte. A background that ran meanwhile wrote files of
@@ -755,12 +813,12 @@ internal sealed partial class RealInstallerTests
         }
 
         // The uninstall hook took this install's folder off the PATH.
-        await Assert.That(PathEntriesNaming(place.Current)).IsEqualTo(0);
+        await Assert.That(PathEntriesNaming(place.Current)).IsEqualTo(0).Because(place.HowTheHookEnded);
 
         // And everything else the install put on the PC.
         using (Assert.Multiple())
         {
-            await Assert.That(await StoredTasks.DefinitionOfAsync(place.TaskName)).IsNull();
+            await Assert.That(await StoredTasks.DefinitionOfAsync(place.TaskName)).IsNull().Because(place.HowTheHookEnded);
             await Assert.That(File.Exists(saved)).IsFalse();
 
             if (stays?.Apps.Contains(TestApps.ClaudeCode.Key) is not true)
@@ -773,8 +831,8 @@ internal sealed partial class RealInstallerTests
                 await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsNull();
             }
 
-            await Assert.That(ToastActivatorOf(aumid)).IsNull();
-            await Assert.That(LinkSchemeOf(TestScheme)).IsNull();
+            await Assert.That(ToastActivatorOf(aumid)).IsNull().Because(place.HowTheHookEnded);
+            await Assert.That(LinkSchemeOf(TestScheme)).IsNull().Because(place.HowTheHookEnded);
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);
         }
     }
@@ -814,16 +872,25 @@ internal sealed partial class RealInstallerTests
     /// The record has one entry per app RegisterAI knows, in its order. Each is as it was asked for and names this
     /// install's executable, but for an app that ran out of time: an app that was refused for any other
     /// reason fails here. A record that says that RegisterAI ran out of time, and that nothing is known about any app, has
-    /// none. One with another problem, or with a problem and an app, is neither, and fails.
+    /// none. One with another problem, or with a problem and an app, is neither, and fails. A hook that Velopack ended
+    /// before it wrote a record has left every app undone: a record that is there then is of an earlier hook or start.
     /// </remarks>
     /// <param name="place">The install.</param>
     /// <param name="intent">Which hook ran last.</param>
     /// <returns>What is left undone, or <see langword="null"/> when every app is as it was asked for.</returns>
     private static async Task<LeftUndone?> WhatTheHookRecordedAsync(InstalledPlace place, RegistrationIntent intent)
     {
-        var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(place.DataRoot));
+        var path = RegistrationRecord.PathFor(place.DataRoot);
+        var written = File.Exists(path) ? await ReadOnceOthersLetGoAsync(path) : null;
+        var apps = (await AppVariables.AppsAsync()).Select(app => app.Key).ToList();
 
-        await Assert.That(written).DoesNotContain(InstalledLayout.RetiredServerFileName);
+        if (place.EndedHook is not null && (written is null || JsonNode.Parse(written)?["intent"]?.ToString() != intent.ToString()))
+        {
+            return new(place.HowTheHookEnded, apps);
+        }
+
+        await Assert.That(written).IsNotNull().Because($"the hook writes {path}. {place.HowTheHookEnded}");
+        await Assert.That(written!).DoesNotContain(InstalledLayout.RetiredServerFileName);
 
         using var record = System.Text.Json.JsonDocument.Parse(written);
         var root = record.RootElement;
@@ -834,7 +901,6 @@ internal sealed partial class RealInstallerTests
 
         var clients = root.GetProperty("clients").EnumerateArray().ToList();
         var problem = root.GetProperty("problem").GetString();
-        var apps = (await AppVariables.AppsAsync()).Select(app => app.Key).ToList();
 
         if (clients.Count is 0 && problem is not null && problem.Contains(NothingIsKnownAfter(intent), StringComparison.Ordinal) && problem.Contains(RanOutOfTime[0], StringComparison.Ordinal))
         {
@@ -933,7 +999,12 @@ internal sealed partial class RealInstallerTests
 
         // Whatever the uninstall left, and not a finding here. Velopack's own command finds nothing to remove
         // when it runs.
-        _ = await ScratchDirectory.RemoveTreeWhenReleasedAsync(installRoot, TestDefaults.ProcessHang);
+        var stays = await ScratchDirectory.RemoveTreeWhenReleasedAsync(installRoot, TestDefaults.ProcessHang);
+
+        if (stays.Count is not 0)
+        {
+            await SayAsync($"{installRoot} could not be removed within {TestDefaults.ProcessHang}: {string.Join("; ", stays)}");
+        }
 
         // This root's own PATH entry and no other, through the product's own remover.
         _ = UserPath.Remove(RegistryUserPathStore.User, place.Current);
@@ -1196,6 +1267,18 @@ internal sealed partial class RealInstallerTests
             && RolledProcessLog().IsMatch(segments[1]);
     }
 
+    /// <summary>
+    /// The text of a file that BrowserAI just wrote and nobody writes any more. A virus scanner can have it open meanwhile,
+    /// which is waited for.
+    /// </summary>
+    private static async Task<string> ReadOnceOthersLetGoAsync(string path)
+    {
+        await using var alone = await TestFiles.OpenAloneAsync(path, FileAccess.Read);
+        using var reader = new StreamReader(alone);
+
+        return await reader.ReadToEndAsync();
+    }
+
     private static async Task<string> HashAsync(string path) => Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path)));
 
     /// <summary>Runs a place's installer or updater to its end, with what the hooks have to inherit, and gives its exit code.</summary>
@@ -1208,9 +1291,31 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>Holds that an uninstall took its install root away, the folder itself included.</summary>
-    private static async Task TheInstallRootWentAsync(string installRoot) =>
+    private static async Task TheInstallRootWentAsync(string installRoot)
+    {
+        await TheRemovalWasStartedAsync(installRoot);
         await Assert.That(await StandingAfterTheUninstallAsync(installRoot)).IsEmpty()
             .Because("Velopack removes the whole install root a moment after Update.exe has ended");
+    }
+
+    /// <summary>
+    /// Holds that <c>Update.exe</c> started the command that removes the install root, by its own log. The folder alone
+    /// cannot tell, because the test finishes a removal whose one try was refused.
+    /// </summary>
+    private static async Task TheRemovalWasStartedAsync(string installRoot)
+    {
+        var lines = (await VelopackLogOfAsync(ReleaseLayout.TestPackId)).Split('\n');
+        var started = lines.LastOrDefault(line => line.Contains($"rmdir /s /q \"{installRoot}\"", StringComparison.OrdinalIgnoreCase));
+
+        await Assert.That(started).IsNotNull()
+            .Because($"Update.exe logs the command that removes {installRoot} once it has ended. The end of its log:{Environment.NewLine}{string.Join('\n', lines.TakeLast(10))}");
+
+        // The line comes before the start, and a start that fails has a line of its own. Each line begins with its process.
+        var process = started![..(started.IndexOf(']', StringComparison.Ordinal) + 1)];
+        var refused = lines.LastOrDefault(line => line.StartsWith(process, StringComparison.Ordinal) && line.Contains("Unable to schedule self delete", StringComparison.Ordinal));
+
+        await Assert.That(refused).IsNull();
+    }
 
     /// <summary>Ten times the wait of the command that Velopack leaves behind. By then it has had its one try.</summary>
     private static readonly TimeSpan VelopacksOneTry = TimeSpan.FromSeconds(30);
@@ -1228,13 +1333,15 @@ internal sealed partial class RealInstallerTests
     /// <para>
     /// When another program has <c>Update.exe</c> open at that one moment, the file stays for good. Nothing else
     /// may stay, and nothing of BrowserAI may hold it: so when it stands there alone, it is deleted here, and a
-    /// file that is still held then stays until the hang detector runs out.
+    /// file that is still held then stays until the hang detector runs out. The output says so, because the test then no
+    /// longer shows that Velopack can remove its own folder.
     /// </para>
     /// </remarks>
     private static async Task<string> StandingAfterTheUninstallAsync(string installRoot)
     {
         var waiting = Stopwatch.StartNew();
         var updater = Path.Combine(installRoot, "Update.exe");
+        var finished = false;
 
         while (Directory.Exists(installRoot))
         {
@@ -1245,10 +1352,22 @@ internal sealed partial class RealInstallerTests
 
             if (waiting.Elapsed > VelopacksOneTry && StandingIn(installRoot) == installRoot + Environment.NewLine + updater)
             {
+                if (!finished)
+                {
+                    finished = true;
+                    Patience.AskedAgain("the removal of an install folder that Velopack tried once", VelopacksOneTry);
+                    await SayAsync($"Velopack's one try left {updater}, so the test removes it.");
+                }
+
                 _ = ScratchDirectory.RemoveTree(installRoot);
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(250));
+        }
+
+        if (finished)
+        {
+            await SayAsync($"{installRoot} was gone {waiting.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after its uninstall.");
         }
 
         return string.Empty;

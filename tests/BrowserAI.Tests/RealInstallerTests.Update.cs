@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BrowserAI.Background;
@@ -51,10 +52,16 @@ internal sealed partial class RealInstallerTests
             var first = await StartThroughTheTaskAsync(install.Place);
 
             await Assert.That(first.Build).IsEqualTo(PublishedSlice.BakedVersion());
-            await Assert.That(await WaitForAsync(async () => (await BackgroundSaidAsync(install.Place, first)).Contains($"Update {version} cannot be installed now, because ", StringComparison.Ordinal))).IsTrue()
-                .Because(await UpdateEvidenceAsync(install));
+
+            // A look at the folder that does not get to its end names nobody, and BrowserAI looks again only after a wait
+            // of its own.
+            var held = $"Update {version} cannot be installed now, because ";
+            var named = await WaitForAsync(async () => (await BackgroundSaidAsync(install.Place, first)).Contains(held, StringComparison.Ordinal), ALookThatWasPutOff);
 
             var said = await BackgroundSaidAsync(install.Place, first);
+
+            await SayWhatPutTheUpdateOffAsync(said.Split('\n').TakeWhile(line => !line.Contains(held, StringComparison.Ordinal)), "before it named the program in the way");
+            await Assert.That(named).IsTrue().Because(await UpdateEvidenceAsync(install));
 
             await Assert.That(said).Contains($"Update {version} is downloaded and staged.");
 
@@ -70,20 +77,21 @@ internal sealed partial class RealInstallerTests
             await Assert.That(stopped).IsEqualTo(BackgroundStopOutcome.Ended).Because(detail);
         }
 
-        // The scheduler ignores a start for as long as it has not seen the last run end.
-        await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: 0 })).IsTrue()
-            .Because(await install.EvidenceAsync());
+        await TheSchedulerSawTheRunEndAsync(install.Place);
 
+        var before = (await EverythingSaidAsync(install.Place)).Split('\n').ToHashSet(StringComparer.Ordinal);
         var run = await PatientScheduler.Real.RunAsync(install.TaskName, StartedByTheSuite);
 
         await Assert.That(run.Change).IsEqualTo(TaskChange.Started).Because(run.Detail);
 
         // Only the new version writes this record: the update ends the background that installs it. A virus scanner can
         // have a file open at this start too, and BrowserAI then looks again only after a wait of its own.
-        await Assert.That(await Waits.WaitForAsync(
-                async () => await BackgroundRecord.ReadAsync(install.Record) is { Ended: null } record && record.Build == version,
-                UpdateBudgets.InstallFolderLookAgain + TestDefaults.ProcessHang)).IsTrue()
-            .Because($"{run.Detail} {await UpdateEvidenceAsync(install)}");
+        var installed = await WaitForAsync(
+            async () => await BackgroundRecord.ReadAsync(install.Record) is { Ended: null } record && record.Build == version,
+            ALookThatWasPutOff);
+
+        await SayWhatPutTheUpdateOffAsync((await EverythingSaidAsync(install.Place)).Split('\n').Where(line => !before.Contains(line)), "before it installed the update");
+        await Assert.That(installed).IsTrue().Because($"{run.Detail} {await UpdateEvidenceAsync(install)}");
 
         // The start that Velopack makes after an update asked the task for it.
         var updated = await TheSchedulersBackgroundAsync(install, PersonStart.StartedAfterAnUpdate);
@@ -116,11 +124,36 @@ internal sealed partial class RealInstallerTests
 
         // What was in the data folder is there, byte for byte, and both clients start the same program.
         await StillThere(planted);
-        await BothClientsGetTheirEntryAsync(install.Place, updated);
+        _ = await BothClientsGetTheirEntryAsync(install.Place, updated);
 
         var (ended, how) = await BackgroundStop.AskAndWaitAsync(install.Pipe, install.Record, TestDefaults.ProcessHang);
 
         await Assert.That(ended).IsEqualTo(BackgroundStopOutcome.Ended).Because(how);
+    }
+
+    /// <summary>
+    /// For what comes after a look at the program folder: the wait before BrowserAI's next look and the hang detector.
+    /// BrowserAI puts an update off for that wait when a virus scanner has a file open, or when a look takes too long.
+    /// </summary>
+    private static TimeSpan ALookThatWasPutOff => UpdateBudgets.InstallFolderLookAgain + TestDefaults.ProcessHang;
+
+    /// <summary>
+    /// Writes to the output what put the update off, when anything did. Each such line made the test as much longer as
+    /// BrowserAI waits before its next look, and nothing else tells.
+    /// </summary>
+    private static async Task SayWhatPutTheUpdateOffAsync(IEnumerable<string> said, string until)
+    {
+        var putOff = said.Where(line => line.Contains(" BrowserAI looks again at ", StringComparison.Ordinal)).Select(line => line.TrimEnd('\r')).ToList();
+
+        foreach (var _ in putOff)
+        {
+            Patience.AskedAgain("the look at the program folder before an update", UpdateBudgets.InstallFolderLookAgain);
+        }
+
+        if (putOff.Count is not 0)
+        {
+            await SayAsync($"BrowserAI put the update off {putOff.Count.ToString(CultureInfo.InvariantCulture)} time(s) {until}, and each took {UpdateBudgets.InstallFolderLookAgain.TotalMinutes.ToString("F0", CultureInfo.InvariantCulture)} minutes:{Environment.NewLine}{string.Join(Environment.NewLine, putOff)}");
+        }
     }
 
     /// <summary>What every BrowserAI of an install has recorded in its data root's log so far.</summary>

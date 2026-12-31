@@ -467,7 +467,7 @@ internal sealed partial class RealInstallerTests
 
         // The background refuses its data root, records it and exits, which the scheduler's own last result
         // and the record both say.
-        await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: RefusedExitCode }))
+        await Assert.That(await WaitForAsync(async () => await StoredTasks.LastRunOfAsync(install.TaskName) is { Result: RefusedExitCode }, TestDefaults.ProcessHang))
             .IsTrue()
             .Because($"the task's last result should become {RefusedExitCode}. {run.Detail} {await install.EvidenceAsync()}");
 
@@ -899,7 +899,8 @@ internal sealed partial class RealInstallerTests
             _ = text.Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the background's record, {Record} ---{Environment.NewLine}")
                 .Append(File.Exists(Record) ? await TestFiles.ReadSharedAsync(Record) : "<none>")
                 .Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the task, '{TaskName}' ---{Environment.NewLine}")
-                .Append((await ScheduledTasks.StateOfAsync(TaskName)).State.ToString());
+                .Append((await ScheduledTasks.StateOfAsync(TaskName)).State.ToString())
+                .Append(CultureInfo.InvariantCulture, $"{Environment.NewLine}--- the last hook ---{Environment.NewLine}{Place.HowTheHookEnded}");
 
             if (Directory.Exists(Place.LogDirectory)
                 && Directory.EnumerateFiles(Place.LogDirectory, "browserai-*.log").Order(StringComparer.Ordinal).LastOrDefault() is { } newest)
