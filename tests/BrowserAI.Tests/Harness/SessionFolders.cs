@@ -3,6 +3,7 @@
 
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
+using BrowserAI.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BrowserAI.Tests.Harness;
@@ -37,5 +38,23 @@ internal static class SessionFolders
             NullLogger.Instance)).Acquired!.DisposeAsync();
 
         return path;
+    }
+
+    /// <summary>
+    /// Whether a session's <c>browserai.lock</c> is there, for a test that waits until a destroy has deleted it.
+    /// </summary>
+    public static async Task<bool> GuardIsThereAsync(SessionPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        try
+        {
+            return await LockFile.ReadAsync(path.LockFile) is not null;
+        }
+        catch (Exception replacing) when (replacing is IOException or UnauthorizedAccessException)
+        {
+            // Refused for the instant of a rename or a deletion, so it is there or was a moment ago.
+            return true;
+        }
     }
 }

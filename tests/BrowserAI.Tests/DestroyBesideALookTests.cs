@@ -573,22 +573,9 @@ internal sealed class DestroyBesideALookTests
     /// </summary>
     private static async Task PastTheRecordAsync(SessionPath path, Task destroying)
     {
-        while (!destroying.IsCompleted && await GuardIsThereAsync(path))
+        while (!destroying.IsCompleted && await SessionFolders.GuardIsThereAsync(path))
         {
             await Task.Delay(PollInterval);
-        }
-    }
-
-    private static async Task<bool> GuardIsThereAsync(SessionPath path)
-    {
-        try
-        {
-            return await LockFile.ReadAsync(path.LockFile) is not null;
-        }
-        catch (Exception replacing) when (replacing is IOException or UnauthorizedAccessException)
-        {
-            // Refused for the instant of a rename or a deletion, so it is there or was a moment ago.
-            return true;
         }
     }
 

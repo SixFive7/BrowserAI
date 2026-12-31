@@ -368,7 +368,7 @@ internal sealed class NestedSessionTests
 
                 destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
 
-                await WaitUntilAsync(async () => await LockFile.ReadAsync(outer.LockFile) is null, "the destroy never came to its last pass");
+                await WaitUntilAsync(async () => !await SessionFolders.GuardIsThereAsync(outer), "the destroy never came to its last pass");
 
                 // The record stays without anybody having it open, so that Windows lets the folder be moved.
                 denials.Add(DirectoryDenial.Apply(outer.FullPath, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly));
@@ -555,7 +555,7 @@ internal sealed class NestedSessionTests
             destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
 
             // The last pass deletes the guard behind the record, which this reader keeps.
-            await WaitUntilAsync(async () => await LockFile.ReadAsync(outer.LockFile) is null, "the destroy never came to its last pass");
+            await WaitUntilAsync(async () => !await SessionFolders.GuardIsThereAsync(outer), "the destroy never came to its last pass");
 
             // With the folder around it in one step, because a pass deletes that folder while it is empty.
             Directory.Move(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
