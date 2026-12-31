@@ -1227,6 +1227,7 @@ internal sealed class PersonStartTests
         const string Reinstall = "Install BrowserAI again, which registers the task.";
         const string Scheduler = "The Task Scheduler could not start 'the task': the scheduler did not answer within 5 s.";
         const string NotRegistered = "The Task Scheduler could not register 'the task': 0x80070005, Access is denied.";
+        const string RegisteredTooLate = "The Task Scheduler could not register 'the task': the scheduler did not answer within 5 s.";
 
         var wrong = new List<string>();
         var rigs = new ConcurrentQueue<BackgroundServerRig>();
@@ -1301,6 +1302,11 @@ internal sealed class PersonStartTests
                 "a missing task that Windows does not register again",
                 scratch => Task.FromResult(scratch.Settings(new RefusingScheduler(NotRegistered)) with { Definition = static () => Task.FromResult<string?>("the definition the install saved") }),
                 _ => $"The task that starts BrowserAI is missing, and Windows did not register it again. {NotRegistered}\n\n{Reinstall}");
+
+            await caseAsync(
+                "a missing task that Windows does not say it registered again",
+                scratch => Task.FromResult(scratch.Settings(new RefusingScheduler(RegisteredTooLate, canStillCome: true)) with { Definition = static () => Task.FromResult<string?>("the definition the install saved"), StartBound = PersonStart.LookInterval }),
+                _ => $"The task that starts BrowserAI is missing, and Windows has not said that it registered it again. {RegisteredTooLate}\n\n{Again}");
 
             await caseAsync(
                 "an install without the name of its task",
@@ -1516,6 +1522,49 @@ internal sealed class PersonStartTests
     }
 
     /// <summary>
+    /// A missing task that Windows registers too late to say so is asked for again, whatever Windows says of it meanwhile,
+    /// and the page opens. Nobody is told to install BrowserAI again.
+    /// </summary>
+    [Test]
+    public async Task ATaskThatWindowsRegistersTooLateIsAskedForAgainAndThePageOpens()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-late-registration");
+        using var logs = new CapturingLoggerProvider();
+
+        var missing = new TaskReport(TaskChange.NotRegistered, "There is no task of that name to start.");
+        var late = new TaskReport(TaskChange.Failed, "The scheduler did not answer in time.", CanStillCome: true);
+        var started = new TaskReport(TaskChange.Started, "The task was started.");
+
+        // Missing, and registered too late. Then a run without an answer, while the task is still not there. Then it is there.
+        var tasks = new SlowScheduler([missing, late, late, started], () => BackgroundServerRig.StartAsync(scratch.PipeName));
+
+        try
+        {
+            var shown = await OpenAsync(
+                scratch.Settings(tasks) with
+                {
+                    Definition = static () => Task.FromResult<string?>("the definition the install saved"),
+                    ReadTask = static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Missing, null)),
+                },
+                page: null,
+                logs);
+
+            await Assert.That(shown).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
+            await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo("run | register | run | run");
+            await Assert.That(Lines(logs, 6128)).IsEqualTo(
+                $"The task '{TaskName}' was missing, and the Task Scheduler has not said that it registered it again. That can still come, so the task is asked for again. {late.Detail}");
+            await Assert.That(Lines(logs, 6113)).IsEmpty();
+        }
+        finally
+        {
+            if (tasks.Background is { } background)
+            {
+                await background.DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>
     /// Runs a person's start with a hang detector over it, and answers the address it opened, or
     /// <see langword="null"/> when it says that no page opened.
     /// </summary>
@@ -1652,8 +1701,49 @@ internal sealed class PersonStartTests
         }
     }
 
+    /// <summary>A Task Scheduler that gives one answer after the other, and has a background when it says that it started one.</summary>
+    private sealed class SlowScheduler(IEnumerable<TaskReport> answers, Func<Task<BackgroundServerRig>> start) : ILogonTasks
+    {
+        private readonly ConcurrentQueue<TaskReport> _answers = new(answers);
+
+        /// <summary>Every call's verb, in the order asked.</summary>
+        public ConcurrentQueue<string> Events { get; } = new();
+
+        /// <summary>The background that it started, or <see langword="null"/>.</summary>
+        public BackgroundServerRig? Background { get; private set; }
+
+        /// <inheritdoc />
+        public Task<TaskReport> RegisterAsync(string name, string definition) => NextAsync("register");
+
+        /// <inheritdoc />
+        public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false) => throw new InvalidOperationException("A person's start replaces no task.");
+
+        /// <inheritdoc />
+        public Task<TaskReport> RemoveAsync(string name) => throw new InvalidOperationException("A person's start removes no task.");
+
+        /// <inheritdoc />
+        public Task<TaskReport> RunAsync(string name, string argument) => NextAsync("run");
+
+        private async Task<TaskReport> NextAsync(string verb)
+        {
+            Events.Enqueue(verb);
+
+            if (!_answers.TryDequeue(out var answer))
+            {
+                throw new InvalidOperationException($"The suite's scheduler was asked to {verb} once more than it has answers.");
+            }
+
+            if (answer.Change is TaskChange.Started)
+            {
+                Background = await start();
+            }
+
+            return answer;
+        }
+    }
+
     /// <summary>A Task Scheduler with no task, which refuses to register one.</summary>
-    private sealed class RefusingScheduler(string refusal) : ILogonTasks
+    private sealed class RefusingScheduler(string refusal, bool canStillCome = false) : ILogonTasks
     {
         /// <summary>Every call, as <c>verb name [argument]</c>, in the order asked.</summary>
         public ConcurrentQueue<string> Events { get; } = new();
@@ -1662,7 +1752,7 @@ internal sealed class PersonStartTests
         public Task<TaskReport> RegisterAsync(string name, string definition)
         {
             Events.Enqueue($"register {name}");
-            return Task.FromResult(new TaskReport(TaskChange.Failed, refusal));
+            return Task.FromResult(new TaskReport(TaskChange.Failed, refusal, canStillCome));
         }
 
         /// <inheritdoc />

@@ -389,7 +389,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   It got 30 seconds to start, and when it needed longer the click ended without a page and without a word.
   It has two and a half minutes now, and after ten seconds a box says that it is not ready yet. Opened
   while the one before it still closes its browsers, it starts too: Windows leaves such a start out, and
-  BrowserAI asks again.
+  BrowserAI asks again. It also tries again when the task that starts it is missing and Windows is slow to
+  put that back.
 
 - 🐛 **An agent no longer asks you to end a BrowserAI that is only busy.**
   When every place for a new connection was taken for a while, the agent was told that BrowserAI had never

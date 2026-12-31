@@ -88,6 +88,12 @@ internal static class WhyNoPage
     public static NoPage TaskNotRegistered(string scheduler) =>
         new($"The task that starts BrowserAI is missing, and Windows did not register it again. {scheduler}", Reinstall);
 
+    /// <summary>Windows did not answer in time and may have registered it since, so the next start can find it there.</summary>
+    /// <param name="scheduler">What the Task Scheduler said.</param>
+    /// <param name="logPath">The log.</param>
+    public static NoPage TaskNotRegisteredInTime(string scheduler, string logPath) =>
+        new($"The task that starts BrowserAI is missing, and Windows has not said that it registered it again. {scheduler}", TryAgain(logPath));
+
     /// <summary>BrowserAI leaves a disabled task disabled, because a person did that.</summary>
     public static NoPage TaskDisabled(string task) =>
         new(

@@ -465,6 +465,7 @@ internal static partial class PersonStart
         // Why the task was not started, or null once Windows has said that it was. A later ask that fails takes nothing
         // away from that: what was started can still come.
         var notStarted = ask.WhyNot;
+        var again = ask.AgainAtOnce;
         var began = settings.Clock.GetTimestamp();
         var askedAt = began;
         long? readAt = null;
@@ -512,7 +513,7 @@ internal static partial class PersonStart
                 break;
             }
 
-            if (settings.Clock.GetElapsedTime(askedAt) >= settings.AskAgain && !TheUpdaterRuns(settings, installRoot, logger))
+            if ((again || settings.Clock.GetElapsedTime(askedAt) >= settings.AskAgain) && !TheUpdaterRuns(settings, installRoot, logger))
             {
                 PersonStartLog.AsksAgain(logger, taskName);
                 ask = await AskTheTaskAsync(settings, taskName, logger).ConfigureAwait(false);
@@ -526,6 +527,7 @@ internal static partial class PersonStart
                     }
 
                     notStarted = ask.WhyNot;
+                    again = ask.AgainAtOnce;
                 }
             }
 
@@ -540,7 +542,8 @@ internal static partial class PersonStart
     /// <summary>What one ask of the Task Scheduler for a background came to.</summary>
     /// <param name="WhyNot">Why it was not started, as the person reads it, or <see langword="null"/> when it was.</param>
     /// <param name="CanStillCome">Whether it was only not answered in time, so that the background can still come.</param>
-    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome);
+    /// <param name="AgainAtOnce">Whether the task was not there to be started, so that it is asked for at the next look.</param>
+    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome, bool AgainAtOnce = false);
 
     /// <summary>Asks the Task Scheduler for a background, and registers a missing task from its saved copy first.</summary>
     /// <remarks>
@@ -563,6 +566,13 @@ internal static partial class PersonStart
 
             var registered = await settings.Tasks.RegisterAsync(taskName, definition).ConfigureAwait(false);
 
+            if (registered is { Change: not TaskChange.Registered, CanStillCome: true })
+            {
+                // Windows can still register it, and registering it twice leaves one task. So nobody has to install again.
+                PersonStartLog.NotRegisteredYet(logger, taskName, registered.Detail);
+                return new TaskAsk(WhyNoPage.TaskNotRegisteredInTime(registered.Detail, settings.LogPath), CanStillCome: true, AgainAtOnce: true);
+            }
+
             if (registered.Change is not TaskChange.Registered)
             {
                 PersonStartLog.NotRegisteredAgain(logger, taskName, registered.Detail);
@@ -582,10 +592,11 @@ internal static partial class PersonStart
         var why = WhyTheTaskDidNotRun(task, settings, taskName, run.Detail);
 
         // A scheduler that answers late starts the background all the same, so its pipe is waited for as after an answer.
-        if (run.CanStillCome && task.State is ScheduledTaskState.Ready or ScheduledTaskState.Unknown)
+        // A missing task is one that Windows was too slow to say is missing, and the next ask registers it.
+        if (run.CanStillCome && task.State is ScheduledTaskState.Ready or ScheduledTaskState.Unknown or ScheduledTaskState.Missing)
         {
             PersonStartLog.NoAnswerYet(logger, run.Detail);
-            return new TaskAsk(why, CanStillCome: true);
+            return new TaskAsk(why, CanStillCome: true, AgainAtOnce: task.State is ScheduledTaskState.Missing);
         }
 
         PersonStartLog.TaskNotRun(logger, run.Detail);
@@ -834,6 +845,9 @@ internal static partial class PersonStartLog
 
     [LoggerMessage(EventId = 6126, Level = LogLevel.Information, Message = "No background has opened its pipe yet, so the task '{Task}' is asked for one again.")]
     public static partial void AsksAgain(ILogger logger, string task);
+
+    [LoggerMessage(EventId = 6128, Level = LogLevel.Warning, Message = "The task '{Task}' was missing, and the Task Scheduler has not said that it registered it again. That can still come, so the task is asked for again. {Detail}")]
+    public static partial void NotRegisteredYet(ILogger logger, string task, string detail);
 
     [LoggerMessage(EventId = 6127, Level = LogLevel.Error, Message = "The background that this start asked for does not start. {Why}")]
     public static partial void RefusedItsRoot(ILogger logger, string why);
