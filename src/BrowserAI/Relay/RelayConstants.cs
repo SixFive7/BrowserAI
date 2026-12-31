@@ -26,9 +26,11 @@ internal static class RelayConstants
     /// <summary>How long past <see cref="AnswerWithin"/> the relay leaves a background that is alive to answer a call itself.</summary>
     /// <remarks>
     /// Only the background knows the value that <c>still_running</c> carries, so its answer has to win
-    /// from the relay's own. A background that is silent for <see cref="SilentAfter"/> is not waited for.
+    /// from the relay's own, also on a busy PC, where its timer runs late. The relay's own answer still
+    /// comes 5 s inside <see cref="ClientLimits.DeepSeekHarnessToolCall"/>. A background that is silent for
+    /// <see cref="SilentAfter"/> is not waited for.
     /// </remarks>
-    public static TimeSpan AnswerGrace { get; } = TimeSpan.FromSeconds(5);
+    public static TimeSpan AnswerGrace { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>How long a call is held while there is no background.</summary>
     /// <remarks>A held call is a call, so it has the same bound. The background appears in that time at sign-in and after an update.</remarks>

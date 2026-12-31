@@ -162,8 +162,8 @@ internal sealed partial class NumbersIndexTests
     }
 
     /// <summary>
-    /// The longest time a call goes without an answer ends inside the shortest limit of any of the
-    /// three apps, with room for the answer to travel. A wait above may take longer: a slow call is
+    /// The longest time a call goes without an answer ends five seconds or more inside the shortest limit
+    /// of any of the three apps, so that the answer has time to travel. A wait above may take longer: a slow call is
     /// answered at <see cref="RelayConstants.AnswerWithin"/> and fetched later.
     /// </summary>
     [Test]
@@ -172,6 +172,7 @@ internal sealed partial class NumbersIndexTests
         var last = RelayConstants.AnswerWithin + RelayConstants.AnswerGrace;
 
         await Assert.That(string.Join(Environment.NewLine, Outside([("RelayConstants.AnswerWithin and AnswerGrace", last)], ClientLimits.DeepSeekHarnessToolCall))).IsEmpty();
+        await Assert.That(ClientLimits.DeepSeekHarnessToolCall - last).IsGreaterThanOrEqualTo(TimeSpan.FromSeconds(5));
         await Assert.That(ClientLimits.DeepSeekHarnessToolCall).IsLessThanOrEqualTo(ClientLimits.StricterToolCall);
 
         // A background two probes silent is known to be by the first of the two moments.

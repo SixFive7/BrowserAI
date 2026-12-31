@@ -385,6 +385,11 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   answers nothing at all in that time. Otherwise a box says that it works, that its browsers go on, and
   what you can do.
 
+- 🐛 **On a very busy PC an agent no longer loses the way to the result of a slow call.**
+  After 45 seconds BrowserAI says that a call still runs, and how to fetch its result. When it was more than
+  five seconds late with that, the agent heard only that BrowserAI had not answered, and the result stayed
+  behind. BrowserAI may be ten seconds late now, which is still in time for every AI app.
+
 - 🐛 **BrowserAI opens from the Start Menu on a very busy PC too, and a box says that it is on its way.**
   It got 30 seconds to start, and when it needed longer the click ended without a page and without a word.
   It has two and a half minutes now, and after ten seconds a box says that it is not ready yet. Opened

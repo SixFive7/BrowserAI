@@ -75,7 +75,7 @@ There is no setting that lifts these.
 | A destroy waits for a program that has the session's record open | Up to 30 seconds |
 | A browser download that writes nothing is stopped after | 10 minutes |
 | After a download that failed, the next is not before | 5 minutes |
-| An agent hears that BrowserAI does not run or answer | Within 50 seconds |
+| An agent hears that BrowserAI does not run or answer | Within 55 seconds |
 | BrowserAI looks for an update | At most every 10 minutes |
 | An update that failed is tried again after | 10, 20, 40, 80 minutes and so on, at most 8 hours |
 | An update that another program is in the way of is looked at again every | 10 minutes |

@@ -107,7 +107,7 @@ internal sealed partial class RelayTests
         var answered = await OnlyAnswerAsync(rig, "2");
 
         Match(answered.ToolText, nameof(RelayErrors.Unanswered), RelayErrors.Unanswered("browser_navigate", WithTheGrace));
-        await Assert.That(answered.ToolText).Contains("in the 50 seconds since that call came in");
+        await Assert.That(answered.ToolText).Contains("in the 55 seconds since that call came in");
     }
 
     /// <summary>
@@ -640,7 +640,7 @@ internal sealed partial class RelayTests
 
         await Assert.That(answered.IsToolError).IsTrue();
         await Assert.That(answered.ToolText).IsEqualTo(
-            "No background process of BrowserAI answered in the 50 seconds this call was held, and why is not known yet, so 'browser_navigate' was NOT run: nothing reached a browser. "
+            "No background process of BrowserAI answered in the 55 seconds this call was held, and why is not known yet, so 'browser_navigate' was NOT run: nothing reached a browser. "
             + "Call it again: BrowserAI holds that call for up to 45 seconds too, and passes it on as soon as its background process takes it.");
         Match(answered.ToolText, nameof(RelayErrors.NoReasonYet), RelayErrors.NoReasonYet("browser_navigate", WithTheGrace));
 

@@ -71,7 +71,7 @@ These two rules are shared word for word with another program that serves the sa
 | Playwright opens a page, `SessionTimes.NavigationLimit` | 75 s | its reason is the second answer |
 | BrowserAI waits for a page's own tool, `SessionTimes.PageToolBudget` | 20 s | it can explain what Playwright's own 30 s would not |
 | A call is answered, `RelayConstants.AnswerWithin` | 45 s | the agent gets `still_running` and no app gives up |
-| The relay answers for a background that does not, with `RelayConstants.AnswerGrace` | 50 s | the agent hears whether the call was carried out |
+| The relay answers for a background that does not, with `RelayConstants.AnswerGrace` | 55 s | the agent hears whether the call was carried out |
 | The strictest app gives up, `ClientLimits.DeepSeekHarnessToolCall` | 60 s | |
 
 `NumbersIndexTests` holds this order. Playwright's limits count from the moment it has the call. A call that first waited for something, such as a download or the calls before it, can answer `still_running` before its reason comes, and the reason is the next answer then.

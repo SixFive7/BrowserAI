@@ -378,7 +378,7 @@ internal sealed partial class RelayTests
 
         await Assert.That(RelayConstants.AnswerWithin).IsEqualTo(TimeSpan.FromSeconds(45));
         await Assert.That(RelayConstants.AnswerWithin + RelayConstants.AnswerMargin).IsEqualTo(ClientLimits.DeepSeekHarnessToolCall);
-        await Assert.That(RelayConstants.AnswerGrace).IsEqualTo(TimeSpan.FromSeconds(5));
+        await Assert.That(RelayConstants.AnswerGrace).IsEqualTo(TimeSpan.FromSeconds(10));
         await Assert.That(RelayConstants.SilentAfter).IsEqualTo(TimeSpan.FromSeconds(20));
         await Assert.That(RelayConstants.HoldBound).IsEqualTo(RelayConstants.AnswerWithin);
         await Assert.That(RelayConstants.HangBound).IsEqualTo(codexToolCallLimit / 2);

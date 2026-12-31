@@ -297,7 +297,7 @@ Codex expands nothing in the `command` of an entry: no `%NAME%`, no `~`. An app 
 This is the shortest limit of the three apps, and the reason why BrowserAI answers every call within 45 seconds: with the result, or with a value by which the result can be fetched. The app then sends `notifications/cancelled`. `toolCallTimeoutMs` in the server's entry sets another limit.
 
 - **Holds for:** DeepSeek Harness 0.4.0-rc.1
-- **Relied on by:** `ClientLimits.DeepSeekHarnessToolCall`, `RelayConstants.AnswerWithin`, `NumbersIndexTests.EveryCallHasItsAnswerInsideTheShortestClientsLimit`
+- **Relied on by:** `ClientLimits.DeepSeekHarnessToolCall`, `RelayConstants.AnswerWithin`, `RelayConstants.AnswerGrace`, `NumbersIndexTests.EveryCallHasItsAnswerInsideTheShortestClientsLimit`
 - **Check again:** let a call of the stand-in server take 67 seconds and read when the model gets an error.
 
 ### One connection serves the whole app
