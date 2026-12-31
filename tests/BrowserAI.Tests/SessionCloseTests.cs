@@ -1667,6 +1667,9 @@ internal sealed class SessionCloseTests
     /// <summary>The addresses of the tabs that a session's child lists, asked beside BrowserAI.</summary>
     private static async Task<IEnumerable<string>> ListedByTheChildAsync(ChildConnection child)
     {
+        // A child that answers nothing any more has to end the wait that this is asked in.
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
         var answer = await child.AskAsync(
             "tools/call",
             new JsonObject
@@ -1674,7 +1677,7 @@ internal sealed class SessionCloseTests
                 ["name"] = "browser_tabs",
                 ["arguments"] = new JsonObject { ["action"] = "list" },
             },
-            CancellationToken.None);
+            hang.Token);
 
         return answer.Response?.Result is JsonObject listed ? UpstreamTab.ParseList(TextOf(listed)).Select(static tab => tab.Url) : [];
     }

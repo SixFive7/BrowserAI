@@ -553,7 +553,8 @@ internal sealed partial class RealInstallerTests
 
     /// <summary>
     /// A person's start, made again as long as it ends without a page and its own records say that the scheduler was late.
-    /// Such a start says nothing about the task. Any other one is judged at once, and one that crashed too.
+    /// Such a start says nothing about the task. Any other one is judged at once: one that crashed, and one that a
+    /// background answered without an address.
     /// </summary>
     private static async Task<PersonStartRun> PersonStartAsync(SuiteInstall install, string label)
     {
@@ -563,7 +564,7 @@ internal sealed partial class RealInstallerTests
         {
             var run = await OnePersonStartAsync(install, $"{label}-{asked.ToString(CultureInfo.InvariantCulture)}");
 
-            if (run is not { ExitCode: 1, Address: null } || !InstalledTask.SaysTooLate(run.Records) || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
+            if (run is not { ExitCode: 1, Address: null } || !InstalledTask.SaysTooLate(run.Records) || run.Records.Contains("gave no address for its page", StringComparison.Ordinal) || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
             {
                 return run;
             }

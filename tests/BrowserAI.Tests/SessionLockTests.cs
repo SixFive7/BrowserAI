@@ -1088,6 +1088,11 @@ internal sealed class SessionLockTests
                     else
                     {
                         _ = observed.Add(record.Purpose);
+
+                        // The writer's purposes in the order it wrote them, each of them whole.
+                        damaged.AddRange(record.PurposeHistory.Index()
+                            .Where(static read => read.Item.Value != (read.Index is 0 ? "rewrite probe" : $"rewrite {(read.Index - 1).ToString(CultureInfo.InvariantCulture)}"))
+                            .Select(static read => $"purpose {read.Index.ToString(CultureInfo.InvariantCulture)} read as '{read.Item.Value}'"));
                     }
 
                     if (!released)
@@ -1118,10 +1123,6 @@ internal sealed class SessionLockTests
         }
 
         await Assert.That(string.Join(Environment.NewLine, damaged.Distinct(StringComparer.Ordinal))).IsEmpty();
-
-        // Each purpose that was read is one that the writer wrote, whole.
-        await Assert.That(observed.Where(static purpose => purpose is not "rewrite probe"
-            && !(purpose.StartsWith("rewrite ", StringComparison.Ordinal) && int.TryParse(purpose["rewrite ".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out _)))).IsEmpty();
 
         // Still there, and readable, after the writer is done.
         await Assert.That(await SessionLock.ReadRecordAsync(path)).IsNotNull();
