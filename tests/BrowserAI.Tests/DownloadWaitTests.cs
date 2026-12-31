@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
-using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Relay;
@@ -422,13 +422,21 @@ internal sealed class DownloadWaitTests
         await SendAndWaitAsync(relay, "slow-1", directory, Navigate);
 
         var answering = relay.AnswerToAsync("slow-1");
-        var waited = Stopwatch.StartNew();
+        var minutes = 0;
 
-        while (!answering.IsCompleted && waited.Elapsed < TestDefaults.InProcessHang)
-        {
-            downloads.Advance(TimeSpan.FromMinutes(1));
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
-        }
+        await WaitUntilAsync(
+            () =>
+            {
+                if (!answering.IsCompleted)
+                {
+                    minutes++;
+                    downloads.Advance(TimeSpan.FromMinutes(1));
+                }
+
+                return answering.IsCompleted;
+            },
+            "the call was not answered, however far the clock of the download was moved");
+        await OutputLine.SayAsync($"The call was answered {minutes.ToString(CultureInfo.InvariantCulture)} minutes into the download, by the download's own clock.");
 
         var (ended, _) = await answering;
 
@@ -618,9 +626,17 @@ internal sealed class DownloadWaitTests
         // The call's row is there a moment before the call holds the countdown. A clock that moved in between would close
         // the browser.
         await WaitUntilAsync(() => session.Idle!.ClosesAt is null, "the call never held the countdown");
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+
+        _ = ValueIn((await relay.AnswerToAsync("slow-1")).Answer);
+
+        await Assert.That(session.Idle!.ClosesAt).IsNull().Because("the countdown runs under a call that was told that it still runs");
         rig.Clock.Advance(SessionTimes.ResultKeptFor * 3);
 
+        // A countdown that has run out has no moment ahead either, and only the second answer tells it from one that is
+        // held: that one always ends a whole period from now.
         await Assert.That(session.Idle!.ClosesAt).IsNull().Because("the countdown runs under a call");
+        await Assert.That(session.Idle!.CountdownEndsAt).IsEqualTo(rig.Clock.GetUtcNow() + session.Idle.Period).Because("the countdown ran out under a call");
         await Assert.That(session.Closed).IsNull();
         await Assert.That(rig.Background.OnlyRelay().CallInFlight).IsTrue();
 
@@ -841,23 +857,11 @@ internal sealed class DownloadWaitTests
 
     private static async Task RowsSayAsync(string directory, string tool, Func<List<string>, bool> asked, string what)
     {
-        var waited = Stopwatch.StartNew();
+        List<string> rows = [];
 
-        while (true)
+        if (!await WaitForAsync(async () => asked(rows = [.. (await RecordedSession.LogOfAsync(directory)).Where(entry => entry.Tool == tool).Select(static entry => entry.Outcome)])))
         {
-            List<string> rows = [.. (await RecordedSession.LogOfAsync(directory)).Where(entry => entry.Tool == tool).Select(static entry => entry.Outcome)];
-
-            if (asked(rows))
-            {
-                return;
-            }
-
-            if (waited.Elapsed > TestDefaults.InProcessHang)
-            {
-                throw new TimeoutException($"The rows of '{tool}' say '{string.Join("', '", rows)}' and do not {what}.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
+            throw new TimeoutException($"The rows of '{tool}' say '{string.Join("', '", rows)}' and do not {what}.");
         }
     }
 

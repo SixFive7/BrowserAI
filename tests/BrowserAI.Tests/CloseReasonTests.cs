@@ -924,6 +924,10 @@ internal sealed class CloseReasonTests
     /// Sessions whose doubles answer a navigation and a close, and hold a call of <see cref="HeldTool"/> or
     /// <see cref="TabsTool"/> open until the task given for it completes.
     /// </summary>
+    /// <remarks>
+    /// Their clock stands still, so no call turns into one that is <c>still_running</c> and no close runs out of its time,
+    /// however late the PC gets to them.
+    /// </remarks>
     private static async Task<RigSessionEnvironment> SessionsAsync(Task? holdUntil = null, Task? holdTheTabsUntil = null) =>
         await RigSessionEnvironment.CreateAsync(
             child =>
@@ -941,7 +945,8 @@ internal sealed class CloseReasonTests
                     child.Tools[TabsTool] = new FakeToolBehaviour { HoldUntil = holdTheTabsUntil };
                 }
             },
-            opensDefaultSession: false);
+            opensDefaultSession: false,
+            clock: new ManualClock());
 
     /// <summary>The tool whose call the double holds open while its browser ends.</summary>
     private const string HeldTool = "browser_snapshot";

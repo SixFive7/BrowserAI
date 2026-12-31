@@ -114,8 +114,8 @@ internal sealed partial class BrowserIdleTimerTests
     /// </para>
     /// <para>
     /// <c>BrowserProxy</c> counts a call as running until its answer is out, which can be after this test has read
-    /// it. A timer that fires in between starts again for a whole period, correctly, so the clock is moved until the
-    /// close comes and not once.
+    /// it. A timer that fires in between starts again for a whole period and would hide one that is too short. So the
+    /// clock moves only once the countdown runs again.
     /// </para>
     /// </remarks>
     [Test]
@@ -151,6 +151,7 @@ internal sealed partial class BrowserIdleTimerTests
         });
 
         var child = rig.SessionChildren[^1];
+        var idle = harness.Host.Sessions.Find(session)!.Idle!;
 
         // Three periods pass over three calls. Each advance stops one tick short of the deadline that the call set,
         // so a timer that ignored the call would fire on the second.
@@ -158,23 +159,30 @@ internal sealed partial class BrowserIdleTimerTests
 
         for (var call = 1; call <= Calls; call++)
         {
-            _ = await harness.Client.RoundTripAsync("tools/call", new JsonObject
+            var driven = await harness.Client.RoundTripAsync("tools/call", new JsonObject
             {
                 ["name"] = "browser_navigate",
                 ["arguments"] = new JsonObject { ["url"] = "data:text/html,<h1>ok</h1>", ["session"] = session, ["why"] = "the suite exercising this call" },
             });
 
+            await Assert.That((bool?)driven["isError"]).IsNotEqualTo(true).Because(TextOf(driven));
+            await WaitUntilAsync(() => idle.ClosesAt is not null, "the call never let go of the countdown");
+
+            // As time that is left, because a failure shows it to the tick and a moment only to the second.
+            await Assert.That(idle.ClosesAt - clock.GetUtcNow()).IsEqualTo(ShortPeriod);
+
             clock.AdvanceTicks(ShortPeriod.Ticks - ManualClock.OneTick);
 
+            // The deadline is asked as well, because a close that has begun has not stopped the child yet.
+            await Assert.That(idle.ClosesAt - clock.GetUtcNow()).IsEqualTo(TimeSpan.FromTicks(ManualClock.OneTick));
             await Assert.That(child.HasStopped).IsFalse();
         }
 
         // Every frame the client has had so far, for the silence asserted below.
         var framesBefore = harness.Client.FramesReceived.Count;
 
-        // And now nothing at all. The clock goes no further than the cap that the close arms, or it would run that down
-        // while the child is still asked.
-        await ClockUntilTheIdleCloseArmsItsCapAsync(clock, child);
+        // And now nothing at all: the last tick of the period, and the clock stands still while the child is asked.
+        clock.AdvanceTicks(ManualClock.OneTick);
         await WaitUntilAsync(() => child.HasStopped, "the idle close never ended the session's child");
 
         // One close, however long it is left: the timer stays off until the next call. The round trip after the
@@ -763,9 +771,9 @@ internal sealed partial class BrowserIdleTimerTests
         await Assert.That(await client.CloseAndWaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
         await Assert.That(client.ExitCode).IsEqualTo(0);
 
-        await Assert.That(await ProcessLogRecords.ForAsync(relay, relayCreated)).Contains(RelayEndedOnEndOfInput);
+        _ = await WaitForRecordAsync(relay, relayCreated, TestDefaults.InProcessHang, RelayEndedOnEndOfInput);
 
-        var went = await WaitForRecordAsync(background, backgroundCreated, RelayWent(relay), TeardownPatience);
+        var (went, _) = await WaitForRecordAsync(background, backgroundCreated, TeardownPatience, RelayWent(relay), Disconnected);
 
         await Assert.That(went).Contains(OneSessionLeft)
             .Because("a session whose relay went with its browser up is kept in the background");
@@ -864,12 +872,11 @@ internal sealed partial class BrowserIdleTimerTests
                 // not end.
                 await Assert.That(HandleIsOurs(standardInput)).IsTrue();
 
-                var relaySaid = await ProcessLogRecords.ForAsync(relay, relayCreated);
+                var (_, relaySaid) = await WaitForRecordAsync(relay, relayCreated, TestDefaults.InProcessHang, $"The MCP client, pid {wrapper.Id}, has exited");
 
-                await Assert.That(relaySaid).Contains($"The MCP client, pid {wrapper.Id}, has exited");
                 await Assert.That(relaySaid).DoesNotContain(RelayEndedOnEndOfInput);
 
-                var went = await WaitForRecordAsync(background.Id, backgroundCreated, RelayWent(relay), TeardownPatience);
+                var (went, _) = await WaitForRecordAsync(background.Id, backgroundCreated, TeardownPatience, RelayWent(relay), Disconnected);
 
                 await Assert.That(went).Contains(OneSessionLeft)
                     .Because("a session whose relay went with its browser up is kept in the background");
@@ -895,6 +902,9 @@ internal sealed partial class BrowserIdleTimerTests
 
     /// <summary>What a relay writes when its client's input has ended.</summary>
     private const string RelayEndedOnEndOfInput = "Relay: the client closed its input, so the relay ends.";
+
+    /// <summary>What the background's record of a relay that went says behind the relay's name.</summary>
+    private const string Disconnected = " disconnected; ";
 
     /// <summary>The background's record of a relay going, with what it still holds.</summary>
     private const string OneSessionLeft = "0 relay(s) and 1 session(s) are left";
@@ -940,25 +950,29 @@ internal sealed partial class BrowserIdleTimerTests
         return tree;
     }
 
-    /// <summary>Waits for a record of one process that says a relay went and carries a given text.</summary>
-    private static async Task<string> WaitForRecordAsync(int processId, long created, string text, TimeSpan patience)
+    /// <summary>
+    /// Waits for a record of one process that carries all the given texts, and returns it with everything that the
+    /// process had written by then. A log file that another program has open is passed over by one read, so a record of a
+    /// process that has ended is waited for as well.
+    /// </summary>
+    private static async Task<(string Record, string Everything)> WaitForRecordAsync(int processId, long created, TimeSpan patience, params string[] carrying)
     {
+        var what = $"a record with '{string.Join("' and '", carrying)}'";
         var waited = Stopwatch.StartNew();
 
         while (true)
         {
-            var line = (await ProcessLogRecords.ForAsync(processId, created))
-                .Split('\n')
-                .FirstOrDefault(record => record.Contains(text, StringComparison.Ordinal) && record.Contains(" disconnected; ", StringComparison.Ordinal));
+            var everything = await ProcessLogRecords.SinceItsCreationAsync(processId, created);
 
-            if (line is not null)
+            if (everything.Split('\n').FirstOrDefault(record => carrying.All(text => record.Contains(text, StringComparison.Ordinal))) is { } found)
             {
-                return line;
+                Patience.WaitedFor(what, waited.Elapsed);
+                return (found, everything);
             }
 
             if (waited.Elapsed > patience)
             {
-                throw new TimeoutException($"Process {processId} wrote no record carrying '{text}' within {waited.Elapsed.TotalSeconds:F1} s.");
+                throw new TimeoutException($"Process {processId} did not write it: {Patience.RanOut(what, waited.Elapsed, patience)}. It wrote:{Environment.NewLine}{everything}");
             }
 
             await Task.Delay(100);

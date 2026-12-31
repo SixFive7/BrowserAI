@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Runtime;
@@ -317,7 +318,8 @@ internal sealed class CloseOrderingTests
     [Test]
     public async Task ACloseDuringTheOpeningIsRecordedAfterTheOpening()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false);
+        // On a clock of its own no answer turns into `still_running`, however long the resume takes on a busy PC.
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, clock: new ManualClock());
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         // The control: a close that comes when the opening is over says the same, and has met nothing.
@@ -325,12 +327,13 @@ internal sealed class CloseOrderingTests
 
         // The opening is held up for half a second only, and on a busy PC that can pass between two closes, or between a
         // close and what it does. Then the same is done with another session.
-        var tries = 1;
+        var tries = 0;
 
-        while (!await CloseWhileItOpensAsync(sessions, rig, SessionPath.For(Path.Combine(sessions.Root, $"closed-while-it-opens-{tries}"))))
-        {
-            await Assert.That(tries++).IsLessThan(20).Because("no close met a session that was still opening");
-        }
+        await WaitUntilAsync(
+            () => CloseWhileItOpensAsync(sessions, rig, SessionPath.For(Path.Combine(sessions.Root, $"closed-while-it-opens-{++tries}"))),
+            "no close met a session that was still opening");
+
+        await OutputLine.SayAsync($"A close met a session that was still opening at try {tries.ToString(CultureInfo.InvariantCulture)}.");
     }
 
     /// <summary>Resumes a session and closes it meanwhile. Answers whether a close met it while it opened.</summary>
@@ -344,7 +347,7 @@ internal sealed class CloseOrderingTests
             path,
             new SessionLockRequest { Browser = ProvisionedBrowsers.Chromium, Purpose = "a session the suite put there" },
             NullLogger.Instance)).Acquired!.DisposeAsync();
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
 
         // Whoever has the entry open holds up the opening, which writes it once the session can be called.
         await using (var entry = new FileStream(Path.Combine(index.Root, path.IndexKey), FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous))
@@ -614,6 +617,9 @@ internal sealed class CloseOrderingTests
         var directory = await OpenAsync(client.Client, sessions, "closing-and-still-writing-why");
 
         _ = await NavigateOkAsync(client.Client, directory);
+
+        // The row of that call is settled after its answer. The test's own write below is refused while BrowserAI writes.
+        _ = await RecordedSession.SettledRowAsync(directory, "browser_navigate");
 
         var child = sessions.SessionChildren.Single();
         var live = rig.Host.Sessions.Find(directory)!;
@@ -1234,6 +1240,7 @@ internal sealed class CloseOrderingTests
 
         await Assert.That(TextOf(written)).Contains($"{CookieName}={CookieValue}");
 
+        var sinceTheCookie = Stopwatch.StartNew();
         var child = sessions.RealSessionChildren.Single();
         var timers = clock.TimersCreated;
 
@@ -1276,6 +1283,7 @@ internal sealed class CloseOrderingTests
             .Because("the browser has to be up while its close is held");
 
         await File.WriteAllTextAsync(release, "the arm lets the close through");
+        await SayHowOldTheCookieWasAsync(sinceTheCookie.Elapsed);
 
         var response = await resumed;
 
@@ -1284,23 +1292,7 @@ internal sealed class CloseOrderingTests
         await Assert.That(sessions.RealSessionChildren.Count).IsEqualTo(2);
 
         // The reopened browser has both tabs, and the cookie written before the close.
-        var tabs = string.Empty;
-        var waited = Stopwatch.StartNew();
-
-        while (!(tabs.Contains(site.Url("first"), StringComparison.Ordinal) && tabs.Contains(site.Url("second"), StringComparison.Ordinal)))
-        {
-            if (waited.Elapsed > TestDefaults.BrowserHang)
-            {
-                throw new TimeoutException($"the reopened browser never listed both tabs it had; the last listing was:{Environment.NewLine}{tabs}");
-            }
-
-            tabs = TextOf(await rig.Client.RoundTripAsync("tools/call", Call("browser_tabs", new JsonObject
-            {
-                ["session"] = directory,
-                ["why"] = "the suite reading which tabs the reopened browser restored",
-                ["action"] = "list",
-            })));
-        }
+        await BothTabsAreListedAsync(rig.Client, directory, site);
 
         var read = await rig.Client.RoundTripAsync("tools/call", Call("browser_evaluate", new JsonObject
         {
@@ -1360,6 +1352,8 @@ internal sealed class CloseOrderingTests
 
         await Assert.That(TextOf(written)).Contains($"{CookieName}={CookieValue}");
 
+        var sinceTheCookie = Stopwatch.StartNew();
+
         // The client goes, and the background keeps the session with its browser up.
         await gone.EndAsync();
 
@@ -1408,6 +1402,7 @@ internal sealed class CloseOrderingTests
             .Because("the browser has to be up while its close is held");
 
         await File.WriteAllTextAsync(release, "the arm lets the close through");
+        await SayHowOldTheCookieWasAsync(sinceTheCookie.Elapsed);
 
         var response = await resumed;
         var text = TextOf(response.Result);
@@ -1417,23 +1412,7 @@ internal sealed class CloseOrderingTests
         await Assert.That(sessions.RealSessionChildren.Count).IsEqualTo(2);
         await Assert.That(rig.Logs.Logged(UnansweredIdleClose)).IsFalse();
 
-        var tabs = string.Empty;
-        var waited = Stopwatch.StartNew();
-
-        while (!(tabs.Contains(site.Url("first"), StringComparison.Ordinal) && tabs.Contains(site.Url("second"), StringComparison.Ordinal)))
-        {
-            if (waited.Elapsed > TestDefaults.BrowserHang)
-            {
-                throw new TimeoutException($"the reopened browser never listed both tabs it had; the last listing was:{Environment.NewLine}{tabs}");
-            }
-
-            tabs = TextOf(await next.CallAsync("browser_tabs", new JsonObject
-            {
-                ["session"] = directory,
-                ["why"] = "the suite reading which tabs the reopened browser restored",
-                ["action"] = "list",
-            }));
-        }
+        await BothTabsAreListedAsync(next.Client, directory, site);
 
         var read = await next.CallAsync("browser_evaluate", new JsonObject
         {
@@ -1444,6 +1423,49 @@ internal sealed class CloseOrderingTests
 
         await Assert.That(TextOf(read)).Contains($"{CookieName}={CookieValue}");
     }
+
+    /// <summary>Waits until the reopened browser lists both tabs it had, and says how long that took.</summary>
+    private static async Task BothTabsAreListedAsync(RawPipeClient client, string directory, LoopbackSite site)
+    {
+        var listings = 0;
+        var waited = Stopwatch.StartNew();
+
+        while (true)
+        {
+            var tabs = TextOf(await CallAsync(client, "browser_tabs", new JsonObject
+            {
+                ["session"] = directory,
+                ["why"] = "the suite reading which tabs the reopened browser restored",
+                ["action"] = "list",
+            }));
+            listings++;
+
+            var took = $"{listings.ToString(CultureInfo.InvariantCulture)} listings and {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s";
+
+            if (tabs.Contains(site.Url("first"), StringComparison.Ordinal) && tabs.Contains(site.Url("second"), StringComparison.Ordinal))
+            {
+                Patience.WaitedFor("both tabs of a reopened browser", waited.Elapsed);
+                await OutputLine.SayAsync($"The reopened browser listed both tabs after {took}.");
+                return;
+            }
+
+            if (waited.Elapsed > TestDefaults.BrowserHang)
+            {
+                throw new TimeoutException($"the reopened browser never listed both tabs it had, in {took}: {Patience.RanOut("both tabs of a reopened browser", waited.Elapsed, TestDefaults.BrowserHang)}. The last listing was:{Environment.NewLine}{tabs}");
+            }
+
+            // Each listing is a row in the session's log and work for the browser, which is still starting.
+            await Task.Delay(TimeSpan.FromMilliseconds(250));
+        }
+    }
+
+    /// <summary>
+    /// Says how old the cookie was when the close was let through. Chromium saves a cookie by itself after 30 s, so on a PC
+    /// that needed longer the run does not show that the close saved it.
+    /// </summary>
+    private static Task SayHowOldTheCookieWasAsync(TimeSpan age) => OutputLine.SayAsync(
+        $"The cookie was {age.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s old when the browser's close was let through"
+        + (age < TimeSpan.FromSeconds(30) ? "." : ", so Chromium can have saved it by itself and this run says nothing about the close."));
 
     /// <summary>Sessions whose close is held until <paramref name="answer"/> completes.</summary>
     private static async Task<RigSessionEnvironment> HostSessionsAsync(Task answer, ManualClock clock) =>

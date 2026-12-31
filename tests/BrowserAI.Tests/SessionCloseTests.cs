@@ -1294,7 +1294,8 @@ internal sealed class SessionCloseTests
             ["why"] = "the suite closing the browser so a resume can reopen it",
         });
 
-        await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true);
+        // A close that ran out of its time ended the browser hard, and then its tabs can be lost.
+        await Assert.That(TextOf(closed)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         var resumed = await ResumeWithTabsAsync(sessions, rig, clock, directory, "the suite resuming so the browser restores its tabs", [site.Url("first"), site.Url("second")]);
 
@@ -1330,7 +1331,7 @@ internal sealed class SessionCloseTests
             ["why"] = "the suite closing the browser a second time",
         });
 
-        await Assert.That((bool?)closedAgain["isError"]).IsNotEqualTo(true).Because(TextOf(closedAgain));
+        await Assert.That(TextOf(closedAgain)).IsEqualTo(SessionAnswers.ClosedByTheAgent);
 
         var resumedAgain = await ResumeWithTabsAsync(sessions, rig, clock, directory, "the suite resuming a second time to see the tabs do not grow", [site.Url("first"), site.Url("second")]);
 
@@ -1404,8 +1405,9 @@ internal sealed class SessionCloseTests
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true);
 
         // Chromium holds its session file for exclusive reading while it runs, so only the file's write
-        // time can be read. A save writes everything changed before it, so a write after this moment
-        // holds both pages. The third tab is there to cause that write: Chromium saves 2.5 s after a
+        // time can be read. A save writes everything changed before it, and a slow disk can write one after
+        // this moment that was made before it. So two writes are waited for, and the second one holds both
+        // pages. The third tab and its next page are there to cause them: Chromium saves 2.5 s after a
         // change, and the save for the second tab may already have happened.
         var sessionFiles = Path.Combine(directory, SessionLayout.ProfileFolderName, "Default", "Sessions");
         var bothOpen = DateTime.UtcNow;
@@ -1423,6 +1425,14 @@ internal sealed class SessionCloseTests
         await WaitUntilAsync(
             () => SessionFolderWrittenSince(sessionFiles, bothOpen),
             "the browser never wrote its session folder after both pages were open, so a kill now would test nothing");
+
+        var firstWrite = DateTime.UtcNow;
+        var moved = await NavigateToAsync(rig, directory, site.Url("fourth"));
+
+        await Assert.That((bool?)moved["isError"]).IsNotEqualTo(true).Because(TextOf(moved));
+        await WaitUntilAsync(
+            () => SessionFolderWrittenSince(sessionFiles, firstWrite),
+            "the browser wrote its session folder only once after both pages were open, and that save can be from before");
 
         // And the profile's Preferences file, which Chromium writes 10 s after a change. A relaunch
         // that finds none takes the profile for a new one, and restores nothing whatever the switch
@@ -1462,7 +1472,8 @@ internal sealed class SessionCloseTests
             () => members.All(member => !ProcessIdentity.IsAlive(member.Pid, member.Created)) && child.ChildHasGone,
             "a process the suite terminated in the session's job was still running");
 
-        await Assert.That(await SessionFilesNameAsync(sessionFiles, site.Url("first")) && await SessionFilesNameAsync(sessionFiles, site.Url("second"))).IsTrue()
+        // Asked again for as long as a file can be held: one that cannot be read is passed over.
+        await Assert.That(await WaitForAsync(async () => await SessionFilesNameAsync(sessionFiles, site.Url("first")) && await SessionFilesNameAsync(sessionFiles, site.Url("second")))).IsTrue()
             .Because("the killed browser's session file names both pages, or the resume has nothing on disk to restore and the arm tests nothing");
 
         var resumed = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
