@@ -379,7 +379,8 @@ internal sealed partial class DeviceTests
         await Assert.That(await ResumeOkAsync(() => Task.FromResult(asked++ is 0 ? notPrepared : opened), static () => string.Empty, new ManualClock())).IsSameReferenceAs(opened);
         await Assert.That(asked).IsEqualTo(2);
 
-        // Each one uses up a third of the limit here, so the third is the last.
+        // Each one uses up a third of the limit here, so the third is the last. From here on, one request too many is
+        // answered with a session that opened, so that a helper which does not stop fails the test and does not hang it.
         var clock = new ManualClock();
 
         asked = 0;
@@ -389,7 +390,7 @@ internal sealed partial class DeviceTests
             {
                 asked++;
                 clock.Advance(TestDefaults.BrowserHang / 3);
-                return Task.FromResult(notPrepared);
+                return Task.FromResult(asked <= 3 ? notPrepared : opened);
             },
             static () => "what the program wrote",
             clock));
@@ -397,20 +398,21 @@ internal sealed partial class DeviceTests
         await Assert.That(asked).IsEqualTo(3);
         await Assert.That(never!.Message).Contains("refused 3x").And.Contains(RanOut).And.Contains("what the program wrote");
 
-        // The same words about something else: no other step of a resume is asked for again.
-        asked = 0;
+        // The same words about something else, and something else about the same step: neither is asked for again.
+        var notClosed = $"its browser did not close within {SessionErrors.Duration(SessionTimes.BrowserCloseCap)}";
 
-        var other = await Assert.ThrowsAsync<InvalidOperationException>(() => ResumeOkAsync(
-            () =>
-            {
-                asked++;
-                return Task.FromResult(refusal(RanOut));
-            },
-            static () => string.Empty,
-            new ManualClock()));
+        foreach (var (why, says) in new[] { (RanOut, RanOut), (SessionErrors.TabsOfADeviceNotKept(notClosed), notClosed) })
+        {
+            asked = 0;
 
-        await Assert.That(asked).IsEqualTo(1);
-        await Assert.That(other!.Message).Contains(RanOut);
+            var other = await Assert.ThrowsAsync<InvalidOperationException>(() => ResumeOkAsync(
+                () => Task.FromResult(asked++ is 0 ? refusal(why) : opened),
+                static () => string.Empty,
+                new ManualClock()));
+
+            await Assert.That(asked).IsEqualTo(1);
+            await Assert.That(other!.Message).Contains(says);
+        }
     }
 
     private static Task<JsonObject> ResumeOkAsync(RawStdioClient client, JsonObject arguments) =>
