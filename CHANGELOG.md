@@ -408,9 +408,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   put that back.
 
 - 🐛 **An agent no longer asks you to end a BrowserAI that is only busy.**
-  When every place for a new connection was taken for a while, the agent was told that BrowserAI had never
-  opened its connection, and that you had to end it in Task Manager. That would have closed every browser.
-  The agent now hears that BrowserAI is slow, and to call again.
+  When every place for a new connection was taken for a while, or the PC was too busy to look, the agent was
+  told that BrowserAI had never opened its connection, and that you had to end it in Task Manager. That
+  would have closed every browser. The agent now hears that BrowserAI is slow, and to call again.
 
 - 🐛 **A link to a folder on BrowserAI's page opens the folder on a busy PC too.**
   When BrowserAI did not answer within ten seconds, the click did nothing, and only the log said so. It

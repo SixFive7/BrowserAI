@@ -233,6 +233,16 @@ internal static class RelayErrors
         + (detail is { Length: > 0 } said ? $"{said.TrimEnd('.', ' ')}. " : string.Empty)
         + "Only that person can do this: do not start BrowserAI or change its task yourself, and do not retry this call until they have.";
 
+    /// <summary>
+    /// The last background ended for an update a short while ago, and the start that Windows' installer made asks the Task
+    /// Scheduler for the next one for <see cref="ProcessBounds.AfterUpdateAskBound"/>.
+    /// </summary>
+    /// <remarks>No person is asked for anything yet. When that time is over the answer is <see cref="NotRunning"/>.</remarks>
+    public static string StartsAfterAnUpdate(string tool, TimeSpan held) =>
+        $"BrowserAI's background process ended to install an update, and the next one did not start in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
+        + "BrowserAI may still start it by itself, which can take some minutes on a busy PC: wait a minute, and then call again. "
+        + "Do not start BrowserAI or change its task yourself.";
+
     /// <summary>This build is not installed, so nothing will start a background for it. Said at once, with the command a developer runs.</summary>
     public static string NotInstalled(string tool, string executable, string dataRoot) =>
         $"No BrowserAI background process is running for this build, so '{tool}' was NOT run: nothing reached a browser. "

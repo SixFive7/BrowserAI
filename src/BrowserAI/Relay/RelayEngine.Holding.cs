@@ -247,7 +247,8 @@ internal sealed partial class RelayEngine
     /// <remarks>
     /// A process that never opened its pipe is a person's to end only once it is
     /// <see cref="RelayConstants.HangBound"/> old. A younger one, or one whose age the finder did not say, is
-    /// still starting.
+    /// still starting. While the relay's own look is under way it is nobody's to end either: that look can have the
+    /// pipe already, and ending the process would close every browser.
     /// </remarks>
     /// <param name="absence">The reason.</param>
     /// <param name="tool">The tool the call named.</param>
@@ -255,11 +256,14 @@ internal sealed partial class RelayEngine
     /// <returns>The sentence.</returns>
     private string AtTheDeadline(BackgroundAbsence absence, string tool, TimeSpan held) => absence switch
     {
+        BackgroundAbsence.NotRunning { AfterAnUpdate: true, Task: TaskState.Ready or TaskState.Unknown } => RelayErrors.StartsAfterAnUpdate(tool, held),
         BackgroundAbsence.NotRunning notRunning => RelayErrors.NotRunning(tool, notRunning.Task, notRunning.TaskName, notRunning.Detail, held),
         BackgroundAbsence.Starting { StartedAt: { } startedAt } old when WallNow - startedAt >= RelayConstants.HangBound =>
-            RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogAt(startedAt), held, _facts.DeveloperStart),
+            _phase is LinkPhase.Connecting
+                ? RelayErrors.NoReasonYet(tool, held)
+                : RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogAt(startedAt), held, _facts.DeveloperStart),
         BackgroundAbsence.Starting starting => RelayErrors.StillStarting(tool, starting.ProcessId, held),
-        BackgroundAbsence.PipeBusy => RelayErrors.SlowToAnswer(tool, held),
+        BackgroundAbsence.PipeIsOpen => RelayErrors.SlowToAnswer(tool, held),
 
         // Another version's end, met across an update or a downgrade.
         BackgroundAbsence.UnreadableEnd { ThisBuild: false } other => RelayErrors.EndedByAnotherVersion(tool, other.Build, other.LogPath, held),

@@ -173,10 +173,14 @@ internal sealed partial class RelayTests
             (new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Missing, TaskName, null, held)),
             (new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, Detail), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Ready, TaskName, Detail, held)),
             (new BackgroundAbsence.NotRunning(TaskState.Unknown, TaskName, null), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, TaskName, null, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, Detail) { AfterAnUpdate = true }, nameof(RelayErrors.StartsAfterAnUpdate), RelayErrors.StartsAfterAnUpdate(Tool, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Unknown, TaskName, null) { AfterAnUpdate = true }, nameof(RelayErrors.StartsAfterAnUpdate), RelayErrors.StartsAfterAnUpdate(Tool, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Disabled, TaskName, null) { AfterAnUpdate = true }, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Disabled, TaskName, null, held)),
+            (new BackgroundAbsence.NotRunning(TaskState.Missing, TaskName, null) { AfterAnUpdate = true }, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Missing, TaskName, null, held)),
             (new BackgroundAbsence.NotRunning(TaskState.NotOurs, TaskName, Whose), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.NotOurs, TaskName, Whose, held)),
             (new BackgroundAbsence.CleanEnd(), nameof(RelayErrors.NotRunning), RelayErrors.NotRunning(Tool, TaskState.Unknown, string.Empty, null, held)),
             (new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound), nameof(RelayErrors.NoPipe), RelayErrors.NoPipe(Tool, 4321, RelayRig.LogPath, held)),
-            (new BackgroundAbsence.PipeBusy(), nameof(RelayErrors.SlowToAnswer), RelayErrors.SlowToAnswer(Tool, held)),
+            (new BackgroundAbsence.PipeIsOpen(), nameof(RelayErrors.SlowToAnswer), RelayErrors.SlowToAnswer(Tool, held)),
         ];
 
         foreach (var (absence, row, expected) in cases)
@@ -210,6 +214,77 @@ internal sealed partial class RelayTests
             // Asked when the call arrived, and again at its deadline.
             await Assert.That(rig.Finder.Explained.Count).IsGreaterThanOrEqualTo(2);
         }
+    }
+
+    /// <summary>
+    /// The start after an update can take minutes, and BrowserAI goes on asking for it by itself. The agent is told to
+    /// come back, and no person is called. The sentence is written out here and not taken from the catalogue.
+    /// </summary>
+    [Test]
+    public async Task AfterAnUpdateTheAgentIsToldThatBrowserAiMayStillStartByItselfAndTheNextCallGoesThrough()
+    {
+        await using var rig = RelayRig.Start();
+        rig.Finder.Absence = new BackgroundAbsence.NotRunning(TaskState.Ready, FakeBackgroundFinder.TaskName, null) { AfterAnUpdate = true };
+
+        _ = await rig.InitializeAsync();
+        _ = await rig.ListAsync();
+        await rig.SettledAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+        await rig.StepAsync(RelayConstants.HoldBound);
+
+        await Assert.That((await OnlyAnswerAsync(rig, "1")).ToolText).IsEqualTo(
+            "BrowserAI's background process ended to install an update, and the next one did not start in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
+            + "BrowserAI may still start it by itself, which can take some minutes on a busy PC: wait a minute, and then call again. Do not start BrowserAI or change its task yourself.");
+
+        var second = RelayRig.CallFrame("2");
+        await rig.SendAsync(second);
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+
+        var background = rig.Finder.Offer();
+        await rig.StepAsync(RelayConstants.LookWhileHolding);
+        _ = await background.GreetAsync();
+        await PassedOnAfterWaitingAsync(rig, background, second, RelayConstants.LookWhileHolding);
+    }
+
+    /// <summary>
+    /// While the relay's own look for the pipe is under way nobody is asked to end the background, however long its process
+    /// runs: on a busy PC that look can have the pipe already. Once it is through, the next call goes on.
+    /// </summary>
+    [Test]
+    public async Task NobodyIsAskedToEndABackgroundWhileTheRelaysOwnLookForItsPipeIsUnderWay()
+    {
+        await using var rig = RelayRig.Start();
+        rig.Finder.Absence = new BackgroundAbsence.Starting(4321, DateTimeOffset.UnixEpoch - RelayConstants.HangBound);
+
+        _ = await rig.InitializeAsync();
+        _ = await rig.ListAsync();
+        await rig.SettledAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+        await Assert.That(await rig.BarrierAsync()).IsEmpty();
+        await rig.SettledAsync();
+
+        // The rig's own step waits for a look that is under way, so the test moves the clock itself.
+        rig.Finder.HoldLooks();
+        var background = rig.Finder.Offer();
+        rig.Clock.Advance(RelayConstants.LookWhileHolding);
+        await rig.Finder.LookWaiting.WaitAsync(TestDefaults.InProcessHang);
+        rig.Clock.Advance(RelayConstants.HoldBound - RelayConstants.LookWhileHolding);
+
+        var answered = await rig.NextAsync();
+
+        await Assert.That(answered.IdText).IsEqualTo("1");
+        await Assert.That(answered.ToolText).DoesNotContain("Task Manager");
+        Match(answered.ToolText, nameof(RelayErrors.NoReasonYet), RelayErrors.NoReasonYet("browser_navigate", RelayConstants.HoldBound));
+
+        rig.Finder.ReleaseLooks();
+        _ = await background.GreetAsync();
+
+        var second = RelayRig.CallFrame("2");
+        await rig.SendAsync(second);
+        await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(second);
     }
 
     /// <summary>

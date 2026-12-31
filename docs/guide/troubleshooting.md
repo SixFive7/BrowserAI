@@ -30,7 +30,7 @@ This page lists what can go wrong with BrowserAI, how you recognise it, and what
 
 Open **BrowserAI** from the Start Menu. That starts it when it is not running, and ends and restarts it when it answers nothing at all for two and a half minutes. A box tells you so meanwhile. When BrowserAI is only slow, for example on a very busy PC, it is not ended and its browsers stay open. When no page opens, a box says why, and what to do.
 
-An agent cannot start it: only you can, or Windows at your next sign-in.
+An agent cannot start it: only you can, or Windows at your next sign-in. After an update BrowserAI starts by itself, which can take some minutes on a busy PC.
 
 - **The task is disabled.** The agent's answer and the box say so and name the task. Enable it in Task Scheduler, under *Task Scheduler Library*, and open BrowserAI again.
 - **The task is missing.** Opening BrowserAI from the Start Menu puts it back.

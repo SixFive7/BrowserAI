@@ -80,10 +80,11 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
             return new BackgroundAbsence.PipeNotOurs(other);
         }
 
-        if (PipeWasBusyAndIsThere())
+        // Opened once more, because a background can have crashed since that look, and its record says so. A place that is
+        // free by now belongs to the same slow background, and the next look takes one.
+        if (Volatile.Read(ref _busy) && PipeIsThere() is true)
         {
-            // Before the record, which only knows how old the process is: a background with a pipe has opened it.
-            return new BackgroundAbsence.PipeBusy();
+            return new BackgroundAbsence.PipeIsOpen();
         }
 
         var record = await BackgroundRecord.ReadAsync(_settings.RecordPath).ConfigureAwait(false);
@@ -111,8 +112,15 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         {
             if (ProcessLiveness.IsAlive(record.ProcessId, record.CreatedFileTime))
             {
-                // The age of the process decides whether the person is asked to end it.
-                return new BackgroundAbsence.Starting(record.ProcessId, DateTimeOffset.FromFileTime(record.CreatedFileTime));
+                // The age of the process decides whether the person is asked to end it, so it is said only when this look
+                // found no pipe. The relay's own look for the pipe says nothing here: on a busy PC it can be still under
+                // way, or not have begun, while the background has had its pipe open all along.
+                return PipeIsThere() switch
+                {
+                    true => new BackgroundAbsence.PipeIsOpen(),
+                    false => new BackgroundAbsence.Starting(record.ProcessId, DateTimeOffset.FromFileTime(record.CreatedFileTime)),
+                    null => new BackgroundAbsence.Starting(record.ProcessId),
+                };
             }
 
             // A background of an earlier sign-in ended with it, and the sign-in task starts the next one. That is no
@@ -149,7 +157,10 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
                 _ => TaskState.Unknown,
             },
             taskName,
-            reading.Detail);
+            reading.Detail)
+        {
+            AfterAnUpdate = EndedForAnUpdateLately(record),
+        };
     }
 
     /// <inheritdoc />
@@ -228,22 +239,24 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
         return null;
     }
 
-    /// <summary>Whether the pipe was busy at the last look and is still there.</summary>
-    /// <remarks>
-    /// It is opened once more, because a background can have crashed since that look, and its record says so. A place that
-    /// is free by now belongs to the same slow background, and the next look takes one.
-    /// </remarks>
-    private bool PipeWasBusyAndIsThere()
+    /// <summary>Whether the pipe is there now, or <see langword="null"/> when Windows says neither.</summary>
+    private bool? PipeIsThere()
     {
-        if (!Volatile.Read(ref _busy))
-        {
-            return false;
-        }
-
         using var handle = NamedPipes.OpenClient(_settings.PipeName, out var error, out _);
 
-        return !handle.IsInvalid || error is NamedPipes.ErrorPipeBusy;
+        return !handle.IsInvalid || error is NamedPipes.ErrorPipeBusy ? true
+            : error is NamedPipes.ErrorFileNotFound ? false
+            : null;
     }
+
+    /// <summary>Whether the last background ended for an update so recently that BrowserAI can still be asking the Task Scheduler for the next one.</summary>
+    /// <remarks>
+    /// The start after an update asks for <see cref="ProcessBounds.AfterUpdateAskBound"/>, and begins after this end. Either
+    /// side of now, because the PC's clock can have been set back since.
+    /// </remarks>
+    private bool EndedForAnUpdateLately(BackgroundRecordState? record) =>
+        record is { Ended: BackgroundEnd.Update, EndedAt: { } at }
+        && (_settings.Clock.GetUtcNow() - at).Duration() < ProcessBounds.AfterUpdateAskBound;
 
     private OtherAccount? WhoHasThePipe()
     {

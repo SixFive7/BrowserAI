@@ -79,7 +79,7 @@ These six are required, because a person notices each. `browserai_resume` takes 
 | The call was passed on and no answer came | It may have run. Look at the page and read `browserai_catch_up` before you do the same thing again, above all an order, a payment or a message |
 | The session's browser was closed after its idle time | `browserai_resume`, with the same settings. The tabs come back |
 | Another conversation is using the session | Use a session of your own, or ask the person |
-| BrowserAI is not running | Only the person can start it, from the Start Menu. Say so and stop |
+| BrowserAI is not running | Only the person can start it, from the Start Menu. Say so and stop. Right after an update the answer says that BrowserAI may still start by itself: wait a minute then, and call again |
 
 ## When the person has to do something
 

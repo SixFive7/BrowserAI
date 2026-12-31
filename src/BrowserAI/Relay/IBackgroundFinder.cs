@@ -79,14 +79,21 @@ internal abstract record BackgroundAbsence
 
     /// <summary>A background process exists but its pipe is not up yet.</summary>
     /// <param name="ProcessId">The process the record names, for the answer at a held call's deadline.</param>
-    /// <param name="StartedAt">When the record says that process was created, which decides whether a person is asked to end it.</param>
+    /// <param name="StartedAt">
+    /// When the record says that process was created, which decides whether a person is asked to end it. Only when the
+    /// finder looked for the pipe just now and there was none; <see langword="null"/> when it cannot say that.
+    /// </param>
     internal sealed record Starting(int? ProcessId = null, DateTimeOffset? StartedAt = null) : BackgroundAbsence;
 
     /// <summary>No background process runs. If none appears, the answer says what the task says.</summary>
     /// <param name="Task">Where the task stands.</param>
     /// <param name="TaskName">The task's name in the Task Scheduler.</param>
     /// <param name="Detail">What the Task Scheduler said, when that adds anything.</param>
-    internal sealed record NotRunning(TaskState Task, string TaskName, string? Detail) : BackgroundAbsence;
+    internal sealed record NotRunning(TaskState Task, string TaskName, string? Detail) : BackgroundAbsence
+    {
+        /// <summary>Whether the last background ended for an update a short while ago, so that BrowserAI can still be starting the next one itself.</summary>
+        public bool AfterAnUpdate { get; init; }
+    }
 
     /// <summary>This build is not installed, so nothing will ever start a background for it.</summary>
     /// <param name="Executable">This binary's own path.</param>
@@ -104,10 +111,11 @@ internal abstract record BackgroundAbsence
     internal sealed record PipeNotOurs(Interop.OtherAccount Other) : BackgroundAbsence;
 
     /// <summary>
-    /// A background serves the pipe, and every place on it is taken: it does not get round to making the next one. It has
-    /// opened its pipe, so no person is asked to end it.
+    /// A background serves the pipe, and this relay has no connection to it: every place is taken, because the background
+    /// does not get round to making the next one, or the relay's own look has not come through yet. It has opened its pipe,
+    /// so no person is asked to end it.
     /// </summary>
-    internal sealed record PipeBusy : BackgroundAbsence;
+    internal sealed record PipeIsOpen : BackgroundAbsence;
 
     /// <summary>The background's record names an end this build cannot read.</summary>
     /// <remarks>

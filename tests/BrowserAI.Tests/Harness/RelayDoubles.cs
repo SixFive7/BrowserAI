@@ -67,6 +67,8 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     private bool _failsToExplain;
     private TaskCompletionSource? _release;
     private TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource? _looksGoOn;
+    private TaskCompletionSource _lookWaits = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>What <see cref="ExplainAsync"/> answers.</summary>
     public BackgroundAbsence Absence
@@ -191,6 +193,42 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
         _ = release?.TrySetResult();
     }
 
+    /// <summary>Completes when a look for the pipe waits because of <see cref="HoldLooks"/>.</summary>
+    public Task LookWaiting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _lookWaits.Task;
+            }
+        }
+    }
+
+    /// <summary>Makes every look for the pipe wait until <see cref="ReleaseLooks"/>, as on a PC that does not get round to it.</summary>
+    public void HoldLooks()
+    {
+        lock (_gate)
+        {
+            _looksGoOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _lookWaits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    /// <summary>Lets every waiting look go on, and holds no new ones.</summary>
+    public void ReleaseLooks()
+    {
+        TaskCompletionSource? goOn;
+
+        lock (_gate)
+        {
+            goOn = _looksGoOn;
+            _looksGoOn = null;
+        }
+
+        _ = goOn?.TrySetResult();
+    }
+
     /// <summary>Offers a background, which the engine's next look connects to.</summary>
     public FakeBackground Offer()
     {
@@ -206,8 +244,10 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
     }
 
     /// <inheritdoc />
-    public Task<Stream?> TryConnectAsync(CancellationToken cancellationToken)
+    public async Task<Stream?> TryConnectAsync(CancellationToken cancellationToken)
     {
+        Task? goOn;
+
         lock (_gate)
         {
             _looks++;
@@ -217,7 +257,22 @@ internal sealed class FakeBackgroundFinder : IBackgroundFinder, IDisposable
                 throw new IOException("The suite's finder failed to open the pipe.");
             }
 
-            return Task.FromResult<Stream?>(_connected < _backgrounds.Count ? _backgrounds[_connected++].RelaysEnd() : null);
+            goOn = _looksGoOn?.Task;
+
+            if (goOn is not null)
+            {
+                _ = _lookWaits.TrySetResult();
+            }
+        }
+
+        if (goOn is not null)
+        {
+            await goOn.WaitAsync(TestDefaults.InProcessHang, cancellationToken);
+        }
+
+        lock (_gate)
+        {
+            return _connected < _backgrounds.Count ? _backgrounds[_connected++].RelaysEnd() : null;
         }
     }
 

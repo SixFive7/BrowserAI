@@ -559,11 +559,87 @@ internal sealed class BackgroundFinderTests
         {
             await Assert.That(first.IsInvalid).IsFalse().Because($"the one place on the pipe was not taken: error {error}");
             await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
-            await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.PipeBusy>();
+            await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.PipeIsOpen>();
         }
 
         await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(withoutAPipe);
         await Assert.That(logs.Records).IsEmpty();
+    }
+
+    /// <summary>
+    /// The person is asked to end a background only for its age and a pipe that is not there, so the finder looks for the
+    /// pipe itself before it says the age. The relay's own look can come late on a busy PC, or have the connection already.
+    /// </summary>
+    /// <param name="connected">Whether the relay's own look has the connection, and not that it was never made.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ABackgroundWhosePipeIsThereIsNeverSaidToHaveNone(bool connected)
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-pipe-is-there");
+        using var install = await ScratchDirectory.CreateAsync("finder-pipe-is-there-install");
+
+        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), new ManualClock());
+        var created = ProcessLiveness.CreationTimeOfThisProcess();
+
+        await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, created);
+        await OthersLetGoOfTheRecordAsync(settings);
+
+        using var finder = new BackgroundFinder(settings, NullLogger.Instance);
+        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        using (NamedPipes.CreateStreamServer(settings.PipeName))
+        {
+            await using var connection = connected ? await finder.TryConnectAsync(hang.Token) : null;
+
+            await Assert.That(connection is not null).IsEqualTo(connected);
+            await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsTypeOf<BackgroundAbsence.PipeIsOpen>();
+        }
+
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
+            .IsEqualTo(new BackgroundAbsence.Starting(Environment.ProcessId, DateTimeOffset.FromFileTime(created)));
+    }
+
+    /// <summary>
+    /// After an update BrowserAI goes on asking the Task Scheduler for the next background for some minutes, so for that
+    /// long the finder says that the last one ended for an update. A PC whose clock was set back meanwhile changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundThatEndedForAnUpdateIsSaidToHaveForAsLongAsTheNextIsAskedFor()
+    {
+        using var data = await ScratchDirectory.CreateAsync("finder-after-update");
+        using var install = await ScratchDirectory.CreateAsync("finder-after-update-install");
+
+        var clock = new ManualClock();
+        var settings = Settings(data.Path, install.Path, TaskName, new FinderSeams(), clock);
+        var endedAt = HandWrittenRecord.StartedAt.AddHours(1);
+
+        using var finder = new BackgroundFinder(settings, NullLogger.Instance);
+
+        await endedAsync(BackgroundEnd.Update);
+        await saysAsync(TimeSpan.Zero, afterAnUpdate: true);
+        await saysAsync(ProcessBounds.AfterUpdateAskBound - TimeSpan.FromSeconds(1), afterAnUpdate: true);
+        await saysAsync(ProcessBounds.AfterUpdateAskBound, afterAnUpdate: false);
+        await saysAsync(TimeSpan.FromMinutes(-1), afterAnUpdate: true);
+        await saysAsync(TimeSpan.FromDays(-1), afterAnUpdate: false);
+
+        await endedAsync(BackgroundEnd.EndCommand);
+        await saysAsync(TimeSpan.Zero, afterAnUpdate: false);
+
+        async Task endedAsync(BackgroundEnd how)
+        {
+            await HandWrittenRecord.WriteAsync(settings.RecordPath, Environment.ProcessId, ProcessLiveness.CreationTimeOfThisProcess() - 1, ended: how.ToString());
+            await OthersLetGoOfTheRecordAsync(settings);
+        }
+
+        async Task saysAsync(TimeSpan since, bool afterAnUpdate)
+        {
+            clock.SetTheWallClock(endedAt + since - clock.GetUtcNow());
+
+            await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null))
+                .IsEqualTo(new BackgroundAbsence.NotRunning(TaskState.Ready, TaskName, null) { AfterAnUpdate = afterAnUpdate })
+                .Because($"{since} after the end");
+        }
     }
 
     /// <summary>The settings of a finder whose every look goes through the seams, on a pipe of its own.</summary>
