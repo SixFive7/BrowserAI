@@ -249,11 +249,11 @@ internal static partial class RegistrationLog
         Message = "This set-up ({Intent}) begins in {Seconds:0.0} s: another one, or a hook of the installer, has only just ended, and the installer ends every BrowserAI of this install after a hook.")]
     public static partial void BeginsLater(ILogger logger, RegistrationIntent intent, double seconds);
 
-    /// <summary>A start's pass that missed an app, or could not say anything about them, for a reason that can pass.</summary>
+    /// <summary>A pass that missed an app, or could not say anything about them, for a reason that can pass.</summary>
     [LoggerMessage(
         EventId = 43,
         Level = LogLevel.Information,
-        Message = "Not every AI app could be set up now, for a reason that can pass, so BrowserAI looks at them again in {Minutes:0} minutes.")]
+        Message = "BrowserAI could not make every AI app follow its settings now, for a reason that can pass, so it looks at them again in {Minutes:0} minutes.")]
     public static partial void LooksAgain(ILogger logger, double minutes);
 
     /// <summary>

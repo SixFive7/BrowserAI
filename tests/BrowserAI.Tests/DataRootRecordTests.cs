@@ -80,7 +80,7 @@ internal sealed class DataRootRecordTests
 
             var settings = RegistrationSettingsFile.In(scratch.Path);
 
-            await Assert.That(await settings.ReadAsync()).IsEqualTo(new RegistrationSettingsReading(null, $"'{settings.Where}' could not be read: {why[RegistrationSettingsFile.FileName]}"));
+            await Assert.That(await settings.ReadAsync()).IsEqualTo(new RegistrationSettingsReading(null, $"'{settings.Where}' could not be read: {why[RegistrationSettingsFile.FileName]}", MayPass: true));
         }
         finally
         {

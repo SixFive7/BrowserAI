@@ -1728,6 +1728,7 @@ internal sealed class SettingsRegistrationTests
     /// </summary>
     [Test]
     [Arguments("an app that is cut off")]
+    [Arguments("an app that is cut off in its second command")]
     [Arguments("a RegisterAI without an answer")]
     [Arguments("a program that cannot be read")]
     public async Task AStartsPassThatMissedAnAppForTimeIsMadeAgainUntilItsEntryIsThere(string what)
@@ -1748,6 +1749,11 @@ internal sealed class SettingsRegistrationTests
                 _ = tool.OutOfTime.Add(TestApps.Codex.Key);
                 break;
 
+            case "an app that is cut off in its second command":
+                _ = tool.OutOfTime.Add(TestApps.Codex.Key);
+                _ = tool.InTheSecondCommand.Add(TestApps.Codex.Key);
+                break;
+
             case "a RegisterAI without an answer":
                 tool.Answer = new ToolRun(null, string.Empty, string.Empty, TimedOut: true, null);
                 break;
@@ -1758,6 +1764,10 @@ internal sealed class SettingsRegistrationTests
         }
 
         await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, log.CreateLogger("follower"), clock);
+
+        var passes = 0;
+
+        following.Changed += () => Interlocked.Increment(ref passes);
 
         var start = following.FollowAfterStartingAsync();
 
@@ -1775,9 +1785,17 @@ internal sealed class SettingsRegistrationTests
         tool.Answer = null;
         await File.WriteAllBytesAsync(server, program);
 
+        // A virus scanner can have the new file open, and the next try would wait another forty minutes for it.
+        await TestFiles.WaitUntilOthersLetGoAsync(server);
+
         clock.Advance(TimeSpan.FromMinutes(20));
 
-        var outcome = await start.WaitAsync(TestDefaults.InProcessHang);
+        await WaitUntilAsync(() => clock.TimersCreated > 2 || start.IsCompleted, "the third try neither ended nor waited for another");
+        await Assert.That(start.IsCompleted).IsTrue().Because($"the third try was refused too: {following.Last?.NotFollowed ?? following.Last?.Problem ?? following.Last?.For(TestApps.Codex.Key)?.Report.Detail}");
+
+        var outcome = await start;
+
+        await Assert.That(Volatile.Read(ref passes)).IsEqualTo(3);
 
         await Assert.That(tool.UserEntry(TestApps.Codex.Key)).IsEqualTo(server);
         await Assert.That(outcome.TryAgain).IsFalse();
@@ -1790,7 +1808,209 @@ internal sealed class SettingsRegistrationTests
         {
             await WaitUntilAsync(() => clock.TimersCreated == tries || start.IsCompleted, "the start's pass neither ended nor waited for its next try");
             await Assert.That(start.IsCompleted).IsFalse().Because($"after try {tries} nothing looks at the apps again until the background's next start");
+            await Assert.That(Volatile.Read(ref passes)).IsEqualTo(tries);
         }
+    }
+
+    /// <summary>
+    /// A program that has BrowserAI's settings open, such as a backup, lets go of them again. So a start whose pass could
+    /// not read them looks again later, and follows what they say then.
+    /// </summary>
+    /// <param name="fromTheStart">Whether the file is held at the first pass, or only at the second.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AStartThatCannotOpenTheSettingsLooksAgainAndFollowsThemThen(bool fromTheStart)
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-held-settings");
+        using var data = await ScratchDirectory.CreateAsync("follow-held-settings-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi();
+        var clock = new ManualClock();
+        var tries = fromTheStart ? 1 : 2;
+
+        await RegistrationSettingsFile.In(data.Path).WriteAsync(RegistrationSettings.Defaults.With(TestApps.Codex.Key, on: false));
+
+        await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance, clock);
+
+        Task<FollowOutcome> start;
+
+        if (fromTheStart)
+        {
+            await using (await TestFiles.OpenAloneAsync(following.Settings.Where, FileAccess.Read))
+            {
+                start = following.FollowAfterStartingAsync();
+                await waitsAsync();
+            }
+        }
+        else
+        {
+            tool.Answer = new ToolRun(null, string.Empty, string.Empty, TimedOut: true, null);
+            start = following.FollowAfterStartingAsync();
+            await WaitUntilAsync(() => clock.TimersCreated is 1 || start.IsCompleted, "the start's pass neither ended nor waited for its next try");
+            tool.Answer = null;
+            tool.Calls.Clear();
+
+            await using (await TestFiles.OpenAloneAsync(following.Settings.Where, FileAccess.Read))
+            {
+                clock.Advance(TimeSpan.FromMinutes(10));
+                await waitsAsync();
+            }
+        }
+
+        await Assert.That(following.Last!.NotFollowed).Contains("could not be read");
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty().Because("what the settings say is not known");
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(TimeSpan.FromMinutes(fromTheStart ? 10 : 20));
+
+        await TestFiles.WaitUntilOthersLetGoAsync(following.Settings.Where);
+        clock.Advance(TimeSpan.FromMinutes(fromTheStart ? 10 : 20));
+
+        var outcome = await start.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(outcome.NotFollowed).IsNull();
+        await Assert.That(tool.UserEntry(TestApps.ClaudeCode.Key)).IsEqualTo(InstalledLayout.ServerIn(install.Path));
+        await Assert.That(tool.UserEntry(TestApps.Codex.Key)).IsNull();
+        await Assert.That(clock.TimersCreated).IsEqualTo(tries);
+
+        async Task waitsAsync()
+        {
+            await WaitUntilAsync(() => clock.TimersCreated == tries || start.IsCompleted, "the pass neither ended nor waited for its next try");
+            await Assert.That(start.IsCompleted).IsFalse().Because("nothing looks at the apps again until the background's next start");
+        }
+    }
+
+    /// <summary>Settings that hold no settings stay that way until a person resets them, so no start looks at them twice.</summary>
+    [Test]
+    public async Task AStartThatFindsNoSettingsInTheirFileDoesNotLookAgain()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-broken-settings");
+        using var data = await ScratchDirectory.CreateAsync("follow-broken-settings-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi();
+        var clock = new ManualClock();
+
+        await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance, clock);
+
+        await File.WriteAllTextAsync(following.Settings.Where, "{ \"apps\": ");
+
+        var start = following.FollowAfterStartingAsync();
+
+        await WaitUntilAsync(() => clock.TimersCreated > 0 || start.IsCompleted, "the start's pass neither ended nor waited for another try");
+        await Assert.That(clock.TimersCreated).IsEqualTo(0);
+        await Assert.That((await start).NotFollowed).IsNotNull();
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A change on the page is saved also when an app does not answer in time. The app is looked at again after ten
+    /// minutes, because the next start can be days away, and what is saved by then decides.
+    /// </summary>
+    /// <param name="turnedBack">Whether the person turns the switch back before that.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AChangeThatAnAppMissedIsMadeAgainAndANewerChoiceWins(bool turnedBack)
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-change-again");
+        using var data = await ScratchDirectory.CreateAsync("follow-change-again-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+        var clock = new ManualClock();
+
+        await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance, clock);
+
+        _ = await following.FollowAfterStartingAsync().WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(tool.UserEntry(TestApps.Codex.Key)).IsEqualTo(server);
+
+        _ = tool.OutOfTime.Add(TestApps.Codex.Key);
+
+        var changed = await following.ChangeAsync(static settings => settings.With(TestApps.Codex.Key, on: false));
+
+        await Assert.That(changed.TryAgain).IsTrue();
+        await Assert.That(tool.UserEntry(TestApps.Codex.Key)).IsEqualTo(server);
+        await Assert.That((await following.Settings.ReadAsync()).Settings!.ToTakeOut.Contains(TestApps.Codex.Key)).IsTrue();
+        await Assert.That(clock.TimersCreated).IsEqualTo(1).Because("nothing looks at the app again until the background's next start");
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(TimeSpan.FromMinutes(10));
+
+        tool.OutOfTime.Clear();
+
+        if (turnedBack)
+        {
+            _ = await following.ChangeAsync(static settings => settings.With(TestApps.Codex.Key, on: true));
+        }
+
+        var before = following.Last;
+
+        await TestFiles.WaitUntilOthersLetGoAsync(following.Settings.Where);
+        clock.Advance(TimeSpan.FromMinutes(10));
+
+        await WaitUntilAsync(() => !ReferenceEquals(following.Last, before), "no later look was made");
+        await Assert.That(following.Last!.TryAgain).IsFalse();
+        await Assert.That(tool.UserEntry(TestApps.Codex.Key)).IsEqualTo(turnedBack ? server : null);
+        await Assert.That((await following.Settings.ReadAsync()).Settings!.ToTakeOut.Count).IsEqualTo(0);
+        await Assert.That(clock.TimersCreated).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A stop can come while BrowserAI writes down that an entry still has to be taken out, or while it reads its own
+    /// program before a run. No run starts after it, because the stop would wait for that run.
+    /// </summary>
+    [Test]
+    public async Task AStopRightBeforeARunKeepsThatRunFromStarting()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-stop-between");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var noCodex = RegistrationSettings.Defaults.With(TestApps.Codex.Key, on: false);
+
+        // While the removal is written down: what the register did counts, and the removal is still owed.
+        var tool = new FakeRegisterAi();
+        var isStopping = false;
+
+        tool.Register(TestApps.Codex.Key, server);
+
+        var pass = await runAsync(tool, noCodex with { ToTakeOut = noCodex.ToTakeOut.Clear() }, () => isStopping ? "stop" : null, _ =>
+        {
+            isStopping = true;
+            return Task.FromResult(true);
+        });
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register");
+        await Assert.That(tool.UserEntry(TestApps.Codex.Key)).IsEqualTo(server);
+        await Assert.That(pass.Removals![TestApps.Codex.Key]).IsTrue();
+        await Assert.That(pass.ChangedNothing).IsFalse();
+        await Assert.That(pass.Clients.Single(static client => client.Key == TestApps.ClaudeCode.Key).Report.IsWhatWasAskedFor).IsTrue();
+
+        // Between the first look at a stop and the run after it.
+        var asked = 0;
+
+        tool = new FakeRegisterAi();
+        pass = await runAsync(tool, noCodex, () => asked++ is 0 ? null : "stop");
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe");
+        await Assert.That(pass.Stopped).IsTrue();
+
+        // Where one run does it all.
+        tool = new FakeRegisterAi();
+        pass = await runAsync(tool, RegistrationSettings.Defaults, static () => "stop");
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty();
+        await Assert.That(pass.Stopped).IsTrue();
+
+        // Where the reading of the program came before the first run.
+        tool = new FakeRegisterAi();
+        pass = await runAsync(tool, noCodex, static () => "stop");
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty();
+        await Assert.That(pass.Stopped).IsTrue();
+
+        Task<RegistrationPass> runAsync(FakeRegisterAi over, RegistrationSettings settings, Func<string?> stopped, Func<IReadOnlyList<string>, Task<bool>>? note = null) =>
+            RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Start, image, over, [], NullLogger.Instance, within: null, stopped, note: note);
     }
 
     /// <summary>
@@ -1829,6 +2049,7 @@ internal sealed class SettingsRegistrationTests
     /// <summary>What an app answered itself it answers again, so a start asks it once.</summary>
     [Test]
     [Arguments("a program that refuses")]
+    [Arguments("a program that refuses its second command")]
     [Arguments("an entry of another server")]
     [Arguments("settings that cannot be read")]
     public async Task AnAppThatRefusedIsNotAskedAgainByTheSameStart(string what)
@@ -1844,6 +2065,11 @@ internal sealed class SettingsRegistrationTests
         {
             case "a program that refuses":
                 _ = tool.Failing.Add(TestApps.Codex.Key);
+                break;
+
+            case "a program that refuses its second command":
+                _ = tool.Failing.Add(TestApps.Codex.Key);
+                _ = tool.InTheSecondCommand.Add(TestApps.Codex.Key);
                 break;
 
             case "an entry of another server":

@@ -50,8 +50,8 @@ internal static class RegistrationRuns
     /// <see cref="RegistrationBudget.Unbounded"/> each.
     /// </param>
     /// <param name="stopped">
-    /// Asked before each run that writes, except where one run does it all: why nothing more may be
-    /// written, or <see langword="null"/> to go on.
+    /// Asked right before each run: why nothing more may be started, or <see langword="null"/> to go on. The caller
+    /// waits for a run that has begun.
     /// </param>
     /// <param name="clock">
     /// What the time the runs took is read from, or <see langword="null"/> for the system's clock.
@@ -93,6 +93,11 @@ internal static class RegistrationRuns
             return RegistrationPass.NotDone(nowhere.Refusal, nowhere.MayPass);
         }
 
+        if (stopped?.Invoke() is { } early)
+        {
+            return RegistrationPass.StoppedBy(early);
+        }
+
         var known = await RegistrationReader.KnownAsync(tool, within).ConfigureAwait(false);
 
         if (known.Unanswered is { } unanswered)
@@ -102,11 +107,6 @@ internal static class RegistrationRuns
 
             RegistrationLog.NoAnswer(logger, intent, problem);
             return RegistrationPass.NotDone(problem, tryAgain: true);
-        }
-
-        if (stopped?.Invoke() is { } stop)
-        {
-            return RegistrationPass.StoppedBy(stop);
         }
 
         if (!HasLeft(within, time.GetElapsedTime(started), out var budget))
@@ -129,8 +129,12 @@ internal static class RegistrationRuns
                 ?? (note is null || unnoted.Count is 0 || await note(unnoted).ConfigureAwait(false) ? null : NotNoted)
                 ?? (HasLeft(within, time.GetElapsedTime(started), out budget) ? null : OutOfTime);
         var removed = notNow is null
-            ? await McpRegistrar.ApplyAsync(still, RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget).ConfigureAwait(false)
+            ? await McpRegistrar.ApplyAsync(still, RegistrationIntent.Uninstall, imagePath, tool, logger, budget: budget, stopped: stopped).ConfigureAwait(false)
             : RegistrationPass.NotDone(notNow, tryAgain: true);
+
+        // What the register before it did still counts, and the removal is still owed.
+        removed = removed.Stopped ? RegistrationPass.NotDone(removed.Problem!, tryAgain: true) : removed;
+
         var owed = removals.ToDictionary(static app => app.Key, app => app.Value && answered(app.Key)?.Report.IsWhatWasAskedFor is not true, StringComparer.Ordinal);
 
         // A pass that has to write the settings has something to say: the page then reads them again, and
@@ -143,7 +147,7 @@ internal static class RegistrationRuns
             TryAgain: registered.TryAgain || removed.TryAgain);
 
         Task<RegistrationPass> registerAsync(IReadOnlyList<string>? leftOut, RegistrationBudget? limit) =>
-            McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: limit, toolApproval: settings.ApprovalWord, leftOut: leftOut, toTakeOut: settings.ToTakeOut);
+            McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: relay, budget: limit, toolApproval: settings.ApprovalWord, leftOut: leftOut, toTakeOut: settings.ToTakeOut, stopped: stopped);
 
         ClientRegistration? answered(string key) =>
             removed.Clients.FirstOrDefault(answer => string.Equals(answer.Key, key, StringComparison.Ordinal));

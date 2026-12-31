@@ -64,6 +64,10 @@ internal static class McpRegistrar
     /// The apps left out that an <c>unregister</c> is owed in even when no entry is read there
     /// (<see cref="RegistrationSettings.ToTakeOut"/>), or <see langword="null"/>.
     /// </param>
+    /// <param name="stopped">
+    /// Asked right before the run, because the read of the program ahead of it can take a second: why the run may not be
+    /// made any more, or <see langword="null"/> to go on.
+    /// </param>
     public static async Task<RegistrationPass> ApplyAsync(
         IReadOnlyList<string>? apps,
         RegistrationIntent intent,
@@ -75,7 +79,8 @@ internal static class McpRegistrar
         RegistrationBudget? budget = null,
         string? toolApproval = null,
         IReadOnlyList<string>? leftOut = null,
-        IReadOnlySet<string>? toTakeOut = null)
+        IReadOnlySet<string>? toTakeOut = null,
+        Func<string?>? stopped = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(logger);
@@ -102,6 +107,11 @@ internal static class McpRegistrar
             {
                 RegistrationLog.Refused(logger, resolution.Refusal);
                 return RegistrationPass.NotDone(resolution.Refusal, resolution.MayPass);
+            }
+
+            if (stopped?.Invoke() is { } stop)
+            {
+                return RegistrationPass.StoppedBy(stop);
             }
 
             var verb = removing ? "unregister" : "register";

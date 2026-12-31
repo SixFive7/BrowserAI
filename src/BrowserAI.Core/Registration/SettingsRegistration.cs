@@ -12,7 +12,7 @@ namespace BrowserAI.Registration;
 /// <param name="Clients">One per app RegisterAI answered about, in its order; empty when <paramref name="NotFollowed"/> is set, and where <paramref name="Problem"/> covers them all.</param>
 /// <param name="Wrote">Whether the pass had something to say, which is also when the record was written.</param>
 /// <param name="Problem">Why the run, or part of it, says nothing about any app (<see cref="RegistrationPass.Problem"/>), or <see langword="null"/>.</param>
-/// <param name="TryAgain">Whether the same pass can do better a little later (<see cref="RegistrationPass.TryAgain"/>).</param>
+/// <param name="TryAgain">Whether the same pass can do better a little later: for a reason of the run (<see cref="RegistrationPass.TryAgain"/>), or because the settings could not be read (<see cref="RegistrationSettingsReading.MayPass"/>).</param>
 internal sealed record FollowOutcome(RegistrationIntent Intent, DateTimeOffset At, string? NotFollowed, IReadOnlyList<ClientRegistration> Clients, bool Wrote, string? Problem = null, bool TryAgain = false)
 {
     /// <summary>What the pass concluded for one app, or <see langword="null"/>.</summary>
@@ -109,7 +109,7 @@ internal static class SettingsRegistration
                 var why = reading.Unreadable ?? "BrowserAI's settings could not be read.";
 
                 RegistrationLog.SettingsUnreadable(logger, intent, why);
-                return NotFollowed(intent, at, why);
+                return NotFollowed(intent, at, why) with { TryAgain = reading.MayPass };
             }
 
             var resolution = await RegistrationTarget.ResolveAsync(imagePath).ConfigureAwait(false);

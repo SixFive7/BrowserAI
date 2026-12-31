@@ -165,7 +165,8 @@ internal static class ApprovalWords
 /// <summary>What reading the settings found.</summary>
 /// <param name="Settings">The settings, or <see langword="null"/> when the file could not be used.</param>
 /// <param name="Unreadable">Why a file that exists could not be used, or <see langword="null"/>.</param>
-internal readonly record struct RegistrationSettingsReading(RegistrationSettings? Settings, string? Unreadable);
+/// <param name="MayPass">Whether the file can be read a little later, because Windows gave no access to it now. What is written in it stays as it is.</param>
+internal readonly record struct RegistrationSettingsReading(RegistrationSettings? Settings, string? Unreadable, bool MayPass = false);
 
 /// <summary>Where BrowserAI keeps its settings: one file under the data root.</summary>
 /// <remarks>
@@ -204,7 +205,7 @@ internal sealed class RegistrationSettingsFile(string path)
         var (text, unreadable) = await TextRecord.ReadAsync(path).ConfigureAwait(false);
 
         return text is not null ? Parse(text, path)
-            : unreadable is not null ? new RegistrationSettingsReading(null, $"'{path}' could not be read: {unreadable}")
+            : unreadable is not null ? new RegistrationSettingsReading(null, $"'{path}' could not be read: {unreadable}", MayPass: true)
             : new RegistrationSettingsReading(RegistrationSettings.Defaults, null);
     }
 

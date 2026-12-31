@@ -39,8 +39,10 @@ internal sealed record SettingsReset
 /// anything is written, and says so.
 /// </para>
 /// <para>
-/// A start's pass that missed an app because the PC is overloaded is made again later, because the
-/// next start can be days away. One that an app refused is not: it would refuse again.
+/// A pass that missed an app because the PC is overloaded is made again later, after a start and
+/// after a change on the page alike, because the next start can be days away. It follows what is
+/// saved by then, so a newer choice wins. One that an app refused is not made again: it would
+/// refuse again.
 /// </para>
 /// <para>
 /// A stop ends no run of RegisterAI. It keeps the next one from starting and waits for the run
@@ -69,6 +71,9 @@ internal sealed class SettingsFollower : IAsyncDisposable
     private readonly TimeSpan _passWait;
     private int _disposed;
     private int _waiting;
+
+    /// <summary>How often a wait for a later look has begun. Only the newest one looks.</summary>
+    private int _looks;
 
     /// <summary>
     /// The follower for one background. <paramref name="passWait"/> is a seam for tests in which
@@ -131,23 +136,41 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// until the next start or the next change.
     /// </remarks>
     public Task<FollowOutcome> FollowAfterStartingAsync() => Task.Run(async () =>
+        await LookAgainAsync(await FollowOnceItComesFreeAsync().ConfigureAwait(false)).ConfigureAwait(false));
+
+    /// <summary>One pass, after every pass of another process that may end.</summary>
+    private async Task<FollowOutcome> FollowOnceItComesFreeAsync()
     {
-        for (var tries = 1; ;)
+        while (true)
         {
             var (outcome, mayComeFree) = await FollowOnceAsync(RegistrationIntent.Start).ConfigureAwait(false);
 
-            if (mayComeFree)
-            {
-                continue;
-            }
-
-            if (!outcome.TryAgain)
+            if (!mayComeFree)
             {
                 return outcome;
             }
+        }
+    }
 
+    /// <summary>
+    /// Makes a pass again, after a pause, for as long as it can do better a little later. One that begins to wait
+    /// takes the place of one that waits already, whose pause can be hours by then.
+    /// </summary>
+    /// <param name="outcome">What the pass before concluded.</param>
+    /// <returns>What the last pass concluded.</returns>
+    private async Task<FollowOutcome> LookAgainAsync(FollowOutcome outcome)
+    {
+        if (!outcome.TryAgain)
+        {
+            return outcome;
+        }
+
+        var mine = Interlocked.Increment(ref _looks);
+
+        for (var tries = 1; outcome.TryAgain; tries++)
+        {
             // The pauses of an update that failed: they get longer, so that what does not pass costs little.
-            var pause = UpdateBudgets.FailedUpdateWait(tries++);
+            var pause = UpdateBudgets.FailedUpdateWait(tries);
 
             RegistrationLog.LooksAgain(_logger, pause.TotalMinutes);
 
@@ -159,8 +182,17 @@ internal sealed class SettingsFollower : IAsyncDisposable
             {
                 return outcome;
             }
+
+            if (Volatile.Read(ref _looks) != mine)
+            {
+                return outcome;
+            }
+
+            outcome = await FollowOnceItComesFreeAsync().ConfigureAwait(false);
         }
-    });
+
+        return outcome;
+    }
 
     /// <summary>Runs one pass, after any under way. Never throws.</summary>
     public async Task<FollowOutcome> FollowAsync(RegistrationIntent intent) =>
@@ -208,7 +240,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
 
             return changed.Unreadable is { } why
                 ? Publish(new FollowOutcome(RegistrationIntent.Settings, _clock.GetLocalNow(), why, [], Wrote: false))
-                : await PassAsync(RegistrationIntent.Settings).ConfigureAwait(false);
+                : await PassAfterAChangeAsync().ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // A change on the page is a sentence on the page, never an exception into the handler.
         catch (Exception failure)
@@ -262,7 +294,7 @@ internal sealed class SettingsFollower : IAsyncDisposable
             return new SettingsReset
             {
                 KeptAs = kept,
-                Followed = await PassAsync(RegistrationIntent.Settings).ConfigureAwait(false),
+                Followed = await PassAfterAChangeAsync().ConfigureAwait(false),
             };
         }
         finally
@@ -364,6 +396,16 @@ internal sealed class SettingsFollower : IAsyncDisposable
     /// <summary>Makes the entries follow the settings, with the gate and the lock held.</summary>
     private async Task<FollowOutcome> PassAsync(RegistrationIntent intent) =>
         Publish(await SettingsRegistration.FollowAsync(intent, _imagePath, _tool, _dataRoot, _packId, _version, _logger, _clock, _stopping.Token).ConfigureAwait(false));
+
+    /// <summary>The pass after a change on the page, which is made again later like a start's. Nothing waits for that.</summary>
+    private async Task<FollowOutcome> PassAfterAChangeAsync()
+    {
+        var outcome = await PassAsync(RegistrationIntent.Settings).ConfigureAwait(false);
+
+        _ = LookAgainAsync(outcome);
+
+        return outcome;
+    }
 
     /// <summary>Keeps every pass and run from starting, and waits for the run under way.</summary>
     public async ValueTask DisposeAsync()
