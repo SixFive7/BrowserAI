@@ -226,8 +226,9 @@ internal sealed partial class ReleaseScriptTests
 
         var checkout = Path.Combine(scratch.Path, "checkout");
         // Long paths, because some file names pass 260 characters under a scratch root, and a checkout
-        // that stops half way is no fresh clone.
-        var (cloned, clonedSaid) = await RunGitAsync(scratch.Path, "-c", "core.longpaths=true", "clone", "-c", "core.longpaths=true", "--local", "--quiet", RepositoryLayout.Root.FullName, checkout);
+        // that stops half way is no fresh clone. Shared, because a clone that takes the objects over file by file stops
+        // when another program commits or packs in this repository meanwhile. This one only reads them where they are.
+        var (cloned, clonedSaid) = await RunGitAsync(scratch.Path, "-c", "core.longpaths=true", "clone", "-c", "core.longpaths=true", "--shared", "--quiet", RepositoryLayout.Root.FullName, checkout);
 
         await Assert.That(cloned).IsEqualTo(0).Because(clonedSaid);
 

@@ -181,9 +181,10 @@ internal static partial class AppVariables
 
     private static async Task<(IReadOnlyList<string> Variables, IReadOnlyList<AiApp> Apps)> AskAsync()
     {
-        // The path as composed, without a sweep of old scratch, because this may be the first thing
-        // a child test host asks.
-        var scratch = Path.Combine(ScratchRoot.PathAsComposed, $"harness-variables-{Guid.NewGuid():N}");
+        // Beside the scratch folder and not in it, because the first test that asks for that folder sweeps it, also
+        // while this runs. No sweep here, because this may be the first thing a child test host asks, and it would
+        // delete its parent's live folders.
+        var scratch = Path.Combine(Path.GetDirectoryName(ScratchRoot.PathAsComposed)!, $"harness-variables-{Guid.NewGuid():N}");
 
         try
         {

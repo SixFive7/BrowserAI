@@ -313,19 +313,15 @@ internal sealed class BrokenInstallTests
     }
 
     /// <summary>
-    /// The test then changes something else on the page, a downloaded version. A page that was not told of the
-    /// broken install would first send the state with that version in it.
+    /// Nothing else on the page changes in this test and its clock stands still, so a page that does not tell the
+    /// tab of the broken install at once never tells it.
     /// </summary>
     [Test]
     public async Task AnOpenTabIsToldTheMomentTheInstallIsFoundBroken()
     {
-        const string Barrier = "9.9.9-barrier";
-
         using var notice = new BrokenInstallNotice(new RecordingSurface(), NullLogger.Instance);
 
-        var holds = new BarrierHolds();
-
-        await using var rig = await PageRig.CreateAsync(holds: holds, install: notice);
+        await using var rig = await PageRig.CreateAsync(install: notice);
 
         notice.Changed = rig.Page.InstallHealthChanged;
 
@@ -340,13 +336,9 @@ internal sealed class BrokenInstallTests
         await Assert.That(opened!.Member("html")).DoesNotContain("BrowserAI needs reinstalling.");
 
         await notice.BrokenAsync(Difference);
-        holds.Snapshot = new UpdateHoldSnapshot(rig.Clock.GetUtcNow(), UpdateHoldState.Held, Barrier, [], [], []);
-        rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
-        var first = await stream.NextNamedAsync(PageEvents.State);
-
-        await Assert.That(first).IsNotNull();
-        await Assert.That(first!.Member("html")).DoesNotContain(Barrier).Because("the tab heard of the broken install only with the next change");
+        await Assert.That(await PageBoardTests.StateContainingAsync(stream, "BrowserAI needs reinstalling.")).IsNotNull()
+            .Because("the tab was not told that the install is broken");
     }
 
     /// <summary>The notice is on the status page.</summary>
@@ -423,19 +415,6 @@ internal sealed class BrokenInstallTests
             _lines.Add($"remove {tag} {group}");
             return Task.CompletedTask;
         }
-    }
-
-    /// <summary>What holds an update, as the test sets it.</summary>
-    private sealed class BarrierHolds : IUpdateHolds
-    {
-        public UpdateHoldSnapshot Snapshot { get; set; } = UpdateHoldSnapshot.Nothing(DateTimeOffset.UnixEpoch);
-
-        public Task<UpdateHoldSnapshot> ReadAsync() => Task.FromResult(Snapshot);
-
-        public UpdateHoldSnapshot ReadCountdown() => Snapshot;
-
-        public Task<string?> InstallNowAsync(string version, CancellationToken cancellationToken) =>
-            Task.FromResult<string?>("No update is downloaded and waiting, so there is nothing to install.");
     }
 
     /// <summary>A memory of a person's wait that keeps nothing.</summary>

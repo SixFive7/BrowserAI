@@ -617,7 +617,7 @@ internal static partial class JobProbe
         return [.. result.OrderBy(entry => entry.Depth).ThenBy(entry => entry.ProcessId)];
     }
 
-    /// <summary>Every process on the machine, each with its parent and its creation time.</summary>
+    /// <summary>Every process that Windows does not refuse to this user, each with its parent and its creation time.</summary>
     /// <remarks>
     /// A held member's creation time comes from the launcher's own handle. Any other is read by opening its pid
     /// after the snapshot, and can land on another process that has got the pid since. Such a process was created
@@ -648,20 +648,32 @@ internal static partial class JobProbe
         do
         {
             var processId = (int)entry.ProcessId;
-            var created = held.TryGetValue(processId, out var member) ? member.CreatedFileTime : CreationTimeOf(processId);
+            var (created, refused) = held.TryGetValue(processId, out var member) ? (member.CreatedFileTime, false) : CreationTimeOf(processId);
 
-            entries.Add(new ProcessEntry(processId, (int)entry.ParentProcessId, created > taken ? 0 : created, 0, member is not null));
+            // What this tree starts is this user's, and Windows lets this user open it. One that it refuses is another
+            // account's. Its parent can be gone, and Windows can have given that pid to a member of this tree since:
+            // without a creation time the walk would take it for that member's child.
+            if (!refused)
+            {
+                entries.Add(new ProcessEntry(processId, (int)entry.ParentProcessId, created > taken ? 0 : created, 0, member is not null));
+            }
         }
         while (Process32NextW(snapshot, ref entry));
 
         return entries;
     }
 
-    private static long CreationTimeOf(int processId)
+    /// <summary>When a process was created, or 0 when that cannot be read, and whether Windows refused to open it.</summary>
+    private static (long Created, bool Refused) CreationTimeOf(int processId)
     {
         using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
 
-        return !handle.IsInvalid && GetProcessTimes(handle, out var creation, out _, out _, out _) ? creation : 0;
+        if (handle.IsInvalid)
+        {
+            return (0, Marshal.GetLastPInvokeError() is ProcessQueryVerdict.AccessDenied);
+        }
+
+        return (GetProcessTimes(handle, out var creation, out _, out _, out _) ? creation : 0, false);
     }
 
     /// <summary>

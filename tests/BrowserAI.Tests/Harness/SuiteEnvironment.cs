@@ -247,9 +247,10 @@ internal static class SuiteEnvironment
             return new ClientsFound(missing, missing);
         }
 
-        // The path without the sweep. A child test host comes here too, and a sweep there would
-        // delete its parent's live folders.
-        var homes = Path.Combine(ScratchRoot.PathAsComposed, $"client-search-{Guid.NewGuid():N}");
+        // Beside the scratch folder and not in it, because the first test that asks for that folder
+        // sweeps it, also while this runs. No sweep here: a child test host comes here too, and it
+        // would delete its parent's live folders.
+        var homes = Path.Combine(Path.GetDirectoryName(ScratchRoot.PathAsComposed)!, $"client-search-{Guid.NewGuid():N}");
 
         try
         {
