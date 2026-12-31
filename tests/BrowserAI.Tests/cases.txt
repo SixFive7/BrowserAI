@@ -96,7 +96,7 @@ InstallerLockTests 8
 InstallerNetworkTests 17
 InstallerSettingsTests 4
 InstallerWordsTests 10
-InstanceDirectoryTests 8
+InstanceDirectoryTests 9
 InteropLayoutTests 6
 IsolatedContextTracingTests 2
 JobContainmentTests 10

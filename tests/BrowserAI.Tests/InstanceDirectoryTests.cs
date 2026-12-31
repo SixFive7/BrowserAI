@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Security.AccessControl;
 using BrowserAI.Hosting;
 using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
@@ -126,6 +127,37 @@ internal sealed class InstanceDirectoryTests
             created.Dispose();
             await InstanceDirectory.DeleteAsync(created.Directory, NullLogger.Instance, TestDefaults.InProcessHang);
         }
+    }
+
+    /// <summary>
+    /// A listing that fails costs only the sweep. A start that ended on it would leave every AI app without a browser
+    /// until somebody starts BrowserAI again.
+    /// </summary>
+    [Test]
+    public async Task AListingThatFailsLeavesTheOldDirectoriesToTheNextStartAndStopsNothing()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("instance-sweep-unlisted");
+        using var provider = new CapturingLoggerProvider();
+
+        var paths = new LocalAppDataPaths(scratch.Path);
+        var abandoned = Directory.CreateDirectory(Path.Combine(paths.InstanceRoot, NameOfARun(1234))).FullName;
+
+        Directory.SetLastWriteTimeUtc(abandoned, DateTime.UtcNow.AddHours(-1));
+
+        using (DirectoryDenial.Apply(paths.InstanceRoot, FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            using var created = await InstanceDirectory.CreateFreshAsync(paths, provider.CreateLogger("BrowserAI.Tests"));
+
+            await Assert.That(created.IsMarked).IsTrue();
+            await Assert.That(Directory.Exists(created.Directory)).IsTrue();
+        }
+
+        await Assert.That(Directory.Exists(abandoned)).IsTrue();
+        await Assert.That(provider.Logged($"The instance directories in {paths.InstanceRoot} could not be listed")).IsTrue();
+
+        using var next = await StartOverAbandonedAsync(paths, abandoned);
+
+        await Assert.That(Directory.Exists(abandoned)).IsFalse();
     }
 
     [Test]

@@ -147,8 +147,20 @@ internal static class InstanceDirectory
         }
 
         var cutoff = DateTime.UtcNow - YoungEnoughToStillBeStarting;
+        IReadOnlyList<string> directories;
 
-        foreach (var directory in FileSystemThread.Here.Directories(root))
+        try
+        {
+            directories = FileSystemThread.Here.Directories(root);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // What earlier runs left can wait. A start that failed on it would leave every AI app without a browser.
+            InstanceDirectoryLog.NotListed(logger, root, failure);
+            return;
+        }
+
+        foreach (var directory in directories)
         {
             if (!IsOneOfOurs(Path.GetFileName(directory)))
             {
@@ -316,4 +328,11 @@ internal static partial class InstanceDirectoryLog
         Level = LogLevel.Information,
         Message = "The instance directory {Directory} holds a BrowserAI session, or could not be looked through, so nothing in it was touched.")]
     public static partial void HoldsASession(ILogger logger, string directory);
+
+    /// <summary>The folder of the instance directories could not be listed, so nothing in it was reclaimed.</summary>
+    [LoggerMessage(
+        EventId = 6,
+        Level = LogLevel.Warning,
+        Message = "The instance directories in {Root} could not be listed, so what earlier runs left there stays until the next start.")]
+    public static partial void NotListed(ILogger logger, string root, Exception failure);
 }
