@@ -79,10 +79,12 @@ internal sealed class LocalServer : IAsyncDisposable
         {
             // The stop is how the loop ends.
         }
-
-        // After the loop, which would otherwise ask a listener that has stopped for the next client.
-        _listener.Stop();
-        _stopping.Dispose();
+        finally
+        {
+            // After the loop, which would otherwise ask a listener that has stopped for the next client.
+            _listener.Stop();
+            _stopping.Dispose();
+        }
     }
 
     private async Task ServeAsync()
@@ -101,9 +103,10 @@ internal sealed class LocalServer : IAsyncDisposable
                     await _answer(line, stream, _stopping.Token);
                 }
             }
-            catch (Exception failure) when (failure is IOException or System.Security.Authentication.AuthenticationException)
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.Authentication.AuthenticationException)
             {
-                // The installer hung up first, which is its right.
+                // The installer hung up first, which is its right, or Windows refused what the test does for its answer. The
+                // installer asks again then.
             }
         }
     }

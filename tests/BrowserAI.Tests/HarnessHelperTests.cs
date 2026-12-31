@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Tests.Harness;
 
@@ -50,30 +53,90 @@ internal sealed class HarnessHelperTests
     }
 
     /// <summary>
-    /// A question of one test host leaves the folder of another one alone while that host lives, and removes it once the
-    /// host is gone.
+    /// A question of one test host leaves the folder of another one alone while that host lives, or while its record cannot
+    /// be read, and removes it once the host is gone.
     /// </summary>
     [Test]
     public async Task AQuestionTakesOnlyTheFoldersOfAHostThatIsGone()
     {
         var first = await ScratchRoot.CreateForAQuestionAsync("helper-first");
         var gone = Path.Combine(ScratchRoot.QuestionScratch, $"helper-gone-{Guid.NewGuid():N}");
+        var left = Path.Combine(gone, "left.txt");
+        var made = new List<string> { first };
 
-        // This process id with another start time, as a process has that is gone.
-        await File.WriteAllTextAsync(gone + ScratchRoot.OwnerSuffix, ScratchRoot.OwnerRecord(new InstallerLockHolder(Environment.ProcessId, 1)));
-        _ = Directory.CreateDirectory(gone);
-        await File.WriteAllTextAsync(Path.Combine(gone, "left.txt"), "left behind");
+        try
+        {
+            // Nobody else can read the record while it is open here, as while its owner writes it.
+            await using (var record = new FileStream(gone + ScratchRoot.OwnerSuffix, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+            {
+                // This process id with another start time, as a process has that is gone.
+                await record.WriteAsync(Encoding.UTF8.GetBytes(ScratchRoot.OwnerRecord(new InstallerLockHolder(Environment.ProcessId, 1))));
+                await record.FlushAsync();
 
-        var second = await ScratchRoot.CreateForAQuestionAsync("helper-second");
+                _ = Directory.CreateDirectory(gone);
+                await File.WriteAllTextAsync(left, "left behind");
 
-        await Assert.That(Directory.Exists(first)).IsTrue();
-        await Assert.That(Directory.Exists(second)).IsTrue();
-        await Assert.That(Directory.Exists(gone)).IsFalse();
-        await Assert.That(File.Exists(gone + ScratchRoot.OwnerSuffix)).IsFalse();
+                made.Add(await ScratchRoot.CreateForAQuestionAsync("helper-while-held"));
 
-        await Assert.That(ScratchRoot.RemoveOwned(first)).IsEmpty();
-        await Assert.That(ScratchRoot.RemoveOwned(second)).IsEmpty();
-        await Assert.That(File.Exists(second + ScratchRoot.OwnerSuffix)).IsFalse();
+                await Assert.That(File.Exists(left)).IsTrue();
+            }
+
+            // A virus scanner can have the record or the file open at one question, and the next one takes the folder.
+            await WaitUntilAsync(
+                async () =>
+                {
+                    made.Add(await ScratchRoot.CreateForAQuestionAsync("helper-next"));
+
+                    return !Directory.Exists(gone) && !File.Exists(gone + ScratchRoot.OwnerSuffix);
+                },
+                "no question took the folder of a host that is gone");
+
+            await Assert.That(made.Where(static folder => !Directory.Exists(folder))).IsEmpty();
+
+            await TestFiles.WaitUntilOthersLetGoAsync(first + ScratchRoot.OwnerSuffix);
+            await Assert.That(ScratchRoot.RemoveOwned(first)).IsEmpty();
+            await Assert.That(File.Exists(first + ScratchRoot.OwnerSuffix)).IsFalse();
+        }
+        finally
+        {
+            foreach (var folder in made.Append(gone).Where(Directory.Exists))
+            {
+                _ = ScratchRoot.RemoveOwned(folder);
+            }
+        }
+    }
+
+    /// <summary>An answer that cannot be given ends that answer only, and the server goes on with the next request.</summary>
+    [Test]
+    public async Task AServerWhoseAnswerIsRefusedByWindowsAnswersTheNextRequest()
+    {
+        var asked = 0;
+
+        await using var server = LocalServer.Start(async (_, stream, stopping) =>
+        {
+            if (Interlocked.Increment(ref asked) is 1)
+            {
+                throw new UnauthorizedAccessException("the suite's own refusal");
+            }
+
+            await stream.WriteAsync("there"u8.ToArray(), stopping);
+        });
+
+        await Assert.That(await askAsync()).IsEmpty();
+        await Assert.That(await askAsync()).IsEqualTo("there");
+
+        // Not an HttpClient, which asks again by itself when it gets no answer.
+        async Task<string> askAsync()
+        {
+            using var client = new TcpClient();
+
+            await client.ConnectAsync(IPAddress.Loopback, server.Address.Port);
+            await client.GetStream().WriteAsync("GET / HTTP/1.1\r\n\r\n"u8.ToArray());
+
+            using var answer = new StreamReader(client.GetStream());
+
+            return await answer.ReadToEndAsync().WaitAsync(TestDefaults.InProcessHang);
+        }
     }
 
     /// <summary>An answer with an error of the protocol has no result, and the failure shows that error.</summary>

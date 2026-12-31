@@ -47,18 +47,30 @@ internal sealed class RigEndTests
         }
     }
 
-    /// <summary>A step that ends by itself finds the clock as the test left it.</summary>
+    /// <summary>
+    /// A step that ends by itself finds the clock as the test left it. The quiet before the clock moves is as long as the
+    /// whole limit here, so a step that is late on a busy PC does not have the clock moved for it.
+    /// </summary>
     [Test]
     public async Task AStepThatEndsByItselfDoesNotMoveTheClock()
     {
         _ = Patience.KeepApart();
+        RigEnd.QuietBeforeTheClockMoves = TestDefaults.InProcessHang;
 
         var clock = new ManualClock();
         var fired = 0;
 
         using var timer = clock.CreateTimer(_ => fired++, state: null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
 
-        await Assert.That(await RigEnd.RunAsync("The suite's rig", clock, ("a step", async () => await Task.Yield()))).IsTrue();
+        var step = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ending = RigEnd.RunAsync("The suite's rig", clock, ("a step", () => step.Task));
+
+        await Assert.That(ending.IsCompleted).IsFalse();
+        await Assert.That(fired).IsEqualTo(0);
+
+        step.SetResult();
+
+        await Assert.That(await ending).IsTrue();
         await Assert.That(fired).IsEqualTo(0);
     }
 
