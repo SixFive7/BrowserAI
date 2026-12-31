@@ -245,13 +245,9 @@ internal sealed partial class BrowserIdleTimerTests
 
         var child = rig.SessionChildren[^1];
 
-        await WaitUntilAsync(
-            () =>
-            {
-                clock.Advance(ShortPeriod);
-                return child.HasStopped;
-            },
-            "the idle close never ended the session's child, however far the clock was moved");
+        // No further than the cap that the close arms, or the clock would run it down while the child still answers.
+        await ClockUntilTheIdleCloseArmsItsCapAsync(clock, child);
+        await WaitUntilAsync(() => child.HasStopped, "the idle close never ended the session's child");
 
         // The row is settled on the way back, so the read waits for the outcome.
         await WaitUntilAsync(

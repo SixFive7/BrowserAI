@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using BrowserAI.Interop;
 using BrowserAI.Tests.Harness;
 
@@ -44,10 +45,12 @@ internal sealed class SessionEndWindowTests
         // The first has its answer, and the window still waits for the second's.
         closeTold.SetResult();
 
+        var asked = Stopwatch.GetTimestamp();
         var leaving = window.DisposeAsync().AsTask();
         await Task.Delay(TimeSpan.FromMilliseconds(200));
 
-        await Assert.That(leaving.IsCompleted).IsFalse();
+        // A look that comes late can find that the disposal gave up, and then it has waited its whole bound.
+        await Assert.That(leaving.IsCompleted && Stopwatch.GetElapsedTime(asked) < SessionEndWindow.LeaveBound).IsFalse();
 
         signOutTold.SetResult();
         await leaving.WaitAsync(TestDefaults.InProcessHang);

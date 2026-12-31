@@ -388,12 +388,13 @@ internal sealed class VisibleInputWatchTests
     }
 
     /// <summary>
-    /// The shipped timer fires once an interval, never sooner than an interval less its tolerance after the last time,
-    /// and not at all once it is disposed.
+    /// The shipped timer fires once an interval, never sooner than its tolerance allows, and not at all once it is
+    /// disposed.
     /// </summary>
     /// <remarks>
     /// A real timer. Made with <c>CREATE_WAITABLE_TIMER_MANUAL_RESET</c> it would stay signalled after its first due
-    /// time and fire without a pause. The spacing has a lower bound only, which a busy PC cannot break.
+    /// time and fire without a pause. The time is taken from before the start, because a busy PC can only make that
+    /// longer: between two firings it is short when the thread pool runs the first one late.
     /// </remarks>
     [Test]
     public async Task TheShippedTimerFiresOnceAnIntervalAndStopsWhenDisposed()
@@ -402,6 +403,7 @@ internal sealed class VisibleInputWatchTests
         var stamps = new List<long>();
         var count = 0;
 
+        var started = Stopwatch.GetTimestamp();
         var timer = CoalescableTimer.Start(
             SessionTimes.VisibleInputCheckInterval,
             SessionTimes.VisibleInputCheckTolerance,
@@ -420,25 +422,24 @@ internal sealed class VisibleInputWatchTests
         {
             await Assert.That(await fired.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
             await Assert.That(await fired.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
+            await Assert.That(await fired.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
         }
         finally
         {
             timer.Dispose();
         }
 
-        long first;
-        long second;
+        long third;
         int atDisposal;
 
         lock (stamps)
         {
-            first = stamps[0];
-            second = stamps[1];
+            third = stamps[2];
             atDisposal = count;
         }
 
-        await Assert.That(Stopwatch.GetElapsedTime(first, second))
-            .IsGreaterThanOrEqualTo(SessionTimes.VisibleInputCheckInterval - SessionTimes.VisibleInputCheckTolerance);
+        await Assert.That(Stopwatch.GetElapsedTime(started, third))
+            .IsGreaterThanOrEqualTo((SessionTimes.VisibleInputCheckInterval * 3) - SessionTimes.VisibleInputCheckTolerance);
 
         await Task.Delay(SessionTimes.VisibleInputCheckInterval + SessionTimes.VisibleInputCheckTolerance);
 

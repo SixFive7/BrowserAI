@@ -1764,8 +1764,9 @@ internal sealed partial class ErrorCatalogueTests
 
         var expected = SessionErrors.BrowserServerEndedDuringTheCall("browser_navigate", SessionPath.For(rig.Session!).FullPath);
 
-        // The double really stopped, so the answer is about a dead child.
-        await Assert.That(rig.Child.HasStopped).IsTrue();
+        // The double really stopped, so the answer is about a dead child. It closes its output first, which is what
+        // the answer comes from.
+        await WaitUntilAsync(() => rig.Child.HasStopped, "the double answered nothing and did not stop either");
 
         await Assert.That(response.Result).IsNull();
         await Assert.That(response.Error).IsNotNull();

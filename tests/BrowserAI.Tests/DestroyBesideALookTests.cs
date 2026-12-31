@@ -299,25 +299,30 @@ internal sealed class DestroyBesideALookTests
     }
 
     /// <summary>
-    /// Two rounds, for an answer while somebody works. With so few it can happen that every look comes too late, so how
-    /// many were in time is asked of the eight rounds below.
+    /// Two rounds, for an answer while somebody works. It can happen that every look comes too late, so that one was in
+    /// time is asked of the rounds below.
     /// </summary>
     [Test]
     public async Task LooksNeverStopADestroyAndAreToldWhatIsTrue() =>
         _ = await RaceAsync(rounds: 2);
 
-    /// <summary>Eight rounds, because each meets other orders of the same steps. It takes four times as long.</summary>
+    /// <summary>
+    /// Eight rounds, because each meets other orders of the same steps. It takes four times as long, and goes on until a
+    /// look was in time.
+    /// </summary>
     [Test]
     [Property("Ring", "Long")]
     public async Task InEightRoundsLooksNeverStopADestroyAndAreToldWhatIsTrue() =>
-        await Assert.That(await RaceAsync(rounds: 8)).IsGreaterThan(0).Because("no look was in time, so none was read beside a destroy");
+        await Assert.That(await RaceAsync(rounds: 8, untilALookIsInTime: true)).IsGreaterThan(0).Because("no look was in time, so none was read beside a destroy");
 
     /// <summary>
     /// A race over the orders the other tests do not name, from four conversations and two BrowserAIs. It must never
     /// find a destroy that failed, a folder that stayed, or a look that was told something untrue.
     /// </summary>
+    /// <param name="rounds">How many rounds there are at the least.</param>
+    /// <param name="untilALookIsInTime">Whether more follow while every look so far came too late. Each of them is judged as well.</param>
     /// <returns>How many looks were in time to be told about the session.</returns>
-    private static async Task<int> RaceAsync(int rounds)
+    private static async Task<int> RaceAsync(int rounds, bool untilALookIsInTime = false)
     {
         const int LooksEach = 4;
 
@@ -338,8 +343,9 @@ internal sealed class DestroyBesideALookTests
 
         var wrong = new List<string>();
         var answered = 0;
+        var waited = Stopwatch.StartNew();
 
-        for (var round = 0; round < rounds; round++)
+        for (var round = 0; round < rounds || (untilALookIsInTime && answered is 0 && waited.Elapsed < TestDefaults.InProcessHang); round++)
         {
             var directory = await ClosedSessionAsync(rig, sessions, $"destroyed-beside-looks-{round}");
 

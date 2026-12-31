@@ -177,6 +177,9 @@ internal sealed partial class SlowCallTests
         rig.Release(Navigate);
         await rig.IsReadyAsync(first);
 
+        // The result is there a moment before its call lets the session go, and only then the countdown runs.
+        await WaitUntilAsync(() => rig.Background.Host.Sessions.Find(directory)!.Idle!.ClosesAt is not null, "the call is done and the countdown does not run");
+
         // Somebody else's equal call is a call of its own. It is refused, because this caller drives the
         // session, and it does not get the result. A wait for another result is no other call.
         await other.SendAsync(Call("theirs", directory, Navigate));
@@ -1277,7 +1280,11 @@ internal sealed partial class SlowCallTests
             await relay.SendAsync(Call("held-1", held, Navigate, "data:text/html,1"));
             await relay.SendAsync(Call("held-2", held, Navigate, "data:text/html,2"));
             await relay.SendAsync(Call("held-3", held, Navigate, "data:text/html,3"));
+            await WaitUntilAsync(() => rig.Slow.Running is 3, "the three calls never began");
+
+            // The cancel has to be through before the first call goes, or the second gets its turn after all.
             await relay.SendAsync("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"held-2","reason":"the suite"}}""");
+            await WaitUntilAsync(() => rig.Slow.Running is 2, "the cancelled call never gave up its turn");
 
             await rig.SendSlowAsync(relay, "other-1", other, Snapshot);
             await Assert.That(AddressesAt(child)).IsEmpty().Because("a call went out before the one that came first");

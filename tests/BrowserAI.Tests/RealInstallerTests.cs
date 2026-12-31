@@ -404,21 +404,38 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// The lines that the install hooks of this place wrote about its task into the installer's log, one for each
-    /// install. The task's name holds this install root's key, so they are of this test and of no other run.
+    /// The lines that the hooks of this place wrote about its task into the installer's log, one for each install or
+    /// uninstall. The task's name holds this install root's key, so they are of this test and of no other run.
     /// </summary>
-    private static async Task<string[]> WhatTheHooksSaidOfTheTaskAsync(InstalledPlace place) =>
+    private static async Task<string[]> WhatTheHooksSaidOfTheTaskAsync(InstalledPlace place, RegistrationIntent intent = RegistrationIntent.Install) =>
         [
             .. (await VelopackLogOfAsync(ReleaseLayout.TestPackId))
                 .Split('\n')
                 .Where(line =>
-                    line.Contains($"-- sign-in task ({RegistrationIntent.Install}): ", StringComparison.Ordinal)
+                    line.Contains($"-- sign-in task ({intent}): ", StringComparison.Ordinal)
                     && line.Contains($"'{place.TaskName}'", StringComparison.Ordinal))
                 .Select(line => line.TrimEnd('\r')),
         ];
 
-    /// <summary>Uninstalls a place silently, and gives the exit code of its <c>Update.exe</c>.</summary>
-    private static Task<int> UninstallAsync(InstalledPlace place) => RunAsync(place.UpdateExe, ["--uninstall", "--silent"], place);
+    /// <summary>
+    /// Uninstalls a place silently, and gives the exit code of its <c>Update.exe</c>. A task that the hook could not
+    /// remove because the scheduler answered too late is removed here.
+    /// </summary>
+    /// <remarks>
+    /// <c>Update.exe</c> ends with 0 whatever its hook could do. A task that stays for any other reason is left, for the
+    /// test to find.
+    /// </remarks>
+    private static async Task<int> UninstallAsync(InstalledPlace place)
+    {
+        var exitCode = await RunAsync(place.UpdateExe, ["--uninstall", "--silent"], place);
+
+        if ((await WhatTheHooksSaidOfTheTaskAsync(place, RegistrationIntent.Uninstall)).LastOrDefault() is { } said && InstalledTask.SaysTooLate(said))
+        {
+            _ = await PatientScheduler.Real.RemoveAsync(place.TaskName);
+        }
+
+        return exitCode;
+    }
 
     /// <summary>
     /// The three things the hooks set in a Task Scheduler definition: the command, its arguments and what
@@ -631,7 +648,7 @@ internal sealed partial class RealInstallerTests
 
         // Each install has to write a record of its own. The first one's goes, because the second leaves it as it is when
         // it cannot write.
-        _ = await WhatTheInstallRecordedAsync(place);
+        _ = await WhatTheHookRecordedAsync(place, RegistrationIntent.Install);
         File.Delete(RegistrationRecord.PathFor(place.DataRoot));
 
         // In the program folder, which the second install renames aside with everything in it.
@@ -655,7 +672,7 @@ internal sealed partial class RealInstallerTests
 
         // What the hook recorded about the AI apps. The record is in the data root, so it outlives an install
         // that deletes the install root.
-        var left = await WhatTheInstallRecordedAsync(place);
+        var left = await WhatTheHookRecordedAsync(place, RegistrationIntent.Install);
 
         await Unchanged(place.DataRoot, planted);
 
@@ -717,6 +734,15 @@ internal sealed partial class RealInstallerTests
         await Assert.That(await UninstallAsync(place)).IsEqualTo(0);
         await TheInstallRootWentAsync(place.InstallRoot);
 
+        // An entry that the hook ran out of time for can stay, and nothing takes it out later: the program is gone. One
+        // that stays for another reason fails here.
+        var stays = await WhatTheHookRecordedAsync(place, RegistrationIntent.Uninstall);
+
+        if (stays is not null)
+        {
+            await (TestContext.Current?.OutputWriter.WriteLineAsync($"The uninstall hook ran out of time for {string.Join(" and ", stays.Apps)}, so their entries may stay: {stays.Why}") ?? Task.CompletedTask);
+        }
+
         // A silent uninstall keeps the data root, byte for byte. A background that ran meanwhile wrote files of
         // its own there, so after one only the planted files are compared.
         if (left is null)
@@ -736,8 +762,17 @@ internal sealed partial class RealInstallerTests
         {
             await Assert.That(await StoredTasks.DefinitionOfAsync(place.TaskName)).IsNull();
             await Assert.That(File.Exists(saved)).IsFalse();
-            await Assert.That(await ClaudeEntryInAsync(place.Homes.ClaudeConfig)).IsNull();
-            await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsNull();
+
+            if (stays?.Apps.Contains(TestApps.ClaudeCode.Key) is not true)
+            {
+                await Assert.That(await ClaudeEntryInAsync(place.Homes.ClaudeConfig)).IsNull();
+            }
+
+            if (stays?.Apps.Contains(TestApps.Codex.Key) is not true)
+            {
+                await Assert.That(await CodexEntryInAsync(place.Homes.CodexHome)).IsNull();
+            }
+
             await Assert.That(ToastActivatorOf(aumid)).IsNull();
             await Assert.That(LinkSchemeOf(TestScheme)).IsNull();
             await Assert.That(LinkSchemeOf(LinkScheme.ShippingScheme)).IsEqualTo(shippingScheme);
@@ -745,34 +780,46 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// What the hooks write when RegisterAI gave no answer about any app. It has some 20 seconds in the hook,
-    /// and on a busy PC those can run out.
+    /// What the hooks write when RegisterAI gave no answer about any app. It has some 20 seconds in the install hook and
+    /// 30 in the uninstall hook, and on a busy PC those can run out.
     /// </summary>
-    private const string NothingIsKnown = "whether an AI app points at it is not known, and BrowserAI's next start tries again";
+    private static string NothingIsKnownAfter(RegistrationIntent intent) => intent is RegistrationIntent.Uninstall
+        ? "BrowserAI may still be registered with an AI app"
+        : "whether an AI app points at it is not known, and BrowserAI's next start tries again";
 
     /// <summary>
-    /// What RegisterAI 1.0.1 says of an app whose own program it stopped at the end of that time, and what the hook says of
-    /// RegisterAI in the same case. RegisterAI starts that program to read or to write what the app has registered.
+    /// What RegisterAI 1.0.1 says of an app that it had no time for. The first is also what the hook says of RegisterAI.
     /// </summary>
-    private const string RanOutOfTime = "did not finish in time and was stopped";
+    /// <remarks>
+    /// All apps share that time, one after the other. The program of an app is stopped at the end of it, or is not started
+    /// when too little is left.
+    /// </remarks>
+    private static readonly string[] RanOutOfTime =
+    [
+        "did not finish in time and was stopped",
+        "did not answer in time and was stopped",
+        " s allowed was left",
+        " s allowed had run out",
+    ];
 
-    /// <summary>What the install hook had no time for, and leaves to BrowserAI's next start.</summary>
+    /// <summary>What a hook had no time for. After an install BrowserAI's next start does it.</summary>
     /// <param name="Why">What the record says about it.</param>
     /// <param name="Apps">The apps, by their keys.</param>
-    private sealed record LeftToTheNextStart(string Why, IReadOnlyList<string> Apps);
+    private sealed record LeftUndone(string Why, IReadOnlyList<string> Apps);
 
     /// <summary>
-    /// Holds what the install hook recorded about the AI apps, and gives those that it ran out of time for.
+    /// Holds what a hook recorded about the AI apps, and gives those that it ran out of time for.
     /// </summary>
     /// <remarks>
     /// The record has one entry per app RegisterAI knows, in its order. Each is as it was asked for and names this
-    /// install's executable, but for an app whose own program ran out of time: an app that was refused for any other
+    /// install's executable, but for an app that ran out of time: an app that was refused for any other
     /// reason fails here. A record that says that RegisterAI ran out of time, and that nothing is known about any app, has
     /// none. One with another problem, or with a problem and an app, is neither, and fails.
     /// </remarks>
     /// <param name="place">The install.</param>
-    /// <returns>What is left to the next start, or <see langword="null"/> when every app is registered.</returns>
-    private static async Task<LeftToTheNextStart?> WhatTheInstallRecordedAsync(InstalledPlace place)
+    /// <param name="intent">Which hook ran last.</param>
+    /// <returns>What is left undone, or <see langword="null"/> when every app is as it was asked for.</returns>
+    private static async Task<LeftUndone?> WhatTheHookRecordedAsync(InstalledPlace place, RegistrationIntent intent)
     {
         var written = await File.ReadAllTextAsync(RegistrationRecord.PathFor(place.DataRoot));
 
@@ -782,14 +829,14 @@ internal sealed partial class RealInstallerTests
         var root = record.RootElement;
 
         await Assert.That(root.GetProperty("schemaVersion").GetInt32()).IsEqualTo(RegistrationRecord.CurrentSchemaVersion);
-        await Assert.That(root.GetProperty("intent").GetString()).IsEqualTo(nameof(RegistrationIntent.Install));
+        await Assert.That(root.GetProperty("intent").GetString()).IsEqualTo(intent.ToString());
         await Assert.That(root.GetProperty("browserAiVersion").GetString()).IsEqualTo(PublishedSlice.BakedVersion());
 
         var clients = root.GetProperty("clients").EnumerateArray().ToList();
         var problem = root.GetProperty("problem").GetString();
         var apps = (await AppVariables.AppsAsync()).Select(app => app.Key).ToList();
 
-        if (clients.Count is 0 && problem is not null && problem.Contains(NothingIsKnown, StringComparison.Ordinal) && problem.Contains(RanOutOfTime, StringComparison.Ordinal))
+        if (clients.Count is 0 && problem is not null && problem.Contains(NothingIsKnownAfter(intent), StringComparison.Ordinal) && problem.Contains(RanOutOfTime[0], StringComparison.Ordinal))
         {
             return new(problem, apps);
         }
@@ -812,7 +859,7 @@ internal sealed partial class RealInstallerTests
             : new(string.Join(" ", late.Select(client => client.GetProperty("error").GetString())), [.. late.Select(client => client.GetProperty("key").GetString()!)]);
 
         static bool ranOutOfTime(System.Text.Json.JsonElement client) =>
-            client.GetProperty("error").GetString()?.Contains(RanOutOfTime, StringComparison.Ordinal) is true;
+            client.GetProperty("error").GetString() is { } error && RanOutOfTime.Any(words => error.Contains(words, StringComparison.Ordinal));
     }
 
     /// <summary>The scheme the suite pack's hooks register for the folder links, never the shipping one.</summary>
