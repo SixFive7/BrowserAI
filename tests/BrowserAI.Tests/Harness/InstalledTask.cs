@@ -17,9 +17,19 @@ internal static class InstalledTask
     /// <summary>What the hook's sentence says when the task was made or replaced.</summary>
     private const string Registered = "' is registered";
 
-    /// <summary>Whether a sentence of <see cref="ScheduledTasks"/> says that the scheduler took too long, and not that it refused.</summary>
+    /// <summary>
+    /// Whether a sentence of <see cref="ScheduledTasks"/> says that the scheduler took too long, and not that it refused.
+    /// An answer that came later is the one that counts.
+    /// </summary>
     /// <param name="said">The sentence.</param>
-    public static bool SaysTooLate(string said) => said.Contains(TooLate, StringComparison.Ordinal) || said.Contains(SignInTask.InTheTimeLeft, StringComparison.Ordinal);
+    public static bool SaysTooLate(string said)
+    {
+        var last = LastWord(said);
+
+        return last.Contains(TooLate, StringComparison.Ordinal) || last.Contains(SignInTask.InTheTimeLeft, StringComparison.Ordinal);
+    }
+
+    private static string LastWord(string said) => said[Math.Max(0, said.LastIndexOf(SignInTask.AnsweredLater, StringComparison.Ordinal))..];
 
     /// <summary>
     /// Makes sure that an install has its task. One that the hook could not register because the scheduler answered
@@ -38,7 +48,7 @@ internal static class InstalledTask
     /// <param name="tasks">The scheduler.</param>
     public static async Task EnsureAsync(string name, ScheduledTaskReading found, string? hookSaid, string? saved, string setupSaid, ILogonTasks tasks)
     {
-        if (found.State is ScheduledTaskState.Ready && hookSaid is not null && (hookSaid.Contains(Registered, StringComparison.Ordinal) || SaysTooLate(hookSaid)))
+        if (found.State is ScheduledTaskState.Ready && hookSaid is not null && (LastWord(hookSaid).Contains(Registered, StringComparison.Ordinal) || SaysTooLate(hookSaid)))
         {
             return;
         }

@@ -75,6 +75,27 @@ internal sealed class StdioChannelTests
     }
 
     /// <summary>
+    /// What a frame's writer asks for before the frame's end is done by the output's own thread, after the rest of the
+    /// frame has gone and as the last thing before the newline. Done by the caller, it could be long over when a busy PC
+    /// lets that thread write the newline.
+    /// </summary>
+    [Test]
+    public async Task WhatIsAskedForBeforeAFramesEndIsDoneByTheThreadThatWritesTheEnd()
+    {
+        await using var recorder = new RecordingStream();
+        await using var output = StdioChannel.PumpWrites(recorder);
+
+        (int Thread, string Written)? done = null;
+
+        await RelayLines.WriteAsync(output, "a warning"u8.ToArray(), CancellationToken.None, () => done = (Environment.CurrentManagedThreadId, recorder.Text));
+
+        await Assert.That(done).IsNotNull();
+        await Assert.That(done!.Value.Written).IsEqualTo("a warning");
+        await Assert.That(done.Value.Thread).IsEqualTo(recorder.Writers[^1]);
+        await Assert.That(recorder.Text).IsEqualTo("a warning\n");
+    }
+
+    /// <summary>
     /// The output keeps at most one flush, so a client that stopped reading cannot make it grow. The client is a
     /// real pipe, so the write that hangs waits in Windows, as it would with a real client.
     /// </summary>

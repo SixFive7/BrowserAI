@@ -266,7 +266,7 @@ internal static class UpdatePageContent
                 "Looks again at about " + PageWords.Clock(again),
                 "and installs it then if nothing is in the way and nothing below is used."),
             { Wait: UpdateWait.CallRunning } => (PageIcons.Of("clock"), "Waiting for a call", "Every countdown has run out, and a call is still running: it installs once that call has finished."),
-            { Wait: UpdateWait.Closing } => (PageIcons.Of("clock"), "Closing the last browser", "Every countdown has run out: it installs once the last browser has closed."),
+            { Wait: UpdateWait.Closing } => (PageIcons.Of("clock"), "Waiting for the last browser", "Every countdown has run out: it installs once the last browser has closed."),
             _ => (PageIcons.Of("clock"), "Ready to install", NothingHolds),
         };
 
@@ -316,7 +316,7 @@ internal static class UpdatePageContent
         foreach (var session in sessions)
         {
             var side = session.ClosesAt is { } closes
-                ? closes > now ? "<span class=\"chip " + (visible ? "window" : "hidden") + "\">" + PageContent.Countdown(closes, now) + "</span>" : "<span class=\"chip\">Closing now</span>"
+                ? closes > now ? "<span class=\"chip " + (visible ? "window" : "hidden") + "\">" + PageContent.Countdown(closes, now) + "</span>" : "<span class=\"chip\">Countdown over</span>"
                 : "<span class=\"chip " + (visible ? "window" : "hidden") + "\">Never closes</span>";
 
             _ = html.Append("<div class=\"hold-item\"><span class=\"sess-ic ").Append(visible ? "w" : "h").Append("\">").Append(PageIcons.Of(icon)).Append("</span><div>")

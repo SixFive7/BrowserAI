@@ -324,7 +324,9 @@ internal sealed class UpdatePageTests
         var closing = Render(empty with { HiddenSessions = [new HoldingSession(@"C:\h", null, Now.AddSeconds(-1))] });
 
         await Assert.That(closing).Contains(PageContent.Text("Every countdown has run out: it installs once the last browser has closed."));
-        await Assert.That(Section(closing, "hidden")).Contains("Closing now");
+        // A PC that slept wakes past the countdown, and a call can still come before the browser begins to close.
+        await Assert.That(closing).Contains("<b>Waiting for the last browser</b>").And.DoesNotContain("Closing the last browser").And.DoesNotContain("Closing now");
+        await Assert.That(Section(closing, "hidden")).Contains("Countdown over");
         await Assert.That(Section(closing, "hidden")).Contains("BrowserAI closes it by itself. There is nothing you have to do.").And.DoesNotContain("Closes by itself if no call names it");
 
         // A session can be closed before a browser call opened a window in it.

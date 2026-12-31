@@ -812,9 +812,19 @@ internal sealed class CloseOrderingTests
             // The install was called off.
             background.OpenAgain();
 
-            var listed = await client.CallAsync(SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root });
+            var listed = string.Empty;
 
-            await Assert.That(TextOf(listed)).Contains(opening).Because("the folder holds a session, and an agent has to find it");
+            // A virus scanner can have the session's entry open for a moment. The answer says so then, and asks for another call.
+            await WaitUntilAsync(
+                async () =>
+                {
+                    listed = TextOf(await client.CallAsync(SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root }));
+
+                    return !listed.Contains("of its own list of sessions just now", StringComparison.Ordinal);
+                },
+                "the list of sessions stayed incomplete");
+
+            await Assert.That(listed).Contains(opening).Because("the folder holds a session, and an agent has to find it");
 
             var opened = await client.CallAsync(SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, opening));
 

@@ -571,19 +571,22 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// The task that reads the client notes a cancellation before it counts the message, and the word about an answer takes
-    /// the count before it looks at the cancellations. In another order a cancellation between two steps would count as
-    /// read and not be seen, and the client would be said to have an answer that it drops.
+    /// The task that reads the client reads a message, notes a cancellation and counts it under one lock. The word about an
+    /// answer takes the count under that lock, and looks at the cancellations after it. Otherwise a message that came before
+    /// the answer could be passed on as one that came after it, and the client would be said to have an answer that it drops.
     /// </summary>
     /// <remarks>Read in the source: no test can stop the reader between two of its steps.</remarks>
     [Test]
-    public async Task ACancellationIsNotedBeforeItIsCountedAndACallsTimeStartsBeforeItIsRead()
+    public async Task AMessageIsReadNotedAndCountedInOneStepAndACallsTimeStartsBeforeIt()
     {
         var reading = await stepsAsync("RelayEngine.cs", "private void OnRead(byte[] bytes)");
         var telling = await stepsAsync("RelayEngine.Background.cs", "private async Task OnBackgroundResponseAsync(");
 
-        await Assert.That(inOrder(reading, "= Now;", "RelayFrame.Read(", "_cancelsWaiting.TryAdd(", "ref _lastRead", "Post(")).IsTrue().Because(reading);
-        await Assert.That(inOrder(telling, "ref _lastRead", "SayWhetherItWasReceived(id, isAwaited")).IsTrue().Because(telling);
+        var counting = await stepsAsync("RelayEngine.Background.cs", "private long CountOfWhatHasCome()");
+
+        await Assert.That(inOrder(reading, "= Now;", "lock (_reading)", "RelayFrame.Read(", "_cancelsWaiting.TryAdd(", "_lastRead++;", "\n        }\n", "Post(")).IsTrue().Because(reading);
+        await Assert.That(inOrder(counting, "lock (_reading)", "return _lastRead;")).IsTrue().Because(counting);
+        await Assert.That(inOrder(telling, "CountOfWhatHasCome()", "SayWhetherItWasReceived(id, isAwaited")).IsTrue().Because(telling);
         await Assert.That(await stepsAsync("RelayEngine.Background.cs", "private void SayWhetherItWasReceived(")).Contains("_cancelsWaiting.ContainsKey(id)");
 
         static async Task<string> stepsAsync(string file, string method)

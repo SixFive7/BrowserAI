@@ -1330,8 +1330,14 @@ internal sealed class SignInTaskTests
 
         var tooLateForTheHook = $"The Task Scheduler did not answer about the task '{Name}' {SignInTask.InTheTimeLeft}";
 
+        // The hook had given up on the scheduler, and heard from it before it ended.
+        var madeLater = $"{tooLateForTheHook} {SignInTask.AnsweredLater}The task '{Name}' is registered.";
+        var refusedLater = $"{tooLateForTheHook} {SignInTask.AnsweredLater}{refused}";
+        var refusedLaterStill = $"{tooLate} {SignInTask.AnsweredLater}{refused}";
+
         var there = new ScratchLogonTasks();
         await InstalledTask.EnsureAsync(Name, ready, $"The task '{Name}' is registered.", saved: null, SetupSaid, there);
+        await InstalledTask.EnsureAsync(Name, ready, madeLater, Saved, SetupSaid, there);
         await InstalledTask.EnsureAsync(Name, ready, tooLate, Saved, SetupSaid, there);
         await InstalledTask.EnsureAsync(Name, ready, tooLateForTheHook, Saved, SetupSaid, there);
         await Assert.That(there.Calls).IsEmpty();
@@ -1351,6 +1357,10 @@ internal sealed class SignInTaskTests
             (missing, tooLate, null),
             (ready, null, Saved),
             (ready, refused, Saved),
+            (ready, refusedLater, Saved),
+            (ready, refusedLaterStill, Saved),
+            (missing, refusedLater, Saved),
+            (missing, refusedLaterStill, Saved),
             (new ScheduledTaskReading(ScheduledTaskState.Disabled, null), tooLate, Saved),
         ])
         {

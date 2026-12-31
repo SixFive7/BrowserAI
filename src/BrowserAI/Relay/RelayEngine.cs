@@ -410,21 +410,27 @@ internal sealed partial class RelayEngine
         });
 
     /// <remarks>
-    /// The time first, because a call's time counts from here. The number is counted last, so that a cancellation that is
-    /// counted is also noted (<see cref="SayWhetherItWasReceived"/>).
+    /// The time first, because a call's time counts from here. A long message takes a moment to read, and an answer can go
+    /// out meanwhile. The message came before that answer, so whoever counts for the answer waits until this one is counted
+    /// and, when it is a cancellation, noted (<see cref="CountOfWhatHasCome"/>).
     /// </remarks>
     private void OnRead(byte[] bytes)
     {
         var at = Now;
-        var number = _lastRead + 1;
-        var frame = RelayFrame.Read(bytes, number);
+        RelayFrame frame;
 
-        if (CancelledBy(frame) is { } id)
+        lock (_reading)
         {
-            _ = _cancelsWaiting.TryAdd(id, 0);
+            frame = RelayFrame.Read(bytes, _lastRead + 1);
+
+            if (CancelledBy(frame) is { } id)
+            {
+                _ = _cancelsWaiting.TryAdd(id, 0);
+            }
+
+            _lastRead++;
         }
 
-        _ = Interlocked.Exchange(ref _lastRead, number);
         Post(new ClientFrameArrived(frame, at));
     }
 

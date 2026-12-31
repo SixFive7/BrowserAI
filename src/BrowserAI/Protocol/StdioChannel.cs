@@ -52,6 +52,32 @@ internal sealed class StdioChannel : IDisposable
     /// <returns>The wrapper, which the caller disposes.</returns>
     public static Stream PumpWrites(Stream raw) => new OutputPump(raw);
 
+    /// <summary>Writes the last bytes of a frame, flushes them, and does something right before they go.</summary>
+    /// <remarks>
+    /// On an output with a thread of its own that thread does it, as its last step before the write. A busy PC can let that
+    /// thread wait for its turn, and what the client sends meanwhile was still sent without these bytes.
+    /// </remarks>
+    /// <param name="output">The output.</param>
+    /// <param name="end">The bytes.</param>
+    /// <param name="justBefore">What is done. It takes no time, because the output waits for it.</param>
+    /// <param name="cancellationToken">Ends the wait for a reader that takes nothing.</param>
+    public static async Task WriteEndAsync(Stream output, ReadOnlyMemory<byte> end, Action justBefore, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(justBefore);
+
+        if (output is OutputPump pump)
+        {
+            await pump.WriteAsync(end, cancellationToken).ConfigureAwait(false);
+            await pump.FlushAsync(justBefore, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        justBefore();
+        await output.WriteAsync(end, cancellationToken).ConfigureAwait(false);
+        await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -224,7 +250,12 @@ internal sealed class StdioChannel : IDisposable
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
-        public override async Task FlushAsync(CancellationToken cancellationToken)
+        public override Task FlushAsync(CancellationToken cancellationToken) => FlushAsync(justBefore: null, cancellationToken);
+
+        /// <summary>Puts what was written on the wire.</summary>
+        /// <param name="justBefore">What the output's thread does right before that, or <see langword="null"/>.</param>
+        /// <param name="cancellationToken">Ends the wait for the turn.</param>
+        public async Task FlushAsync(Action? justBefore, CancellationToken cancellationToken)
         {
             await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -247,6 +278,8 @@ internal sealed class StdioChannel : IDisposable
 
                 await _writer.RunAsync(() =>
                 {
+                    justBefore?.Invoke();
+
 #pragma warning disable RS0030 // The clients hand over a synchronous pipe end that Windows refuses to reopen overlapped, so the output's own thread writes it.
                     raw.Write(bytes, 0, bytes.Length);
                     raw.Flush();

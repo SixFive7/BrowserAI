@@ -72,6 +72,9 @@ internal static partial class SignInTask
     /// <summary>The end of the sentence about a scheduler that was still busy when the hook had no more time for it.</summary>
     internal const string InTheTimeLeft = "in the time that the installer leaves.";
 
+    /// <summary>What stands before the scheduler's answer when it came after a hook had given up on it. That answer is the last word on the task.</summary>
+    internal const string AnsweredLater = "The Task Scheduler answered later: ";
+
     /// <summary>
     /// Whether an install has never had its task, because it comes from a version without one: no background has
     /// run for its data yet.
@@ -508,7 +511,7 @@ internal static partial class SignInTask
             return report with
             {
                 Change = report.CopyFailed ? TaskChange.Failed : late.Change,
-                Detail = $"{report.Detail} The Task Scheduler answered later: {late.Detail}",
+                Detail = $"{report.Detail} {AnsweredLater}{late.Detail}",
                 UnderWay = null,
             };
         }

@@ -24,8 +24,12 @@ internal sealed partial class RelayEngine
     /// <summary>The requests whose cancellation was read from the client and still waits for its turn in the queue.</summary>
     private readonly ConcurrentDictionary<RequestId, byte> _cancelsWaiting = new();
 
-    /// <summary>The number of the message read last from the client (<see cref="RelayFrame.Number"/>).</summary>
+    /// <summary>Held while a message of the client is read, noted and counted, so that whoever asks for the count waits for a message that has come.</summary>
+    private readonly Lock _reading = new();
+
+    /// <summary>The number of the message read last from the client (<see cref="RelayFrame.Number"/>). Read and written under <see cref="_reading"/>.</summary>
     private long _lastRead;
+
     private readonly HashSet<RequestId> _probes = [];
 
     private LinkPhase _phase = LinkPhase.NotLooking;
@@ -303,11 +307,20 @@ internal sealed partial class RelayEngine
 
         var readBefore = 0L;
 
-        await AnswerClientAsync(id, frame, isKept ? () => readBefore = Interlocked.Read(ref _lastRead) : null).ConfigureAwait(false);
+        await AnswerClientAsync(id, frame, isKept ? () => readBefore = CountOfWhatHasCome() : null).ConfigureAwait(false);
 
         if (isKept)
         {
             SayWhetherItWasReceived(id, isAwaited && !_clientGone, readBefore);
+        }
+    }
+
+    /// <summary>The number of the last message that has come from the client, once the one that is being read is counted too.</summary>
+    private long CountOfWhatHasCome()
+    {
+        lock (_reading)
+        {
+            return _lastRead;
         }
     }
 
@@ -325,8 +338,8 @@ internal sealed partial class RelayEngine
     /// <param name="readBefore">That number.</param>
     private void SayWhetherItWasReceived(RequestId id, bool wasAwaited, long readBefore)
     {
-        // Asked after the number was taken. The reader notes a cancellation before it counts it, so one that is counted
-        // there is seen here.
+        // Asked after the number was taken. The reader notes a cancellation and counts it in one step, so one that had come
+        // by then is seen here.
         var received = wasAwaited && !_cancelsWaiting.ContainsKey(id);
 
         _link?.Send(RelayWire.Notification(

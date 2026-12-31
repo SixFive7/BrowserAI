@@ -71,6 +71,9 @@ internal sealed class HarnessHelperTests
 
         try
         {
+            // The folder before its record: another host of the suite takes a record that has no folder.
+            _ = Directory.CreateDirectory(gone);
+
             // Nobody else can read the record while it is open here, as while its owner writes it.
             await using (var record = new FileStream(gone + ScratchRoot.OwnerSuffix, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
             {
@@ -78,7 +81,6 @@ internal sealed class HarnessHelperTests
                 await record.WriteAsync(Encoding.UTF8.GetBytes(ScratchRoot.OwnerRecord(new InstallerLockHolder(Environment.ProcessId, 1))));
                 await record.FlushAsync();
 
-                _ = Directory.CreateDirectory(gone);
                 await File.WriteAllTextAsync(left, "left behind");
 
                 made.Add(await ScratchRoot.CreateForAQuestionAsync("helper-while-held"));

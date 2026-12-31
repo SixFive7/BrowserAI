@@ -192,9 +192,12 @@ internal sealed class LowPriorityTests
             {
                 var step = TimeSpan.FromSeconds(1);
 
-                return (DateTime.UtcNow - wall - since.Elapsed).Duration() > step
+                // Read once for both, because the clock can be set between two reads.
+                var now = DateTime.UtcNow;
+
+                return (now - wall - since.Elapsed).Duration() > step
                     ? RelayConstants.FirstListBound
-                    : TimeSpan.FromTicks(DateTime.UtcNow.ToFileTimeUtc() - started) + step;
+                    : TimeSpan.FromTicks(now.ToFileTimeUtc() - started) + step;
             }
         }
     }

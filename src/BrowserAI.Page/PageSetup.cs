@@ -373,7 +373,7 @@ internal sealed class PageSetup : IDisposable
     }
 
     /// <summary>
-    /// A pass over the apps ended: the entries are read again when it changed one, also when the first read is still
+    /// A pass over the apps ended: the entries are read again when it changed one, also when a read is still
     /// running, because that read can have passed the app before the change. A note about something that failed goes
     /// when this pass shows that it is as asked now, because its details can tell the person to do it by hand.
     /// </summary>
@@ -394,10 +394,11 @@ internal sealed class PageSetup : IDisposable
             }
 
             // A pass that changed nothing still read the settings. A page that could not read them shows no switch, and
-            // offers a reset that is not needed. The first read can have tried them already and still wait for the apps.
+            // offers a reset that is not needed. A read that still waits for the apps can have tried them already, and what it
+            // found is not on the page yet.
             read = _registrar.LastFollow is { Wrote: true }
                 ? _registration is not null || _reads.Runs
-                : _registrar.LastFollow is { NotFollowed: null } && (_registration is null ? _reads.Runs : _registration.Settings is not { Settings: not null });
+                : _registrar.LastFollow is { NotFollowed: null } && (_reads.Runs || _registration is { Settings: not { Settings: not null } });
         }
 
         if (read)
