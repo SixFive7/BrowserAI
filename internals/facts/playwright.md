@@ -201,6 +201,14 @@ Upstream ends such a call after 30 seconds, and nothing BrowserAI passes changes
 - **Relied on by:** `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `SuspendedBrowser`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`
 - **Check again:** `defaultConfig` in the bundle. The test suspends a real Firefox and reads the answer.
 
+### A page that goes on to another address while it is asked gives an error
+
+The answer is `isError: true` with `browserBackend.callTool: Execution context was destroyed, most likely because of a navigation`. It says nothing about the page: the same question is answered once the page is there. A page that goes on by itself, as the trace viewer's tab does, can give it at any call.
+
+- **Holds for:** `@playwright/mcp` 0.0.88
+- **Relied on by:** `AskedAgain.ThePageWentOn`, `TraceViewerTests`, `TabRestoreTests`
+- **Check again:** search the bundle for `Execution context was destroyed`.
+
 ### A failed call can still carry the page's own words
 
 `isError` says that the answer has an error section. The same answer can also hold the page's title and console lines, which a page can write as it likes. So BrowserAI rewrites one clause only, which it matches whole, and only in an answer with `isError`.

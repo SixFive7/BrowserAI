@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
@@ -496,11 +497,24 @@ internal sealed class TraceViewerTests
                 arguments[SessionToolSurface.WhyParameter] = "the suite opening a trace from BrowserAI's own page";
             }
 
-            var answer = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
-            var text = LinesOf(answer);
+            // The viewer's tab goes on by itself, and Playwright gives an error for a page that does that while it is asked.
+            // What only reads is then asked again.
+            var reads = tool is "browser_evaluate" or "browser_tabs";
+            var asking = Stopwatch.StartNew();
 
-            await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because($"{tool}: {text}");
-            return text;
+            while (true)
+            {
+                var answer = await client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
+                var text = LinesOf(answer);
+
+                if (reads && AskedAgain.ThePageWentOn(answer) && asking.Elapsed < TestDefaults.BrowserHang)
+                {
+                    continue;
+                }
+
+                await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because($"{tool}: {text}");
+                return text;
+            }
         }
 
         Task<string> readAsync(string function) => callAsync("browser_evaluate", new JsonObject { ["function"] = function });

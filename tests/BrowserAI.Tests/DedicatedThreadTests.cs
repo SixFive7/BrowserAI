@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -226,6 +227,25 @@ internal sealed class DedicatedThreadTests
         }, TestDefaults.InProcessHang).WaitAsync(TestDefaults.ProcessHang);
 
         await Assert.That(tries).IsEqualTo(3);
+
+        // Without a budget of its own the caller gets the program's. A refusal is an answer then only when this thread stood
+        // still for all of it.
+        var began = Stopwatch.StartNew();
+        var refused = false;
+
+        try
+        {
+            await FileSystemThread.WaitOutABusyDestinationAsync(() =>
+            {
+                var first = !refused;
+
+                refused = true;
+                return first ? Task.FromException(new UnauthorizedAccessException("Access to the path is denied.")) : Task.CompletedTask;
+            }).WaitAsync(TestDefaults.InProcessHang);
+        }
+        catch (UnauthorizedAccessException) when (began.Elapsed >= SessionTimes.RenameBudget)
+        {
+        }
 
         // Anything else is not a holder passing through, and is the answer at once.
         var once = 0;

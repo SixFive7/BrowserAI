@@ -82,6 +82,17 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
     }
 
     /// <summary>
+    /// Whether an answer says that the page went on to another address while it was asked. Nothing is wrong with such a
+    /// page, and the same question gets an answer once the page is there.
+    /// </summary>
+    public static bool ThePageWentOn(JsonObject result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return (bool?)result["isError"] is true && LinesOf(result).Contains("Execution context was destroyed", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Upstream's words for an action that ran past its time, as @playwright/mcp 0.0.83 says them.
     /// </summary>
     [GeneratedRegex(@"TimeoutError: browserBackend\.callTool: Timeout \d+ms exceeded\.")]

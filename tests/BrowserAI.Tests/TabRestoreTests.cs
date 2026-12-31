@@ -1180,12 +1180,17 @@ internal sealed partial class TabRestoreTests
 
             await Assert.That((bool?)selected["isError"]).IsNotEqualTo(true).Because(TextOf(selected));
 
-            var read = await CallAsync(rig, "browser_evaluate", new JsonObject
-            {
-                ["session"] = directory,
-                ["why"] = "the suite reading what the reopened tab shows",
-                ["function"] = "() => document.documentURI",
-            });
+            var read = new JsonObject();
+
+            // Asked again while the tab still goes to its address.
+            await WaitUntilAsync(
+                async () => !AskedAgain.ThePageWentOn(read = await CallAsync(rig, "browser_evaluate", new JsonObject
+                {
+                    ["session"] = directory,
+                    ["why"] = "the suite reading what the reopened tab shows",
+                    ["function"] = "() => document.documentURI",
+                })),
+                "the reopened tab never came to rest");
 
             await Assert.That(TextOf(read)).Contains($"{FirefoxErrorPages.ErrorPagePrefix}?e=connectionFailure");
 
