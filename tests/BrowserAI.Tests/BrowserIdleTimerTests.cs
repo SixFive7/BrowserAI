@@ -837,7 +837,7 @@ internal sealed partial class BrowserIdleTimerTests
             var wrapperCreated = ProcessIdentity.CreationTimeOf(wrapper.Id);
 
             // Through ProbeReport: a file's name is there before its writer has finished with it.
-            var report = (JsonObject)await ProbeReport.ReadAsync(reportPath, TestDefaults.ProcessHang);
+            var report = (JsonObject)await scope.ReportOfAsync(wrapper, reportPath, TestDefaults.ProcessHang);
 
             // Handed to this process by the wrapper, and this process's to close.
             var standardInput = (nint)(long)report["standardInputHandle"]!;

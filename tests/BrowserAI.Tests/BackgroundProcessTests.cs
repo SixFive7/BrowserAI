@@ -56,7 +56,7 @@ internal sealed class BackgroundProcessTests
         {
             _ = await first.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-            _ = await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
+            await CallTwiceOkAsync(first, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = session,
                 ["purpose"] = "the background arm's session, kept across a relay's death",
@@ -120,7 +120,7 @@ internal sealed class BackgroundProcessTests
 
             _ = await first.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-            _ = await CallOkAsync(first, SessionToolSurface.Init, new JsonObject
+            await CallTwiceOkAsync(first, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = session,
                 ["purpose"] = "the background arm's session, kept across a relay whose input ended",
