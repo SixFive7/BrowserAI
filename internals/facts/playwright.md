@@ -143,9 +143,11 @@ Playwright has a fixed list of names for each browser, and another name stops th
 
 A launch with a profile gets `about:blank` as an argument and ends only when the first page of the browser has reported `load`. For Chromium the blank page would be one more empty tab at every resume, so BrowserAI leaves the argument out. For Firefox it has to stay, because [a restored tab may never report it](firefox.md#firefoxs-error-page-never-reports-that-it-loaded).
 
+Tabs that Chromium has reopened by the time Playwright connects are all waited for. When it reopens them later, Playwright waits for the first one only, so the first list of tabs after a start can miss some that come a moment later.
+
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `BrowserConfiguration.DefaultPageArgument`, `TabRestore`
-- **Check again:** `loadDefaultContextAsIs` in the bundle: it takes the first page and waits for `load`.
+- **Relied on by:** `BrowserConfiguration.DefaultPageArgument`, `TabRestore`, `DeviceTests`
+- **Check again:** `loadDefaultContextAsIs` in the bundle: it takes the first page and waits for `load`. `_waitForAllPagesToBeInitialized` is the wait at the connection.
 
 ### For a phone it closes the first page Chromium opened
 

@@ -301,12 +301,13 @@ internal sealed partial class DeviceTests
             await Assert.That(answer).Contains($"  device: {Phone} -- ", StringComparison.Ordinal);
 
             // The list first, because a tab that is gone never says what it reads.
-            var listed = UpstreamTab.ParseList(LinesOf(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" }))));
+            await EveryTabIsListedAsync(client, directory, site, tabs);
+
+            var read = await ReadAsync(site, tabs, before);
+            var listed = await ListAsync(client, directory);
 
             await Assert.That(listed.Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url)).Because($"round {round}, {answer}");
             await Assert.That(listed.Count(tab => tab.IsCurrent)).IsEqualTo(1);
-
-            var read = await ReadAsync(site, tabs, before);
 
             foreach (var name in tabs)
             {
@@ -342,12 +343,40 @@ internal sealed partial class DeviceTests
 
         _ = await CallOkAsync(client, SessionToolSurface.Resume, Settings(directory, device: null, Why()));
 
-        var again = UpstreamTab.ParseList(LinesOf(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" }))));
-
-        await Assert.That(again.Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url));
+        await EveryTabIsListedAsync(client, directory, site, tabs);
         await Assert.That((await ReadAsync(site, tabs, asked)).Values.Select(read => read["agent"]).Distinct().Single()).IsEqualTo(ordinary.Values.First()["agent"]);
+        await Assert.That((await ListAsync(client, directory)).Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url));
 
         _ = await CallOkAsync(client, SessionToolSurface.Destroy, new JsonObject { ["directory"] = directory, [SessionToolSurface.WhyParameter] = "the suite done with the session" });
+    }
+
+    private static async Task<IReadOnlyList<UpstreamTab>> ListAsync(RawStdioClient client, string directory) =>
+        UpstreamTab.ParseList(LinesOf(await CallOkAsync(client, "browser_tabs", In(directory, new JsonObject { ["action"] = "list" }))));
+
+    /// <summary>
+    /// Lists the session's tabs until each of these is among them. The first call after a resume starts Chromium, and
+    /// when Chromium reopens the tabs after Playwright has connected, Playwright waits for the first of them only.
+    /// </summary>
+    private static async Task EveryTabIsListedAsync(RawStdioClient client, string directory, LoopbackSite site, string[] tabs)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (true)
+        {
+            var listed = await ListAsync(client, directory);
+
+            if (tabs.All(name => listed.Any(tab => tab.Url == site.Url(name))))
+            {
+                return;
+            }
+
+            if (waited.Elapsed > TestDefaults.ProcessHang)
+            {
+                throw new TimeoutException($"a tab of the session never came back; the last list was: {string.Join(", ", listed.Select(tab => tab.Url))}");
+            }
+
+            await Task.Delay(25);
+        }
     }
 
     private static JsonObject Why() => new() { [SessionToolSurface.WhyParameter] = "the suite resuming the session as a phone" };
