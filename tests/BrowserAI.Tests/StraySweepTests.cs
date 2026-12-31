@@ -454,7 +454,7 @@ internal sealed partial class StraySweepTests
             await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "Program.Background.cs")));
 
         await Assert.That(program).DoesNotContain("BrowserAI-Sweep");
-        await Assert.That(Regex.Count(program, @"CreateSweepAsync\(paths, ", RegexOptions.None, TimeSpan.FromSeconds(5))).IsEqualTo(2);
+        await Assert.That(Regex.Count(program, @"CreateSweepAsync\(paths, ", RegexOptions.None, ScanPatience)).IsEqualTo(2);
     }
 
     /// <summary>The product never waits for the sweep gate. Only the suite does.</summary>
@@ -543,10 +543,10 @@ internal sealed partial class StraySweepTests
             @"\b(?:public|private|internal|protected)[^;{=]*\bRunAsync\([^)]*\)",
             string.Empty,
             RegexOptions.None,
-            TimeSpan.FromSeconds(5));
+            ScanPatience);
 
         // `FileSystemThread.RunAsync(SweepLitter)` hands work to a thread and waits for no gate.
-        return [.. Regex.Matches(calls, @"(?<!FileSystemThread\.)\bRunAsync\((?<argument>[^)]*)\)", RegexOptions.None, TimeSpan.FromSeconds(5))
+        return [.. Regex.Matches(calls, @"(?<!FileSystemThread\.)\bRunAsync\((?<argument>[^)]*)\)", RegexOptions.None, ScanPatience)
             .Select(match => match.Groups["argument"].Value.Trim())];
     }
 
@@ -867,26 +867,39 @@ internal sealed partial class StraySweepTests
         var profile = Path.Combine(session, SessionLayout.ProfileFolderName);
         var (pid, created) = await PublishAsync(scope, scratch, profile);
 
-        var report = Path.Combine(scratch.Path, $"sweep-{Guid.NewGuid():N}.json");
+        var waited = Stopwatch.StartNew();
+        int terminated;
 
-        // The probe waits for the gate, so its pass runs and the silence is that of a pass that did
-        // something.
-        var run = await ProbeProcess.RunInAsync(
-            scratch.Path,
-            "stray-sweep",
-            report,
-            await PlantedProbe.ExecutablePathAsync(),
-            ((int)GatePatience.TotalMilliseconds).ToString(CultureInfo.InvariantCulture));
+        // A pass spares the candidate when another program has the session's lock file open for a moment, so
+        // another one follows. Each of them has to be silent.
+        do
+        {
+            var report = Path.Combine(scratch.Path, $"sweep-{Guid.NewGuid():N}.json");
 
-        await Assert.That(run.ExitCode).IsEqualTo(0);
-        await Assert.That(run.StandardOutput).IsEmpty();
+            // The probe waits for the gate, so its pass runs and the silence is that of a pass that did
+            // something.
+            var run = await ProbeProcess.RunInAsync(
+                scratch.Path,
+                "stray-sweep",
+                report,
+                await PlantedProbe.ExecutablePathAsync(),
+                ((int)GatePatience.TotalMilliseconds).ToString(CultureInfo.InvariantCulture));
 
-        var census = await ProbeReport.ReadAsync(report, Patience);
+            await Assert.That(run.ExitCode).IsEqualTo(0);
+            await Assert.That(run.StandardOutput).IsEmpty();
 
-        // The pass ran, found the candidate and ended it.
-        await Assert.That((string?)census["outcome"]).IsEqualTo(nameof(StraySweepOutcome.Ran));
-        await Assert.That((int)census["candidates"]!).IsGreaterThanOrEqualTo(1);
-        await Assert.That((int)census["terminated"]!).IsGreaterThanOrEqualTo(1);
+            var census = await ProbeReport.ReadAsync(report, Patience);
+
+            // The pass ran and found the candidate.
+            await Assert.That((string?)census["outcome"]).IsEqualTo(nameof(StraySweepOutcome.Ran));
+            await Assert.That((int)census["candidates"]!).IsGreaterThanOrEqualTo(1);
+
+            terminated = (int)census["terminated"]!;
+        }
+        while (terminated is 0 && waited.Elapsed < RenameWindow.Budget);
+
+        // The last pass ended it.
+        await Assert.That(terminated).IsGreaterThanOrEqualTo(1);
         await WaitUntilGoneAsync(pid, created);
     }
 
@@ -1140,7 +1153,7 @@ internal sealed partial class StraySweepTests
         var (index, session) = await NewIndexedSessionAsync(scratch, "abandoned");
         var browser = await StartHoldingAsync(scope, scratch, firefox, session);
 
-        var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
+        var swept = await SweepFirefoxAsync(firefox, index, browser, session);
 
         await Assert.That(swept.AttributedByProfileLock).IsEqualTo(1);
         await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser);
@@ -1170,7 +1183,7 @@ internal sealed partial class StraySweepTests
         var before = FilesIn(bystander);
         var browser = await StartHoldingAsync(scope, scratch, firefox, damaged);
 
-        var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
+        var swept = await SweepFirefoxAsync(firefox, index, browser, damaged);
 
         await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser);
         await Assert.That(FilesIn(bystander)).IsEquivalentTo(before);
@@ -1203,6 +1216,32 @@ internal sealed partial class StraySweepTests
         await PlantedProbe.WaitUntilDetectableAsync([image], process.Id);
 
         return process.Id;
+    }
+
+    /// <summary>
+    /// Passes over the stand-in for a Firefox. One is made again only while the session's lock file is what spared it,
+    /// because any program that passes through that file makes one pass do so.
+    /// </summary>
+    /// <remarks>Bounded by <see cref="RenameWindow.Budget"/>, as <see cref="TheSecondHalfAsync"/> is.</remarks>
+    private static async Task<StraySweepResult> SweepFirefoxAsync(string firefox, SessionIndex index, int browser, string session)
+    {
+        var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
+        var waited = Stopwatch.StartNew();
+        var pause = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
+        while (true)
+        {
+            var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
+
+            if (waited.Elapsed >= RenameWindow.Budget
+                || !swept.Spared.Any(entry => entry.ProcessId == browser && string.Equals(entry.Why, refusedTheGuard, StringComparison.Ordinal)))
+            {
+                return swept;
+            }
+
+            await Task.Delay(pause);
+            pause *= 2;
+        }
     }
 
     /// <summary>
@@ -1395,6 +1434,9 @@ internal sealed partial class StraySweepTests
     /// milliseconds, so a wait this long means a BrowserAI that has stopped.
     /// </summary>
     private static TimeSpan GatePatience => TestDefaults.ProcessHang;
+
+    /// <summary>How long the regex of a scan may run before the scan itself is at fault. It counts the time that its thread stands still too.</summary>
+    private static TimeSpan ScanPatience => TestDefaults.InProcessHang;
 
     private static async Task<Attribution> WaitForAttributionAsync(
         string image,

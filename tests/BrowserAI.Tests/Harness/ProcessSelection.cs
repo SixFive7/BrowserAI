@@ -28,6 +28,9 @@ internal static class ProcessSelection
     private const string ToolhelpField = "szExe" + "File";
     private const string WmiClass = "Win32_" + "Process";
 
+    /// <summary>How long a regex here may run before it is at fault. It counts the time that its thread stands still too.</summary>
+    private static TimeSpan ScanPatience => TestDefaults.InProcessHang;
+
     /// <summary>
     /// A name compared with an operator that is always a comparison. <c>=</c> is not here:
     /// <c>name = $p.Name</c> in PowerShell only reports a name, which is allowed.
@@ -35,13 +38,13 @@ internal static class ProcessSelection
     private static readonly Regex ComparedName = new(
         @"(?<![A-Za-z])(Process|Image)?Name\s*(-eq|-ne|-like|-notlike|-match|-notmatch|-in|-contains|==|===|!=)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        ScanPatience);
 
     /// <summary>A name compared inside a query string, where <c>=</c> is a comparison.</summary>
     private static readonly Regex FilteredName = new(
         @"(?<![A-Za-z])(Process|Image)?Name\s*(=|-eq|-like|-match|\bLIKE\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        ScanPatience);
 
     /// <summary>
     /// Where a query string begins. <c>WHERE</c> is not a marker, because it also matches
@@ -50,13 +53,13 @@ internal static class ProcessSelection
     private static readonly Regex QueryMarker = new(
         @"-Filter\b|-Query\b|FROM\s+Win32_",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        ScanPatience);
 
     /// <summary>A <c>-Name</c> parameter, or PowerShell's alias for it.</summary>
     private static readonly Regex NameParameter = new(
         @"-(Process)?Name\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        ScanPatience);
 
     /// <summary>
     /// Whether the file enumerates processes at all, so that <c>$_.Name -eq</c> over a

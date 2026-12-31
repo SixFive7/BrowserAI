@@ -93,8 +93,9 @@ else {
         $how = 'signed in with the token handed in REGISTERAI_GITHUB_TOKEN'
     }
 
+    # Asked again after an error, here and for the two files: one bad answer of a busy server would end the whole build.
     try {
-        $latest = Invoke-RestMethod -Uri $api -Headers $headers -ResponseHeadersVariable answered
+        $latest = Invoke-RestMethod -Uri $api -Headers $headers -ResponseHeadersVariable answered -MaximumRetryCount 3
     }
     catch {
         throw "Reading $api $how failed: $($_.Exception.Message) The read needs the network, and GitHub allows 60 unauthenticated API calls an hour from one address and 5,000 to a signed-in account. Or pass -From with a folder holding $fileName and $sumsName."
@@ -127,7 +128,7 @@ else {
             throw "Release $tag of $Repository carries $($asset.Count) assets named $name, and the build takes exactly one. Nothing was put in the payload."
         }
 
-        Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile (Join-Path $folder $name)
+        Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile (Join-Path $folder $name) -MaximumRetryCount 3
     }
 
     Write-Host "RegisterAI $tag from $release"

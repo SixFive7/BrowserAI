@@ -1420,7 +1420,9 @@ internal sealed partial class PageRegistrationTests
 
         await File.WriteAllTextAsync(settings.Where, Broken);
 
-        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
+        var reads = 0;
+
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following, () => Interlocked.Increment(ref reads)));
 
         var address = await rig.HandOutAsync(PageKind.Setup);
 
@@ -1428,6 +1430,8 @@ internal sealed partial class PageRegistrationTests
 
         _ = await PageRig.GetAsync(address);
         await Assert.That(await StateContainingAsync(stream, SetupContent.StartOver)).IsNotNull();
+
+        var readBefore = Volatile.Read(ref reads);
 
         using (stopped is "held"
             ? (IDisposable)new FileStream(settings.Where, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 0, FileOptions.Asynchronous)
@@ -1444,6 +1448,10 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(await File.ReadAllTextAsync(settings.Where)).IsEqualTo(Broken);
         await Assert.That(Directory.GetFiles(data.Path, "settings*").Length).IsEqualTo(1);
         await Assert.That(Changes(tool)).IsEmpty();
+
+        // The page reads again by itself once it has said what became of the reset: the settings first, and the apps after
+        // them. A late read would find the file put right, and the page would offer no reset any more.
+        await WaitUntilAsync(() => Volatile.Read(ref reads) > readBefore, "the page never read the apps again after the reset");
 
         // Put right by hand, with the page still showing the read before that.
         await settings.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
@@ -1929,8 +1937,18 @@ internal sealed partial class PageRegistrationTests
         new(image, tool, dataRoot, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
 
     /// <summary>The product's registrar over a fake RegisterAI, reading a state the test built, with every change through the follower.</summary>
-    private static RegisterAiPageRegistration RegistrarFor(FakeRegisterAi tool, string image, AppState state, SettingsFollower following) =>
-        new(tool, image, () => Task.FromResult(state), NullLogger.Instance, following);
+    /// <remarks><c>onRead</c> is called at each read of the apps, which comes after the read of the settings.</remarks>
+    private static RegisterAiPageRegistration RegistrarFor(FakeRegisterAi tool, string image, AppState state, SettingsFollower following, Action? onRead = null) =>
+        new(
+            tool,
+            image,
+            () =>
+            {
+                onRead?.Invoke();
+                return Task.FromResult(state);
+            },
+            NullLogger.Instance,
+            following);
 
     /// <summary>What a pass concluded for one app.</summary>
     private static FollowOutcome Followed(DateTimeOffset at, RegistrationReport report, AiApp? who = null) =>

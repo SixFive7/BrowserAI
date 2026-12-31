@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using BrowserAI.Tests.Harness;
@@ -54,13 +55,14 @@ internal sealed class LoopbackSiteTests
     private static async Task LeaveInTheMiddleOfAsync(Uri page)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+        using var socket = await LoopbackSocket.ConnectAsync(IPAddress.Loopback, page.Port, hang.Token);
 
-        // With no time to linger, the end of the connection is a reset, as when a browser's process is killed.
-        using var client = new TcpClient { ReceiveBufferSize = 4096, LingerState = new LingerOption(enable: true, seconds: 0) };
+        // A small buffer, so that the answer is still being written when the connection ends. With no time to linger, that
+        // end is a reset, as when a browser's process is killed.
+        socket.ReceiveBufferSize = 4096;
+        socket.LingerState = new LingerOption(enable: true, seconds: 0);
 
-        await client.ConnectAsync(page.Host, page.Port, hang.Token);
-
-        var stream = client.GetStream();
+        await using var stream = new NetworkStream(socket);
 
         await stream.WriteAsync(Encoding.ASCII.GetBytes($"GET {page.AbsolutePath} HTTP/1.1\r\nHost: {page.Authority}\r\n\r\n"), hang.Token);
         await stream.ReadExactlyAsync(new byte[1], hang.Token);

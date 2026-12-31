@@ -406,7 +406,20 @@ internal sealed class DestroyBesideALookTests
 
             if (stillOpening)
             {
-                await Assert.That(await reading).IsNull();
+                SessionRecord? read;
+
+                try
+                {
+                    read = await reading;
+                }
+                catch (SessionRecordException)
+                {
+                    // It gave up between the look above and the delete, while the file was still there. That says nothing, so
+                    // it runs again.
+                    continue;
+                }
+
+                await Assert.That(read).IsNull();
                 return;
             }
 

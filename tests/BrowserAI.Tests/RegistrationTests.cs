@@ -1285,7 +1285,7 @@ internal sealed class RegistrationTests
 
         if (File.Exists(mine))
         {
-            await Assert.That(await File.ReadAllTextAsync(mine)).DoesNotContain(install.Path.Replace(@"\", @"\\", StringComparison.Ordinal));
+            await Assert.That(await TestFiles.ReadSharedAsync(mine)).DoesNotContain(install.Path.Replace(@"\", @"\\", StringComparison.Ordinal));
         }
 
         await Assert.That(await TheUsersOwnCodexConfigurationAsync()).DoesNotContain(install.Path);
@@ -1359,7 +1359,7 @@ internal sealed class RegistrationTests
             ".codex",
             "config.toml");
 
-        return File.Exists(file) ? await File.ReadAllTextAsync(file) : string.Empty;
+        return File.Exists(file) ? await TestFiles.ReadSharedAsync(file) : string.Empty;
     }
 
     private static (ILogger Logger, CapturingLoggerProvider Log) Capture()

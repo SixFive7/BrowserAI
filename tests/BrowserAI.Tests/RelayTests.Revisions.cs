@@ -558,6 +558,11 @@ internal sealed partial class RelayTests
         // A held call is dropped, as it is at the old revision.
         rig.Finder.Absence = new BackgroundAbsence.Starting(4321);
         background.GoAway();
+
+        // The relay closes its end once it has handled the closing. A call before that would be passed on, and answered as
+        // lost with the pipe.
+        await Assert.That(await background.ClosedAsync()).IsTrue();
+        await rig.SettledAsync();
         await rig.SendAsync(NewCall("3"));
         await rig.SendAsync(RelayRig.CancelFrame("3"));
         await Assert.That(await NewBarrierAsync(rig)).IsEmpty();

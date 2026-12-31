@@ -826,9 +826,12 @@ internal sealed class PagePatienceTests
 
         public async Task<UpdateHoldSnapshot> ReadAsync()
         {
+            // The hold first: a test that sees this read counted takes the hold away at once.
+            var hold = Hold;
+
             _ = Interlocked.Increment(ref _named);
 
-            if (Hold is { } hold)
+            if (hold is not null)
             {
                 await hold.Task;
             }

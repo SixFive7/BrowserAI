@@ -171,7 +171,16 @@ internal sealed class PageBrowserTests
 
             await Assert.That(rig.Page.Tabs?.Connected).IsEqualTo(1);
 
-            await SelectAsync(client, session, IndexOf(await TabsAsync(client, session), PlainAddressOf(second))!.Value);
+            // Asked until the newer tab is in the list: a list made while the old tab closes is refused, and names no tab.
+            int? newer = null;
+
+            await Assert.That(await WaitForAsync(async () =>
+            {
+                newer = IndexOf(await TabsAsync(client, session), PlainAddressOf(second));
+                return newer is not null;
+            })).IsTrue();
+
+            await SelectAsync(client, session, newer!.Value);
             await Assert.That(await evaluateAsync("() => document.body.dataset.tab")).Contains("2");
         }
         finally
@@ -256,10 +265,11 @@ internal sealed class PageBrowserTests
                 await Assert.That(await evaluateAsync("() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)")).Contains("banner=hidden");
             }
 
-            // One more read, at a time of its own, asked for in the last copy and shown in each.
-            rig.Clock.Advance(TimeSpan.FromMinutes(5));
-
+            // One more read, at a time of its own, asked for in the last copy and shown in each. What is shown now is
+            // read before the clock moves: a read of the loop that ends late has the new time already.
             var before = await evaluateAsync(ReadAt);
+
+            rig.Clock.Advance(TimeSpan.FromMinutes(5));
 
             await Assert.That(await WaitForAsync(async () =>
             {

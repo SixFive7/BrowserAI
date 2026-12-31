@@ -903,7 +903,7 @@ internal sealed partial class ErrorCatalogueTests
         });
 
         await sessions.SessionChildren[0].DisposeAsync();
-        await WaitUntilTheChildIsGoneAsync(rig);
+        await WaitUntilTheChildIsGoneAsync(rig, directory);
 
         sessions.RefuseTheNextChild("spawn EFTYPE");
 
@@ -1724,7 +1724,7 @@ internal sealed partial class ErrorCatalogueTests
         });
 
         await sessions.SessionChildren[0].DisposeAsync();
-        await WaitUntilTheChildIsGoneAsync(rig);
+        await WaitUntilTheChildIsGoneAsync(rig, directory);
 
         var answer = await CallAsync(rig, "browser_navigate", new JsonObject
         {
@@ -1989,17 +1989,14 @@ internal sealed partial class ErrorCatalogueTests
     }
 
     /// <summary>
-    /// Waits until the child's transport has logged the end of its stream, which is what makes the child dead for
-    /// BrowserAI.
+    /// Waits until BrowserAI takes the session's child for dead. The transport's line in the log comes a moment before
+    /// that, and a call in that moment would still find the child there.
     /// </summary>
-    private static async Task WaitUntilTheChildIsGoneAsync(McpTestHarness rig)
+    private static Task WaitUntilTheChildIsGoneAsync(McpTestHarness rig, string directory)
     {
-        using var patience = new CancellationTokenSource(TestDefaults.InProcessHang);
+        var child = rig.Host.Sessions.Find(directory)!.Child;
 
-        while (!rig.Logs.Logged("the peer closed its end of the connection"))
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(10), patience.Token);
-        }
+        return WaitUntilAsync(() => child.ChildHasGone, "the end of the browser server was never noticed");
     }
 
     [Test]

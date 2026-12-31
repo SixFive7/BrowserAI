@@ -612,9 +612,13 @@ internal sealed class DownloadWaitTests
         var directory = await rig.OpenAsync(relay, "held");
 
         await SendAndWaitAsync(relay, "slow-1", directory, Navigate);
-        rig.Clock.Advance(SessionTimes.ResultKeptFor * 3);
 
         var session = rig.Session(directory);
+
+        // The call's row is there a moment before the call holds the countdown. A clock that moved in between would close
+        // the browser.
+        await WaitUntilAsync(() => session.Idle!.ClosesAt is null, "the call never held the countdown");
+        rig.Clock.Advance(SessionTimes.ResultKeptFor * 3);
 
         await Assert.That(session.Idle!.ClosesAt).IsNull().Because("the countdown runs under a call");
         await Assert.That(session.Closed).IsNull();
