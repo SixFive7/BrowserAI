@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Text.Json.Nodes;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
 using BrowserAI.Tests.Harness;
@@ -557,8 +558,9 @@ internal sealed class NestedSessionTests
             // The last pass deletes the guard behind the record, which this reader keeps.
             await WaitUntilAsync(async () => !await SessionFolders.GuardIsThereAsync(outer), "the destroy never came to its last pass");
 
-            // With the folder around it in one step, because a pass deletes that folder while it is empty.
-            Directory.Move(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
+            // With the folder around it in one step, because a pass deletes that folder while it is empty. On the thread of
+            // the passes: one that has listed the folders already ends first, while this reader still keeps the record.
+            await FileSystemThread.MoveDirectoryAsync(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
         }
 
         var stopped = await destroying.WaitAsync(TestDefaults.InProcessHang);
