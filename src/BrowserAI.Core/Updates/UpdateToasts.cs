@@ -417,8 +417,8 @@ internal sealed partial class UpdateToasts : IUpdateToasts, IDisposable
 
         if (holds.State is UpdateHoldState.Installing)
         {
-            // The installing toast is on its way from the background.
-            StopCounting();
+            // The installing toast is on its way from the background, and its raising stops the countdown. Not
+            // stopped here: an install that is called off goes back to waiting, with this toast still there.
             return;
         }
 

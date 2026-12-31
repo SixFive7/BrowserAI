@@ -406,8 +406,9 @@ internal sealed class UpdateToastsTests
     }
 
     /// <summary>
-    /// An update that no longer waits takes its ready notification with it. One that is installing only stops the
-    /// countdown, because the installing notification comes in its place.
+    /// An update that no longer waits takes its ready notification with it. One that is installing writes nothing more,
+    /// because the installing notification comes in its place. When it goes back to waiting instead, the notification
+    /// that is still there counts on.
     /// </summary>
     [Test]
     public async Task AnUpdateThatStopsWaitingTakesItsCountdownWithIt()
@@ -430,7 +431,11 @@ internal sealed class UpdateToastsTests
         installing.Clock.Advance(UpdateToasts.Tick);
 
         await Assert.That(installing.Surface.Lines()).IsEmpty();
-        await Assert.That(installing.Toasts.Counting).IsFalse();
+
+        installing.Holds.Snapshot = installing.Holds.Snapshot with { State = UpdateHoldState.Held };
+        installing.Clock.Advance(UpdateToasts.Tick);
+
+        await Assert.That(installing.Surface.Lines()).StartsWith("update ready seq=2");
     }
 
     /// <summary>What Windows refuses is logged, and nothing is thrown into the background.</summary>
