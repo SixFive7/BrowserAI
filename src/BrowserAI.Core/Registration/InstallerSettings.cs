@@ -52,10 +52,11 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
     /// <param name="packId">
     /// The pack id the install came from: the shipping install takes no data root and no update source.
     /// </param>
+    /// <param name="clock">What the wait for a program that has the definition open is counted on, or <see langword="null"/> for the PC's clock.</param>
     /// <returns>What the install saved, or <see cref="None"/>.</returns>
-    public static async Task<InstallerSettings> SavedForAsync(string? installRoot, string? packId)
+    public static async Task<InstallerSettings> SavedForAsync(string? installRoot, string? packId, TimeProvider? clock = null)
     {
-        var saved = installRoot is { Length: > 0 } root ? await SignInTask.SavedDefinitionAsync(root).ConfigureAwait(false) : null;
+        var saved = installRoot is { Length: > 0 } root ? await SignInTask.SavedDefinitionAsync(root, clock).ConfigureAwait(false) : null;
 
         return new(
             StandardLocation.DataRootFor(packId, SignInTask.DataRootIn(saved)),
@@ -67,9 +68,12 @@ internal sealed record InstallerSettings(string? DataRoot, string? UpdateSource,
     /// The arguments an image's install registers its relay with, as its hooks saved them: <c>--mcp</c>
     /// alone for an image that is not an install.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> RelayArgumentsForAsync(string? imagePath, string? packId) =>
+    /// <param name="imagePath">The image, which names its install.</param>
+    /// <param name="packId">The pack id the install came from.</param>
+    /// <param name="clock">What the wait for a program that has the saved arguments open is counted on, or <see langword="null"/> for the PC's clock.</param>
+    public static async Task<IReadOnlyList<string>> RelayArgumentsForAsync(string? imagePath, string? packId, TimeProvider? clock = null) =>
         RegistrationTarget.NamedBy(imagePath) is { } target
-            ? (await SavedForAsync(target.InstallRoot, packId).ConfigureAwait(false)).RelayArguments
+            ? (await SavedForAsync(target.InstallRoot, packId, clock).ConfigureAwait(false)).RelayArguments
             : None.RelayArguments;
 
     /// <summary>

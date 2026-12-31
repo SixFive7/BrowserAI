@@ -121,13 +121,15 @@ internal static class SettingsRegistration
                 return NotFollowed(intent, at, resolution.Refusal) with { TryAgain = resolution.MayPass };
             }
 
+            // Before the look at a stop, because this read waits for a program that has the file open.
+            var relay = await InstallerSettings.RelayArgumentsForAsync(imagePath, packId, clock).ConfigureAwait(false);
+
             if (Stopped(target, stopping) is { } before)
             {
                 RegistrationLog.NotFollowed(logger, intent, before);
                 return NotFollowed(intent, at, before);
             }
 
-            var relay = await InstallerSettings.RelayArgumentsForAsync(imagePath, packId).ConfigureAwait(false);
             var pass = await RegistrationRuns.RegisterAsync(settings, intent, imagePath, tool, relay, logger, within: null, () => Stopped(target, stopping), note: apps => NoteAsync(dataRoot, apps, logger)).ConfigureAwait(false);
 
             // An uninstall that began while the apps were read is not undone by a pass that read them first.

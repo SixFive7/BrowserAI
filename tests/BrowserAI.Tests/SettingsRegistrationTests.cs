@@ -1750,6 +1750,39 @@ internal sealed class SettingsRegistrationTests
         }
     }
 
+    /// <summary>
+    /// A pass reads the arguments that the install saved with its sign-in task, and waits for a program that has that file
+    /// open. A background that is stopped meanwhile starts no RegisterAI any more, because its stop would wait for that run.
+    /// </summary>
+    [Test]
+    public async Task AStopWhileThePassWaitsForTheSavedTaskStartsNoRun()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-stop-saved-task");
+        using var data = await ScratchDirectory.CreateAsync("follow-stop-saved-task-data");
+        using var stop = new CancellationTokenSource();
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tool = new FakeRegisterAi();
+        var clock = new StandingClock();
+        var saved = Path.Combine(install.Path, SignInTask.SavedDefinitionFileName);
+        Task<FollowOutcome> pass;
+
+        await File.WriteAllTextAsync(saved, "<Task />");
+
+        await using (await TestFiles.OpenAloneAsync(saved, FileAccess.Read))
+        {
+            pass = SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance, clock, stop.Token);
+
+            await WaitUntilAsync(() => clock.Waits > 0 || pass.IsCompleted, "the pass neither ended nor waited for the saved task");
+            await stop.CancelAsync();
+        }
+
+        var outcome = await pass.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEmpty().Because("the stop came before the run");
+        await Assert.That(outcome.NotFollowed).Contains("is stopping");
+    }
+
     /// <summary>What an app answered itself it answers again, so a start asks it once.</summary>
     [Test]
     [Arguments("a program that refuses")]

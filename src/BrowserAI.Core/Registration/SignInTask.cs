@@ -279,11 +279,13 @@ internal static partial class SignInTask
     /// The definition the hooks last wrote for an install, whether or not the scheduler took it, or
     /// <see langword="null"/> when there is none. A file without text is none.
     /// </summary>
-    public static async Task<string?> SavedDefinitionAsync(string installRoot)
+    /// <param name="installRoot">The install.</param>
+    /// <param name="clock">What the wait for a program that has the file open is counted on, or <see langword="null"/> for the PC's clock.</param>
+    public static async Task<string?> SavedDefinitionAsync(string installRoot, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
 
-        var saved = (await TextRecord.ReadAsync(Path.Combine(installRoot, SavedDefinitionFileName)).ConfigureAwait(false)).Text;
+        var saved = (await TextRecord.ReadAsync(Path.Combine(installRoot, SavedDefinitionFileName), clock).ConfigureAwait(false)).Text;
 
         return string.IsNullOrWhiteSpace(saved) ? null : saved;
     }
