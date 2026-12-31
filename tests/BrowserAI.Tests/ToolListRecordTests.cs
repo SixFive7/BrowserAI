@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using BrowserAI.Interop;
 using BrowserAI.Relay;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -280,10 +281,12 @@ internal sealed class ToolListRecordTests
 
         var client = ThisProcess;
         var path = ToolListRecordFile.PathFor(data.Path, client, CommandLine);
-        var record = new ToolListRecordFile(data.Path, () => client, CommandLine);
+        var clock = new ManualClock();
+        var record = new ToolListRecordFile(data.Path, () => client, CommandLine, clock: clock);
         var later = Listed with { Digest = new string('f', 64) };
 
-        await record.WriteAsync(Listed);
+        // A virus scanner can hold this one too, on a clock that stands still.
+        await new ToolListRecordFile(data.Path, () => client, CommandLine).WriteAsync(Listed);
 
         Task writing;
 
@@ -291,8 +294,24 @@ internal sealed class ToolListRecordTests
         {
             writing = record.WriteAsync(later);
 
-            // Long enough for the first try. When that comes later, the write goes through and this shows nothing.
-            await writing.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // The first try failed once the write waits to make it again.
+            using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+            while (!writing.IsCompleted && clock.TimersCreated is 0)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1), hang.Token);
+            }
+
+            await Assert.That(writing.IsCompleted).IsFalse().Because("the write did not wait for the program that has the record open");
+        }
+
+        // Every try that a virus scanner refuses waits on the clock again.
+        using var over = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+        while (!writing.IsCompleted)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(SessionTimes.RenameRetryFirstDelayMilliseconds));
+            await Task.Delay(TimeSpan.FromMilliseconds(1), over.Token);
         }
 
         await writing;

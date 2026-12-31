@@ -75,6 +75,7 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
     private readonly string _directory;
     private readonly Lazy<string?> _path;
     private readonly TimeSpan? _patience;
+    private readonly TimeProvider? _clock;
     private int _pruned;
 
     /// <summary>Creates the record of one relay's client.</summary>
@@ -82,13 +83,15 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
     /// <param name="client">Reads the client process, the relay's parent, or answers <see langword="null"/> when it cannot be read. Asked once, on first use.</param>
     /// <param name="commandLine">The relay's own command line, as Windows handed it.</param>
     /// <param name="patience">How long a write waits for a program that has the record open, or <see langword="null"/> for the time every record has.</param>
-    public ToolListRecordFile(string dataRoot, Func<ProcessStamp?> client, string commandLine, TimeSpan? patience = null)
+    /// <param name="clock">What that is counted on, or <see langword="null"/> for the PC's clock.</param>
+    public ToolListRecordFile(string dataRoot, Func<ProcessStamp?> client, string commandLine, TimeSpan? patience = null, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(commandLine);
 
         _patience = patience;
+        _clock = clock;
         _directory = Path.Combine(dataRoot, DirectoryName);
         _path = new Lazy<string?>(() => client() is { } stamp ? PathFor(dataRoot, stamp, commandLine) : null);
     }
@@ -171,7 +174,7 @@ internal sealed partial class ToolListRecordFile : IToolListRecord
         try
         {
             await File.WriteAllBytesAsync(temporary, Serialised(listed)).ConfigureAwait(false);
-            await FileSystemThread.ReplaceFileAsync(temporary, path, _patience).ConfigureAwait(false);
+            await FileSystemThread.ReplaceFileAsync(temporary, path, _patience, _clock).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
