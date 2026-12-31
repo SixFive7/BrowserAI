@@ -251,12 +251,13 @@ internal sealed partial class BackgroundFinder : IBackgroundFinder, IDisposable
 
     /// <summary>Whether the last background ended for an update so recently that BrowserAI can still be asking the Task Scheduler for the next one.</summary>
     /// <remarks>
-    /// The start after an update asks for <see cref="ProcessBounds.AfterUpdateAskBound"/>, and begins after this end. Either
-    /// side of now, because the PC's clock can have been set back since.
+    /// The start after an update asks for <see cref="ProcessBounds.AfterUpdateAskBound"/>, and begins only when the update is
+    /// installed, which can take minutes on a full PC. So the same time is counted once more for the installing. Either side
+    /// of now, because the PC's clock can have been set back since.
     /// </remarks>
     private bool EndedForAnUpdateLately(BackgroundRecordState? record) =>
         record is { Ended: BackgroundEnd.Update, EndedAt: { } at }
-        && (_settings.Clock.GetUtcNow() - at).Duration() < ProcessBounds.AfterUpdateAskBound;
+        && (_settings.Clock.GetUtcNow() - at).Duration() < 2 * ProcessBounds.AfterUpdateAskBound;
 
     private OtherAccount? WhoHasThePipe()
     {

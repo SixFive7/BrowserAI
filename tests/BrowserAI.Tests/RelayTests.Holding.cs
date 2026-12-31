@@ -297,7 +297,7 @@ internal sealed partial class RelayTests
     /// from the catalogue.
     /// </remarks>
     [Test]
-    public async Task AMissingTaskIsAnsweredWithWhatAStartRegistersItFromAndWhatIsLeftWhenItCannot()
+    public async Task AMissingTaskIsAnsweredWithTheStartThatMakesItAgain()
     {
         await using var rig = RelayRig.Start();
         rig.Finder.Absence = new BackgroundAbsence.NotRunning(TaskState.Missing, FakeBackgroundFinder.TaskName, null);
@@ -316,8 +316,8 @@ internal sealed partial class RelayTests
         await Assert.That(answered.ToolText).IsEqualTo(
             "BrowserAI's background process is not running, and none started in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
             + $"Its scheduled task, '{FakeBackgroundFinder.TaskName}', is missing, so nothing starts BrowserAI at sign-in. "
-            + "The person at this computer needs to start BrowserAI from the Start Menu, which registers the task again from the copy the install saved and starts BrowserAI. "
-            + "If that copy cannot be read or the Task Scheduler refuses it, the start registers nothing and says why in BrowserAI's log, and the person needs to reinstall BrowserAI. "
+            + "The person at this computer needs to start BrowserAI from the Start Menu, which makes the task again and starts BrowserAI. "
+            + "If that fails, BrowserAI shows them why and what to do. "
             + "Only that person can do this: do not start BrowserAI or change its task yourself, and do not retry this call until they have.");
 
         Match(answered.ToolText, nameof(RelayErrors.NotRunning), RelayErrors.NotRunning("browser_navigate", TaskState.Missing, FakeBackgroundFinder.TaskName, null, RelayConstants.HoldBound));
@@ -1189,6 +1189,26 @@ internal sealed partial class RelayTests
             // Not connected any more, and the crash stands: the next call is answered at once.
             await rig.SendAsync(RelayRig.CallFrame("2"));
             Match((await rig.NextAsync()).ToolText, nameof(RelayErrors.Crashed), RelayErrors.Crashed(at, 3, Log));
+        }
+
+        // A crash whose exit code nobody has: the moment is the one at which it was found gone.
+        await using (var rig = RelayRig.Start())
+        {
+            var (background, _) = await rig.ConnectedAsync();
+            _ = await rig.ListAsync();
+
+            await rig.SendAsync(RelayRig.CallFrame("1"));
+            await Assert.That((await background.NextAsync()).IdText).IsEqualTo("1");
+
+            rig.Finder.Absence = new BackgroundAbsence.Crashed(at, null, Log);
+            background.GoAway();
+
+            var said = (await rig.NextAsync()).ToolText;
+
+            await Assert.That(said).StartsWith("BrowserAI's background process crashed while 'browser_navigate' was running, and was found gone at ");
+            await Assert.That(said).Contains($"{Log} or an earlier day's log beside it");
+            await Assert.That(said).DoesNotContain("exit code");
+            Match(said, nameof(RelayErrors.CrashedDuringTheCall), RelayErrors.CrashedDuringTheCall("browser_navigate", at, null, Log));
         }
 
         // An end this same version cannot read: a bug, said as a crash during a call is, and the next

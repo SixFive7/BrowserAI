@@ -246,9 +246,9 @@ internal sealed partial class RelayEngine
     /// <summary>The sentence for a call whose deadline came with no background.</summary>
     /// <remarks>
     /// A process that never opened its pipe is a person's to end only once it is
-    /// <see cref="RelayConstants.HangBound"/> old. A younger one, or one whose age the finder did not say, is
-    /// still starting. While the relay's own look is under way it is nobody's to end either: that look can have the
-    /// pipe already, and ending the process would close every browser.
+    /// <see cref="RelayConstants.HangBound"/> old, and a younger one is still starting. While the relay's own look is under
+    /// way it is nobody's to end either: that look can have the pipe already, and ending the process would close every
+    /// browser. Of one whose age the finder did not say, it could not tell whether the pipe is there.
     /// </remarks>
     /// <param name="absence">The reason.</param>
     /// <param name="tool">The tool the call named.</param>
@@ -262,6 +262,7 @@ internal sealed partial class RelayEngine
             _phase is LinkPhase.Connecting
                 ? RelayErrors.NoReasonYet(tool, held)
                 : RelayErrors.NoPipe(tool, old.ProcessId, _facts.LogAt(startedAt), held, _facts.DeveloperStart),
+        BackgroundAbsence.Starting { StartedAt: null } => RelayErrors.NoReasonYet(tool, held),
         BackgroundAbsence.Starting starting => RelayErrors.StillStarting(tool, starting.ProcessId, held),
         BackgroundAbsence.PipeIsOpen => RelayErrors.SlowToAnswer(tool, held),
 

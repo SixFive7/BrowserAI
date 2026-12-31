@@ -47,10 +47,15 @@ internal static class RelayErrors
                 + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>The background crashed while a call it had been given was running.</summary>
+    /// <remarks>Without an exit code the moment is the one at which it was found gone, as in <see cref="Crashed"/>.</remarks>
     public static string CrashedDuringTheCall(string tool, DateTimeOffset at, int? exitCode, string logPath, string? developerStart = null) =>
-        $"BrowserAI's background process crashed at {When(at)} (exit code {Code(exitCode)}) while '{tool}' was running. "
-        + PassedOn
-        + ReportAndStartAgain(logPath, developerStart);
+        exitCode is null
+            ? $"BrowserAI's background process crashed while '{tool}' was running, and was found gone at {When(at)}. "
+                + PassedOn
+                + ReportAndStartAgain($"{logPath} or an earlier day's log beside it", developerStart)
+            : $"BrowserAI's background process crashed at {When(at)} (exit code {Code(exitCode)}) while '{tool}' was running. "
+                + PassedOn
+                + ReportAndStartAgain(logPath, developerStart);
 
     /// <summary>
     /// The background's record names an end that this same version wrote and cannot read, and the call was never
@@ -212,9 +217,8 @@ internal static class RelayErrors
 
     /// <summary>No background process appeared while the call was held, and the task says why, or says nothing.</summary>
     /// <remarks>
-    /// A disabled task is left as it is, because that is the person's choice. A Start Menu start registers a missing
-    /// task only from the copy the install saved, <c>background-task.xml</c>; when it cannot read that copy or the
-    /// Task Scheduler refuses it, a reinstall is what is left.
+    /// A disabled task is left as it is, because that is the person's choice. A Start Menu start registers a missing task
+    /// again, and shows the person what is wrong and what to do when it cannot.
     /// </remarks>
     public static string NotRunning(string tool, TaskState task, string taskName, string? detail, TimeSpan held) =>
         $"BrowserAI's background process is not running, and none started in the {Seconds(held)} seconds this call was held, so '{tool}' was NOT run: nothing reached a browser. "
@@ -225,8 +229,8 @@ internal static class RelayErrors
                 + $"The person at this computer needs to enable it, in Task Scheduler (Task Scheduler Library, '{taskName}', Enable) or with schtasks /Change /TN \"{taskName}\" /ENABLE, and then start BrowserAI from the Start Menu. ",
             TaskState.Missing =>
                 $"Its scheduled task, '{taskName}', is missing, so nothing starts BrowserAI at sign-in. "
-                + "The person at this computer needs to start BrowserAI from the Start Menu, which registers the task again from the copy the install saved and starts BrowserAI. "
-                + "If that copy cannot be read or the Task Scheduler refuses it, the start registers nothing and says why in BrowserAI's log, and the person needs to reinstall BrowserAI. ",
+                + "The person at this computer needs to start BrowserAI from the Start Menu, which makes the task again and starts BrowserAI. "
+                + "If that fails, BrowserAI shows them why and what to do. ",
 
             // A start from the Start Menu finds the same task, so it has to go first.
             TaskState.NotOurs =>
@@ -245,7 +249,7 @@ internal static class RelayErrors
 
     /// <summary>
     /// The last background ended for an update a short while ago, and the start that Velopack makes after it asks the Task
-    /// Scheduler for the next one for <see cref="ProcessBounds.AfterUpdateAskBound"/>.
+    /// Scheduler for the next one for <see cref="ProcessBounds.AfterUpdateAskBound"/> from its own beginning.
     /// </summary>
     /// <remarks>No person is asked for anything yet. When that time is over the answer is <see cref="NotRunning"/>.</remarks>
     public static string StartsAfterAnUpdate(string tool, TimeSpan held) =>

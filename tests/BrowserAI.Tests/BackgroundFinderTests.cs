@@ -601,8 +601,9 @@ internal sealed class BackgroundFinderTests
     }
 
     /// <summary>
-    /// After an update BrowserAI goes on asking the Task Scheduler for the next background for some minutes, so for that
-    /// long the finder says that the last one ended for an update. A PC whose clock was set back meanwhile changes nothing.
+    /// After an update BrowserAI goes on asking the Task Scheduler for the next background for some minutes, which begin once
+    /// the update is installed. The finder says for that long and as long again that the last one ended for an update. A PC
+    /// whose clock was set back meanwhile changes nothing.
     /// </summary>
     [Test]
     public async Task ABackgroundThatEndedForAnUpdateIsSaidToHaveForAsLongAsTheNextIsAskedFor()
@@ -618,8 +619,9 @@ internal sealed class BackgroundFinderTests
 
         await endedAsync(BackgroundEnd.Update);
         await saysAsync(TimeSpan.Zero, afterAnUpdate: true);
-        await saysAsync(ProcessBounds.AfterUpdateAskBound - TimeSpan.FromSeconds(1), afterAnUpdate: true);
-        await saysAsync(ProcessBounds.AfterUpdateAskBound, afterAnUpdate: false);
+        await saysAsync(ProcessBounds.AfterUpdateAskBound + TimeSpan.FromMinutes(1), afterAnUpdate: true);
+        await saysAsync((2 * ProcessBounds.AfterUpdateAskBound) - TimeSpan.FromSeconds(1), afterAnUpdate: true);
+        await saysAsync(2 * ProcessBounds.AfterUpdateAskBound, afterAnUpdate: false);
         await saysAsync(TimeSpan.FromMinutes(-1), afterAnUpdate: true);
         await saysAsync(TimeSpan.FromDays(-1), afterAnUpdate: false);
 
