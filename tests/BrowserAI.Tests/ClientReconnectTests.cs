@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
 using BrowserAI.Proxy;
@@ -83,8 +82,6 @@ internal sealed class ClientReconnectTests
     /// <summary>The run of a real Claude Code, whose folder is kept when the test fails.</summary>
     private static async Task RefusedOnceAndRetriedAsync(string client, string? negotiation, string opening, string run, DirectoryInfo work)
     {
-        var port = FreePort();
-
         var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
         var project = Directory.CreateDirectory(Path.Combine(work.FullName, "proj")).FullName;
         var sessions = Directory.CreateDirectory(Path.Combine(work.FullName, "sessions")).FullName;
@@ -120,12 +117,13 @@ internal sealed class ClientReconnectTests
             },
         }.ToJsonString());
 
+        var events = Path.Combine(work.FullName, $"{run}.events.log");
+
         using var stub = await StartNodeAsync(
             Path.Combine(Rig, "apistub.js"),
             work,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["STUB_PORT"] = port.ToString(CultureInfo.InvariantCulture),
                 ["STUB_LOGDIR"] = work.FullName,
                 ["STUB_TAG"] = run,
 
@@ -134,9 +132,13 @@ internal sealed class ClientReconnectTests
                 ["STUB_SCRIPT"] = $"{call}||{call}||{call}||{call}||text:done",
             });
 
+        // The client starts once the stub listens, so a slow stub does not meet the client's own limits.
+        const string Listening = "LISTENING on ";
+        var address = (await UntilTheLogSays(events, Listening, stub)).Split(Listening)[1].Split(' ')[0];
+
         var environment = new Dictionary<string, string>(homes.Environment, StringComparer.OrdinalIgnoreCase)
         {
-            ["ANTHROPIC_BASE_URL"] = $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}",
+            ["ANTHROPIC_BASE_URL"] = $"http://{address}",
             ["ANTHROPIC_API_KEY"] = "stub-key-not-real",
             ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
             ["MCP_TIMEOUT"] = TestDefaults.ProcessHang.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture),
@@ -177,7 +179,8 @@ internal sealed class ClientReconnectTests
             await SpokeOneRevisionAsync(
                 [.. wire.Where(frame => frame.Shim == connection)],
                 [.. wire.Where(frame => frame.Shim != connection)],
-                opening);
+                opening,
+                ClaudeCodeWaits);
         }
 
         // Every tool, on the connection the client listed first.
@@ -245,12 +248,31 @@ internal sealed class ClientReconnectTests
 
         var run = $"suite-cx-{Guid.NewGuid():N}"[..20];
         var work = Directory.CreateDirectory(Path.Combine(await ScratchRoot.PathAsync(), run));
+
+        try
+        {
+            await ListsAndIsNeverRefusedAsync(codex, revision, opening, run, work);
+        }
+        catch (Exception failure)
+        {
+            throw await KeptOnRed.KeepAsync(work.FullName, failure, "codex-lists");
+        }
+    }
+
+    /// <summary>The run of a real Codex thread, whose folder is kept when the test fails.</summary>
+    private static async Task ListsAndIsNeverRefusedAsync(string codex, string? revision, string opening, string run, DirectoryInfo work)
+    {
         var homes = await ScratchHomes.CreateAsync(Path.Combine(work.FullName, "homes"));
         var home = homes.CodexHome;
         var sessions = Directory.CreateDirectory(Path.Combine(work.FullName, "sessions")).FullName;
         var appRoot = await ScratchRoot.CreateUnderProfileAsync(run);
 
         await using var background = await BackgroundOverAsync(appRoot, work);
+
+        // Codex's own limits are the suite's hang detector. The driver waits longer than both together, and the test
+        // longer than the driver, so that the one that runs out is the one that can say on what.
+        var codexWaits = TestDefaults.ProcessHang;
+        var driverWaits = (codexWaits * 2) + TestDefaults.InProcessHang;
 
         // Every path goes in as a JSON string, because a bare backslash would end a TOML value early.
         await File.WriteAllTextAsync(Path.Combine(home, "config.toml"), string.Join(
@@ -271,16 +293,17 @@ internal sealed class ClientReconnectTests
                 + $"SHIM_TAG = {Quote(run)}, "
                 + (revision is null ? string.Empty : $"CODEX_MCP_PROTOCOL_VERSION = {Quote(revision)}, ")
                 + "SHIM_DIE_AFTER_CALLS = \"0\" }",
-            "startup_timeout_sec = 60",
-            "tool_timeout_sec = 120",
+            $"startup_timeout_sec = {codexWaits.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}",
+            $"tool_timeout_sec = {codexWaits.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)}",
             string.Empty));
 
         var steps = new JsonArray(
-            new JsonObject { ["m"] = "initialize", ["p"] = new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "browserai-suite", ["title"] = "suite", ["version"] = "1" } } },
-            new JsonObject { ["m"] = "thread/start", ["p"] = new JsonObject() },
+            new JsonObject { ["m"] = "initialize", ["timeout"] = driverWaits.TotalMilliseconds, ["p"] = new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "browserai-suite", ["title"] = "suite", ["version"] = "1" } } },
+            new JsonObject { ["m"] = "thread/start", ["timeout"] = driverWaits.TotalMilliseconds, ["p"] = new JsonObject() },
             new JsonObject
             {
                 ["m"] = "mcpServer/tool/call",
+                ["timeout"] = driverWaits.TotalMilliseconds,
                 ["p"] = new JsonObject
                 {
                     ["threadId"] = "$THREAD",
@@ -302,6 +325,12 @@ internal sealed class ClientReconnectTests
 
         await WaitFor(driver, "the real Codex app-server run");
 
+        var driverLog = await File.ReadAllTextAsync(Path.Combine(work.FullName, $"{run}.driver.log"));
+
+        // A call that nobody answered is in this log alone, and everything below would only miss what it brings.
+        await Assert.That(driverLog).DoesNotContain("TIMEOUT id=");
+        await Assert.That(driverLog).Contains("No BrowserAI sessions under");
+
         var wire = await WireAsync(Path.Combine(work.FullName, $"{run}.wire.jsonl"));
 
         // It connected once, at the revision this run is about. When a server has not answered in 8 s, Codex
@@ -312,7 +341,7 @@ internal sealed class ClientReconnectTests
         var opened = wire.Where(frame => frame.Shim == servers.FirstOrDefault()).ToList();
         var others = wire.Where(frame => frame.Shim != servers.FirstOrDefault()).ToList();
 
-        if (StoppedWaitingAt(opened, others) is not null)
+        if (StoppedWaitingAt(opened, others, CodexWaits) is not null)
         {
             others = servers.Count > 1 ? opened : others;
             wire = [.. wire.Where(frame => frame.Shim == servers[^1])];
@@ -322,7 +351,7 @@ internal sealed class ClientReconnectTests
             await Assert.That(servers.Count).IsEqualTo(1);
         }
 
-        await SpokeOneRevisionAsync(wire, others, opening);
+        await SpokeOneRevisionAsync(wire, others, opening, CodexWaits);
         await Assert.That(ListedOn(wire)).IsEquivalentTo(WholeSurface());
 
         var listed = wire.FindIndex(frame => frame.Method == "tools/list");
@@ -334,9 +363,6 @@ internal sealed class ClientReconnectTests
         // The refusal never came: no notification, and the call was answered.
         await Assert.That(wire.Any(frame => frame.Method == "notifications/tools/list_changed")).IsFalse();
 
-        var driverLog = await File.ReadAllTextAsync(Path.Combine(work.FullName, $"{run}.driver.log"));
-
-        await Assert.That(driverLog).Contains("No BrowserAI sessions under");
         await Assert.That(driverLog).DoesNotContain("has never asked BrowserAI for its tool list");
     }
 
@@ -528,26 +554,19 @@ internal sealed class ClientReconnectTests
     /// </remarks>
     private static async Task<(int Pid, long Created)> RelayOfAsync(string appRoot, ArmBackground background)
     {
-        using var deadline = new CancellationTokenSource(TestDefaults.InProcessHang);
+        var said = string.Empty;
+        (int Pid, long Created)? started = null;
 
-        while (true)
+        _ = await WaitForAsync(async () =>
         {
-            var over = deadline.IsCancellationRequested;
-            var said = await ProcessLogRecords.InAsync(Path.Combine(appRoot, "logs"), background.Process.Id, background.Created);
-            var started = LastRelayIn(said) is { } relay ? await StartOfAsync(appRoot, relay) : null;
+            said = await ProcessLogRecords.InAsync(Path.Combine(appRoot, "logs"), background.Process.Id, background.Created);
+            started = LastRelayIn(said) is { } relay ? await StartOfAsync(appRoot, relay) : null;
 
-            if (started is { } found && (over || ProcessLiveness.IsAlive(found.Pid, found.Created)))
-            {
-                return found;
-            }
+            return started is { } found && ProcessLiveness.IsAlive(found.Pid, found.Created);
+        });
 
-            if (over)
-            {
-                throw new InvalidOperationException($"The background recorded no relay connecting under '{appRoot}', or none that wrote a start line. Its records:{Environment.NewLine}{said}");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None);
-        }
+        return started
+            ?? throw new InvalidOperationException($"The background recorded no relay connecting under '{appRoot}', or none that wrote a start line. Its records:{Environment.NewLine}{said}");
     }
 
     /// <summary>
@@ -572,26 +591,21 @@ internal sealed class ClientReconnectTests
     private static async Task<string> RelayWentAsync(string appRoot, ArmBackground background, int relay)
     {
         var needle = string.Create(CultureInfo.InvariantCulture, $"Relay {relay}-");
-        using var deadline = new CancellationTokenSource(TestDefaults.RealClientHang);
+        string? line = null;
 
-        while (true)
-        {
-            var line = (await ProcessLogRecords.InAsync(Path.Combine(appRoot, "logs"), background.Process.Id, background.Created))
-                .Split('\n')
-                .FirstOrDefault(record => record.Contains(needle, StringComparison.Ordinal) && record.Contains(" disconnected; ", StringComparison.Ordinal));
-
-            if (line is not null)
+        await WaitUntilAsync(
+            async () =>
             {
-                return line;
-            }
+                line = (await ProcessLogRecords.InAsync(Path.Combine(appRoot, "logs"), background.Process.Id, background.Created))
+                    .Split('\n')
+                    .FirstOrDefault(record => record.Contains(needle, StringComparison.Ordinal) && record.Contains(" disconnected; ", StringComparison.Ordinal));
 
-            if (deadline.IsCancellationRequested)
-            {
-                throw new TimeoutException($"The background recorded no going of relay {relay.ToString(CultureInfo.InvariantCulture)}. That bound is a hang detector: a relay's pipe closes when it ends.");
-            }
+                return line is not null;
+            },
+            $"The background recorded no going of relay {relay.ToString(CultureInfo.InvariantCulture)}, whose pipe closes when it ends",
+            TestDefaults.RealClientHang);
 
-            await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None);
-        }
+        return line!;
     }
 
     /// <summary>The pid and creation time a process wrote on its own start line, or null while there is none.</summary>
@@ -623,32 +637,30 @@ internal sealed class ClientReconnectTests
     }
 
     /// <summary>
-    /// Waits until the driver's log carries a line, and fails when the driver has gone or has given up a call,
-    /// which it writes as <c>TIMEOUT</c>.
+    /// Waits until the log of a script says something, and gives the whole log. It fails when the script has gone, or when
+    /// the driver has given up a call, which it writes as <c>TIMEOUT</c>.
     /// </summary>
-    private static async Task UntilTheLogSays(string path, string needle, ClientRun writer)
+    private static async Task<string> UntilTheLogSays(string path, string needle, ClientRun writer)
     {
-        using var deadline = new CancellationTokenSource(TestDefaults.RealClientHang);
+        var said = "<none>";
 
-        while (!deadline.IsCancellationRequested)
-        {
-            var gone = writer.HasExited;
-            var said = File.Exists(path) ? await TestFiles.ReadSharedAsync(path) : "<none>";
-
-            if (said.Contains(needle, StringComparison.Ordinal))
+        var came = await WaitForAsync(
+            async () =>
             {
-                return;
-            }
+                var gone = writer.HasExited;
 
-            if (gone || said.Contains("TIMEOUT id=", StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException($"The driver {(gone ? "exited" : "gave a call up")} before its log said '{needle}'. Its log: {said}");
-            }
+                said = File.Exists(path) ? await TestFiles.ReadSharedAsync(path) : "<none>";
 
-            await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token).ConfigureAwait(false);
-        }
+                return said.Contains(needle, StringComparison.Ordinal)
+                    || (gone || said.Contains("TIMEOUT id=", StringComparison.Ordinal)
+                        ? throw new InvalidOperationException($"The script {(gone ? "exited" : "gave a call up")} before its log said '{needle}'. Its log: {said}{Environment.NewLine}{await writer.SaidAsync()}")
+                        : false);
+            },
+            TestDefaults.RealClientHang);
 
-        throw new TimeoutException($"'{path}' never said '{needle}'. That bound is a hang detector: the real run takes seconds.");
+        return came
+            ? said
+            : throw new TimeoutException($"'{path}' did not say '{needle}' within {TestDefaults.RealClientHang}. It says: {said}{Environment.NewLine}{await writer.SaidAsync()}");
     }
 
     /// <summary>What a client opens with at 2026-07-28: a request that asks what the server speaks.</summary>
@@ -661,6 +673,15 @@ internal sealed class ClientReconnectTests
     private const string NewRevision = "2026-07-28";
 
     /// <summary>
+    /// How long Claude Code 2.1.358 waits for the answer to its opening before it sends <c>initialize</c>.
+    /// <c>internals/facts/ai-apps.md</c> has it, and how to check it again.
+    /// </summary>
+    private static readonly TimeSpan ClaudeCodeWaits = TimeSpan.FromSeconds(3);
+
+    /// <summary>The same for codex-cli 0.180.0-alpha.5.1.</summary>
+    private static readonly TimeSpan CodexWaits = TimeSpan.FromSeconds(8);
+
+    /// <summary>
     /// The place where a client that opened at 2026-07-28 stopped waiting and sent <c>initialize</c>, or
     /// <see langword="null"/> for a client that waited or never asked.
     /// </summary>
@@ -668,10 +689,14 @@ internal sealed class ClientReconnectTests
     /// A refusal is never excused: it is an error answer, and the server names its version in a result only.
     ///
     /// An answer can cross the client's <c>initialize</c> on the way. On the wire that looks the same as a client
-    /// that read the answer and did not want it. It is excused only when another connection of the same run took
-    /// that answer and went on at 2026-07-28.
+    /// that read the answer and did not want it. It is excused when the server had been up for as long as the client
+    /// waits, because one that does not want an answer says so as soon as it has it. It is excused too when another
+    /// connection of the same run took that answer and went on at 2026-07-28.
     /// </remarks>
-    private static int? StoppedWaitingAt(List<WireFrame> connection, List<WireFrame> others)
+    /// <param name="connection">The frames of the connection.</param>
+    /// <param name="others">The frames of every other connection of the run.</param>
+    /// <param name="waits">How long the client waits for the first answer.</param>
+    private static int? StoppedWaitingAt(List<WireFrame> connection, List<WireFrame> others, TimeSpan waits)
     {
         var initialize = connection.FindIndex(frame => frame.Request && frame.Method == OldOpening);
 
@@ -689,7 +714,7 @@ internal sealed class ClientReconnectTests
             return null;
         }
 
-        return served is 0 || others.Any(frame => frame.Request && frame.Method != NewOpening && frame.Revision == NewRevision)
+        return served is 0 || connection[initialize].Up >= waits || others.Any(frame => frame.Request && frame.Method != NewOpening && frame.Revision == NewRevision)
             ? initialize
             : null;
     }
@@ -699,6 +724,7 @@ internal sealed class ClientReconnectTests
     public async Task OnlyAnAnswerThatCrossedTheClientsLimitIsExcusedAndARefusalNever()
     {
         const string Served = "2.0.1";
+        var waits = TimeSpan.FromSeconds(3);
 
         var ask = new WireFrame(1, Request: true, NewOpening, NewRevision, ServerVersion: null, Tools: null);
         var served = new WireFrame(1, Request: false, Method: null, Revision: null, Served, Tools: null);
@@ -711,29 +737,36 @@ internal sealed class ClientReconnectTests
         List<WireFrame> wentBack = [ask, served, older, note, call with { Revision = null }];
 
         // Nothing answered yet, whatever the other connection did.
-        await Assert.That(StoppedWaitingAt([ask, older, served], [])).IsEqualTo(1);
+        await Assert.That(StoppedWaitingAt([ask, older, served], [], waits)).IsEqualTo(1);
 
         // The answer crossed the client's own limit, and its other connection took it.
-        await Assert.That(StoppedWaitingAt(wentBack, stayed)).IsEqualTo(2);
+        await Assert.That(StoppedWaitingAt(wentBack, stayed, waits)).IsEqualTo(2);
 
-        // The same frames with nothing to show that the client takes such an answer.
-        await Assert.That(StoppedWaitingAt(wentBack, [])).IsNull();
-        await Assert.That(StoppedWaitingAt(wentBack, wentBack)).IsNull();
-        await Assert.That(StoppedWaitingAt(wentBack, [ask, served])).IsNull();
+        // It crossed on both connections of the run, each time after the client's whole wait.
+        List<WireFrame> late = [ask, served, older with { Up = waits }, note, call with { Revision = null }];
 
-        // A refusal, whatever the other connection did.
-        await Assert.That(StoppedWaitingAt([ask, refused, older], stayed)).IsNull();
+        await Assert.That(StoppedWaitingAt(late, late, waits)).IsEqualTo(2);
+
+        // The same frames with nothing to show that the client takes such an answer, and sent before its wait was over.
+        await Assert.That(StoppedWaitingAt(wentBack, [], waits)).IsNull();
+        await Assert.That(StoppedWaitingAt(wentBack, wentBack, waits)).IsNull();
+        await Assert.That(StoppedWaitingAt(wentBack, [ask, served], waits)).IsNull();
+        await Assert.That(StoppedWaitingAt([ask, served, older with { Up = waits - TimeSpan.FromTicks(1) }], [], waits)).IsNull();
+
+        // A refusal, whatever the other connection did and however late it came.
+        await Assert.That(StoppedWaitingAt([ask, refused, older], stayed, waits)).IsNull();
+        await Assert.That(StoppedWaitingAt([ask, refused, older with { Up = waits }], stayed, waits)).IsNull();
 
         // A client that opens at the older revision, and one that stayed at the newer.
-        await Assert.That(StoppedWaitingAt([older, served], stayed)).IsNull();
-        await Assert.That(StoppedWaitingAt(stayed, stayed)).IsNull();
+        await Assert.That(StoppedWaitingAt([older, served], stayed, waits)).IsNull();
+        await Assert.That(StoppedWaitingAt(stayed, stayed, waits)).IsNull();
     }
 
     /// <summary>
     /// The connection opened with this request, and every request on it named the revision of that opening, or
     /// none at the older revisions, which have no place for it.
     /// </summary>
-    private static async Task SpokeOneRevisionAsync(List<WireFrame> connection, List<WireFrame> others, string opening)
+    private static async Task SpokeOneRevisionAsync(List<WireFrame> connection, List<WireFrame> others, string opening, TimeSpan waits)
     {
         var requests = connection.Where(frame => frame.Request).ToList();
 
@@ -741,7 +774,7 @@ internal sealed class ClientReconnectTests
         await Assert.That(requests[0].Method).IsEqualTo(opening)
             .Because("this run is about a client that opens this way; a client that no longer does has changed what it does by itself, which the facts about the AI apps say how to measure again");
 
-        var stopped = StoppedWaitingAt(connection, others);
+        var stopped = StoppedWaitingAt(connection, others, waits);
         var revision = opening == NewOpening && stopped is null ? NewRevision : null;
 
         if (stopped is { } at)
@@ -771,7 +804,11 @@ internal sealed class ClientReconnectTests
     /// result from 2026-07-28 on.
     /// </param>
     /// <param name="Tools">The names a <c>tools/list</c> answer holds, or null on any other frame.</param>
-    private readonly record struct WireFrame(int Shim, bool Request, string? Method, string? Revision, string? ServerVersion, IReadOnlyList<string>? Tools);
+    private readonly record struct WireFrame(int Shim, bool Request, string? Method, string? Revision, string? ServerVersion, IReadOnlyList<string>? Tools)
+    {
+        /// <summary>How long the shim had been up when the frame passed.</summary>
+        public TimeSpan Up { get; init; }
+    }
 
     /// <summary>The shim's wire log, in order.</summary>
     private static async Task<List<WireFrame>> WireAsync(string path)
@@ -798,7 +835,10 @@ internal sealed class ClientReconnectTests
                 (string?)frame?["method"],
                 (string?)frame?["revision"],
                 (string?)frame?["serverVersion"],
-                frame?["tools"] is JsonArray tools ? [.. tools.Select(name => (string)name!)] : null));
+                frame?["tools"] is JsonArray tools ? [.. tools.Select(name => (string)name!)] : null)
+            {
+                Up = TimeSpan.FromSeconds((double?)row["up"] ?? 0),
+            });
         }
 
         return frames;
@@ -923,19 +963,6 @@ internal sealed class ClientReconnectTests
         }
     }
 
-    /// <summary>
-    /// A port nothing listens on. It is bound and let go, because two tests that run at the same time could pick
-    /// the same number from a range. Another process can still take it before the stub does.
-    /// </summary>
-    private static int FreePort()
-    {
-        using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-
-        probe.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-
-        return ((IPEndPoint)probe.LocalEndPoint!).Port;
-    }
-
     /// <summary>Starts one of the node scripts.</summary>
     private static async Task<ClientRun> StartNodeAsync(string script, DirectoryInfo work, Dictionary<string, string> environment, string? argument = null) =>
         await StartProcessAsync(
@@ -952,14 +979,22 @@ internal sealed class ClientReconnectTests
         IReadOnlyList<string> arguments) =>
         await ClientRun.StartAsync(executable, workingDirectory, environment, arguments);
 
-    /// <summary>Waits for a real client to finish, with a hang detector, and says which one did not.</summary>
+    /// <summary>
+    /// Waits for a real client to finish, with a hang detector, and says which one did not and what it had said. How long
+    /// it took goes to the output.
+    /// </summary>
     private static async Task WaitFor(ClientRun started, string what)
     {
+        var waited = Stopwatch.StartNew();
+
         if (!await started.WaitForExitAsync(TestDefaults.RealClientHang))
         {
             throw new TimeoutException(
                 $"{what} had not exited after {TestDefaults.RealClientHang.TotalMinutes.ToString("F0", CultureInfo.InvariantCulture)} minutes. "
-                + "That bound is a hang detector and not a promptness claim: these runs take seconds. Something is waiting for input, or the stub never answered.");
+                + "That bound is a hang detector and not a promptness claim: these runs take seconds. Something is waiting for input, or the stub never answered. "
+                + $"What it said so far: {await started.SaidAsync()}");
         }
+
+        await (TestContext.Current?.OutputWriter.WriteLineAsync($"{what} took {waited.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s") ?? Task.CompletedTask);
     }
 }

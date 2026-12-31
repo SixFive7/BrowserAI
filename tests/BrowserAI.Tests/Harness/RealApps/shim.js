@@ -6,7 +6,8 @@
 // and gets a new server, which is what an update leaves behind. BrowserAI has no switch for that and
 // must not get one.
 //
-// It passes every byte on and changes none, and logs each start and each frame.
+// It passes every byte on and changes none, and logs each start and each frame. `up` is how many seconds the shim, and so
+// the app's wait for its server, had been running when a frame passed.
 
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -33,7 +34,7 @@ function note(line) {
 }
 
 function wire(direction, frame) {
-    fs.appendFileSync(WIRE, `${JSON.stringify({ at: new Date().toISOString(), shim: process.pid, direction, frame })}\n`);
+    fs.appendFileSync(WIRE, `${JSON.stringify({ at: new Date().toISOString(), up: process.uptime(), shim: process.pid, direction, frame })}\n`);
 }
 
 if (!SERVER) {

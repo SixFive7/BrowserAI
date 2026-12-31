@@ -7,7 +7,6 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = Number(process.env.STUB_PORT || 8787);
 const LOGDIR = process.env.STUB_LOGDIR || '.';
 const TAG = process.env.STUB_TAG || 'stub';
 // The steps, with || between them: "tool:<name>:<arguments as JSON>" or "text:<message>".
@@ -78,4 +77,6 @@ const server = http.createServer((req, res) => {
     res.end();
   });
 });
-server.listen(PORT, '127.0.0.1', () => { ev(`LISTENING on 127.0.0.1:${PORT} script=${JSON.stringify(SCRIPT)}`); console.log(`stub listening ${PORT}`); });
+// On a port that Windows picks, so that nothing else can have it. The test reads the port from this line, and starts the
+// app only then.
+server.listen(0, '127.0.0.1', () => ev(`LISTENING on 127.0.0.1:${server.address().port} script=${JSON.stringify(SCRIPT)}`));
