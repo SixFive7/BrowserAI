@@ -20,6 +20,9 @@ internal static class WhyNoPage
 {
     private const string Reinstall = "Install BrowserAI again, which registers the task.";
 
+    /// <summary>One sign of life says nothing of how the browsers are doing, so it promises nothing about them.</summary>
+    private const string LivesAndNoPage = "BrowserAI gave a sign of life, but its page has not opened. This start ended nothing, so the browsers it drives stay open.";
+
     /// <summary>The background refused, in its own words, which say what to do.</summary>
     public static NoPage Refused(string? why, string logPath) =>
         why is { Length: > 0 }
@@ -38,16 +41,16 @@ internal static class WhyNoPage
             "BrowserAI's page did not open in a browser.",
             "Look in Windows Settings, under Apps, Default apps, whether a web browser is chosen. Then start BrowserAI from the Start Menu again.\n\n" + Log(logPath));
 
-    /// <summary>The background answers, and only its page stays away. A person can end it, and then loses the browsers.</summary>
-    public static NoPage WorksWithoutAPage(string logPath) =>
+    /// <summary>The background gave a sign of life, and its page stays away. A person can end it, and then loses the browsers.</summary>
+    public static NoPage LivesWithoutAPage(string logPath) =>
         new(
-            "BrowserAI works, but its page has not opened. The browsers it drives go on.",
+            LivesAndNoPage,
             "Start BrowserAI from the Start Menu again in a moment. When its page still does not open, restart the PC, which closes every browser it drives.\n\n" + Log(logPath));
 
-    /// <inheritdoc cref="WorksWithoutAPage"/>
-    public static NoPage WorksAndNotInstalled(string command) =>
+    /// <inheritdoc cref="LivesWithoutAPage"/>
+    public static NoPage LivesAndNotInstalled(string command) =>
         new(
-            "BrowserAI works, but its page has not opened. The browsers it drives go on.",
+            LivesAndNoPage,
             $"Start this copy again in a moment. When its page still does not open, end its background in Task Manager, which closes every browser it drives, and start that with this command:\n\n{command}");
 
     public static NoPage HungAndNotEnded(string logPath) =>

@@ -219,14 +219,19 @@ internal static partial class PersonStart
 
     private static async Task<PersonStartEnd> EndOfAsync(PersonStartSettings settings, string? page, ILogger logger)
     {
-        var before = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
-        var box = new WaitingBox(settings, logger) { Says = SlowSentence(settings.HungBound, endsAHungOne: settings.InstallRoot is not null) };
+        // Before the first file is read, because a slow disk can hold that up and the person waits from the click on. Until
+        // then nothing is known, and the box says nothing else.
+        var box = new WaitingBox(settings, logger) { Says = NotReadySentence };
 
         using var over = new CancellationTokenSource();
         var telling = box.TellWhenItTakesLongAsync(over.Token);
 
         try
         {
+            var before = await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
+
+            box.Says = SlowSentence(settings.HungBound, endsAHungOne: settings.InstallRoot is not null);
+
             return await EndOfAsync(settings, page, before, box, logger).ConfigureAwait(false);
         }
         finally
@@ -265,6 +270,7 @@ internal static partial class PersonStart
                 break;
 
             default:
+                box.Says = NotReadySentence;
                 await ClearARecordedCrashAsync(settings, logger).ConfigureAwait(false);
                 break;
         }
@@ -272,7 +278,7 @@ internal static partial class PersonStart
         // From here on none runs that this start would end.
         box.Says = NotReadySentence;
 
-        return await StartThroughTheTaskAsync(settings, parameters, logger).ConfigureAwait(false);
+        return await StartThroughTheTaskAsync(settings, parameters, before, logger).ConfigureAwait(false);
     }
 
     private static PersonStartEnd TheBackgroundAnswered(BackgroundAnswer answer, PersonStartSettings settings, ILogger logger)
@@ -304,15 +310,16 @@ internal static partial class PersonStart
     }
 
     /// <summary>
-    /// The background answers, and gave no page in all the time it had. Its browsers work, so nothing is ended for a page.
+    /// The background gave a sign of life, and no page in all the time it had. Its browsers can be at work, so nothing is
+    /// ended for a page.
     /// </summary>
     private static PersonStartEnd.NoPage ItAnswersAndGivesNoPage(PersonStartSettings settings, ILogger logger)
     {
         PersonStartLog.AnswersWithoutAPage(logger, settings.HungBound.TotalSeconds);
 
         return settings.InstallRoot is null
-            ? WhyNoPage.WorksAndNotInstalled(WhyNoPage.CommandFor(settings.Executable, settings.DataRoot))
-            : WhyNoPage.WorksWithoutAPage(settings.LogPath);
+            ? WhyNoPage.LivesAndNotInstalled(WhyNoPage.CommandFor(settings.Executable, settings.DataRoot))
+            : WhyNoPage.LivesWithoutAPage(settings.LogPath);
     }
 
     /// <summary>
@@ -433,11 +440,11 @@ internal static partial class PersonStart
         const string Waiting = "BrowserAI is running and has not answered yet. A busy PC can cause that. Its page opens as soon as it answers.";
 
         return endsAHungOne
-            ? string.Create(CultureInfo.InvariantCulture, $"{Waiting}\n\nIf nothing at all comes back within {hungBound.TotalSeconds:0} seconds of your click, BrowserAI is restarted, which closes every browser it drives. If it is only slow, its browsers stay open.")
+            ? string.Create(CultureInfo.InvariantCulture, $"{Waiting}\n\nIf it gives no sign of life within {hungBound.TotalSeconds:0} seconds, it is started anew. That closes every browser it drives, also one that an agent is working in.")
             : Waiting;
     }
 
-    private static async Task<PersonStartEnd> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, ILogger logger)
+    private static async Task<PersonStartEnd> StartThroughTheTaskAsync(PersonStartSettings settings, string? parameters, BackgroundRecordState? before, ILogger logger)
     {
         if (settings.InstallRoot is not { } installRoot)
         {
@@ -456,14 +463,18 @@ internal static partial class PersonStart
             return WhyNoPage.TheUpdaterStillRuns();
         }
 
-        // By the clock that the background writes its record with.
-        var asked = TimeProvider.System.GetUtcNow();
-        var ask = await AskTheTaskAsync(settings, taskName, logger).ConfigureAwait(false);
+        // A refusal that is there already is not this start's reason. A record that another program held at the start is
+        // read again, or its refusal would count as a new one.
+        var there = before ?? await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false);
+        var ask = await AskTheTaskAsync(settings, taskName, registering: null, logger).ConfigureAwait(false);
 
         if (ask is { WhyNot: { } never, CanStillCome: false })
         {
             return never;
         }
+
+        // What the person reads while Windows can still be registering the task.
+        var registering = ask.Registering;
 
         // Why the task was not started, or null once Windows has said that it was. A later ask that fails takes nothing
         // away from that: what was started can still come.
@@ -497,6 +508,13 @@ internal static partial class PersonStart
                     return WhyNoPage.TheNewOneHangs(settings.LogPath);
             }
 
+            // The last ask was turned down for good. The pipe was asked once more first, because what an earlier ask started
+            // can have opened it meanwhile.
+            if (notStarted is not null && !ask.CanStillCome)
+            {
+                return notStarted;
+            }
+
             var over = settings.Clock.GetElapsedTime(began) >= settings.StartBound;
 
             // Every start meets the same refusal, so nothing is gained by waiting the bound out.
@@ -504,7 +522,7 @@ internal static partial class PersonStart
             {
                 readAt = settings.Clock.GetTimestamp();
 
-                if (await RefusedSinceAsync(settings, asked).ConfigureAwait(false) is { } refused)
+                if (await RefusedSinceAsync(settings, there).ConfigureAwait(false) is { } refused)
                 {
                     PersonStartLog.RefusedItsRoot(logger, refused.Matter);
                     return refused;
@@ -519,16 +537,12 @@ internal static partial class PersonStart
             if ((again || settings.Clock.GetElapsedTime(askedAt) >= settings.AskAgain) && !TheUpdaterRuns(settings, installRoot, logger))
             {
                 PersonStartLog.AsksAgain(logger, taskName);
-                ask = await AskTheTaskAsync(settings, taskName, logger).ConfigureAwait(false);
+                ask = await AskTheTaskAsync(settings, taskName, registering, logger).ConfigureAwait(false);
                 askedAt = settings.Clock.GetTimestamp();
+                registering = ask.Registering ?? registering;
 
                 if (notStarted is not null)
                 {
-                    if (ask is { WhyNot: { } notAnyMore, CanStillCome: false })
-                    {
-                        return notAnyMore;
-                    }
-
                     notStarted = ask.WhyNot;
                     again = ask.AgainAtOnce;
                 }
@@ -546,14 +560,22 @@ internal static partial class PersonStart
     /// <param name="WhyNot">Why it was not started, as the person reads it, or <see langword="null"/> when it was.</param>
     /// <param name="CanStillCome">Whether it was only not answered in time, so that the background can still come.</param>
     /// <param name="AgainAtOnce">Whether the task was not there to be started, so that it is asked for at the next look.</param>
-    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome, bool AgainAtOnce = false);
+    /// <param name="Registering">What the person reads of a registration that Windows did not answer in time, or <see langword="null"/> without one.</param>
+    private sealed record TaskAsk(PersonStartEnd.NoPage? WhyNot, bool CanStillCome, bool AgainAtOnce = false, PersonStartEnd.NoPage? Registering = null);
 
     /// <summary>Asks the Task Scheduler for a background, and registers a missing task from its saved copy first.</summary>
     /// <remarks>
     /// It may be asked again while no pipe came. A start that finds the task running starts no second background, and is
     /// answered with success. So one that was asked while the background before it still ended is lost, and nobody is told.
     /// </remarks>
-    private static async Task<TaskAsk> AskTheTaskAsync(PersonStartSettings settings, string taskName, ILogger logger)
+    /// <param name="settings">What the start works with.</param>
+    /// <param name="taskName">The task.</param>
+    /// <param name="registering">
+    /// What the person reads of an earlier registration that Windows can still carry out, or <see langword="null"/> without
+    /// one. It takes the place of a text that sends them to install BrowserAI again.
+    /// </param>
+    /// <param name="logger">Where it is written down.</param>
+    private static async Task<TaskAsk> AskTheTaskAsync(PersonStartSettings settings, string taskName, PersonStartEnd.NoPage? registering, ILogger logger)
     {
         var run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
 
@@ -575,7 +597,7 @@ internal static partial class PersonStart
             if (definition is null)
             {
                 PersonStartLog.NoDefinition(logger, taskName);
-                return new TaskAsk(WhyNoPage.NoSavedTask(), CanStillCome: false);
+                return new TaskAsk(registering ?? WhyNoPage.NoSavedTask(), CanStillCome: false);
             }
 
             var registered = await settings.Tasks.RegisterMissingAsync(taskName, definition).ConfigureAwait(false);
@@ -584,13 +606,16 @@ internal static partial class PersonStart
             {
                 // Windows can still register it, and registering it twice leaves one task. So nobody has to install again.
                 PersonStartLog.NotRegisteredYet(logger, taskName, registered.Detail);
-                return new TaskAsk(WhyNoPage.TaskNotRegisteredInTime(registered.Detail, settings.LogPath), CanStillCome: true, AgainAtOnce: true);
+
+                var inTime = WhyNoPage.TaskNotRegisteredInTime(registered.Detail, settings.LogPath);
+
+                return new TaskAsk(inTime, CanStillCome: true, AgainAtOnce: true, Registering: inTime);
             }
 
             if (registered.Change is not TaskChange.Registered)
             {
                 PersonStartLog.NotRegisteredAgain(logger, taskName, registered.Detail);
-                return new TaskAsk(WhyNoPage.TaskNotRegistered(registered.Detail), CanStillCome: false);
+                return new TaskAsk(registering ?? WhyNoPage.TaskNotRegistered(registered.Detail), CanStillCome: false);
             }
 
             PersonStartLog.Registered(logger, taskName);
@@ -630,11 +655,15 @@ internal static partial class PersonStart
     };
 
     /// <summary>
-    /// What a background that refused its roots since <paramref name="asked"/> wrote in the record, as the person reads it,
-    /// or <see langword="null"/>. A refusal from before this start is not this start's reason.
+    /// What a background that refused its roots since the record said <paramref name="before"/> wrote there, as the person
+    /// reads it, or <see langword="null"/>. A refusal from before this start is not this start's reason.
     /// </summary>
-    private static async Task<PersonStartEnd.NoPage?> RefusedSinceAsync(PersonStartSettings settings, DateTimeOffset asked) =>
-        await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is { Ended: BackgroundEnd.Refused, Refusal: { } refusal, EndedAt: { } at } && at >= asked
+    /// <remarks>
+    /// The two are told apart by their process and not by their time, because Windows can set the PC's clock back between them.
+    /// </remarks>
+    private static async Task<PersonStartEnd.NoPage?> RefusedSinceAsync(PersonStartSettings settings, BackgroundRecordState? before) =>
+        await BackgroundRecord.ReadAsync(settings.RecordPath).ConfigureAwait(false) is { Ended: BackgroundEnd.Refused, Refusal: { } refusal } now
+        && (now.ProcessId != before?.ProcessId || now.CreatedFileTime != before.CreatedFileTime)
             ? WhyNoPage.RootRefused(refusal)
             : null;
 
@@ -710,7 +739,10 @@ internal static partial class PersonStart
     {
         try
         {
-            await BackgroundRecord.ClearAsync(settings.RecordPath, record).ConfigureAwait(false);
+            if (!await BackgroundRecord.ClearAsync(settings.RecordPath, record).ConfigureAwait(false))
+            {
+                PersonStartLog.RecordNotCleared(logger, failure: null);
+            }
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -854,10 +886,10 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6116, Level = LogLevel.Warning, Message = "This start could not check whether BrowserAI's updater is running, so it goes on as if it is not.")]
     public static partial void UpdaterNotChecked(ILogger logger, Exception failure);
 
-    [LoggerMessage(EventId = 6124, Level = LogLevel.Information, Message = "The background answers, and has not handed out its page yet. So it works, and this start does not end it.")]
+    [LoggerMessage(EventId = 6124, Level = LogLevel.Information, Message = "The background gave a sign of life, and has not handed out its page yet. So this start does not end it.")]
     public static partial void AnswersBeforeItsPage(ILogger logger);
 
-    [LoggerMessage(EventId = 6125, Level = LogLevel.Error, Message = "The background answers, and handed out no page within {Seconds} s, so this start opens none. Nothing is ended, and the browsers go on. The background's own lines in this log say what its page waits for.")]
+    [LoggerMessage(EventId = 6125, Level = LogLevel.Error, Message = "The background gave a sign of life and handed out no page within {Seconds} s, so this start opens none. It ended nothing and left the browsers as they are. The background's own lines in this log can say what its page waits for.")]
     public static partial void AnswersWithoutAPage(ILogger logger, double seconds);
 
     [LoggerMessage(EventId = 6126, Level = LogLevel.Information, Message = "No background has opened its pipe yet, so the task '{Task}' is asked for one again.")]
@@ -876,5 +908,5 @@ internal static partial class PersonStartLog
     public static partial void Failed(ILogger logger, Exception failure);
 
     [LoggerMessage(EventId = 6119, Level = LogLevel.Warning, Message = "The record of a background that is gone could not be cleared, so it stays until the next background writes its own.")]
-    public static partial void RecordNotCleared(ILogger logger, Exception failure);
+    public static partial void RecordNotCleared(ILogger logger, Exception? failure);
 }
