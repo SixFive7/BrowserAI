@@ -167,10 +167,10 @@ internal sealed partial class ActionLimitTests
             ("browser_fill_form", RanOut, true, true),
             ("browser_select_option", RanOut, true, true),
             ("browser_drop", Reached.Replace("click", "drop", StringComparison.Ordinal), true, true),
+            ("browser_hover", Reached.Replace("click", "hover", StringComparison.Ordinal), true, true),
 
             // Nothing that a repeat could do twice.
             ("browser_take_screenshot", RanOut, true, false),
-            ("browser_hover", Reached.Replace("click", "hover", StringComparison.Ordinal), true, false),
 
             // Another error, a page that quotes one, and an answer that is no error.
             (Click, "### Error\nError: Ref e12 not found in the current page snapshot. Try capturing new snapshot.", true, false),

@@ -200,7 +200,7 @@ internal sealed partial class BrowserProxy
             // What the caller and the session's record get when the child never answered. The exception goes to the log.
             var ended = SessionErrors.BrowserServerEndedDuringTheCall(tool, live.Location.FullPath);
 
-            (outcome, payload) = Judge(answer, ended);
+            (outcome, payload) = Judge(tool, answer, ended);
 
             // Whether this call closed the last tab decides how the browser's end after it is described.
             if (outcome is SessionStore.Successful)
@@ -353,11 +353,14 @@ internal sealed partial class BrowserProxy
     /// <summary>How a forwarded call ended, and what the session's record keeps of it: nothing of a call that worked, the whole failure otherwise.</summary>
     /// <remarks>
     /// Upstream answers a tool's error inside an ordinary result, so <c>isError</c> has to be read, or every timeout would be
-    /// recorded as a success.
+    /// recorded as a success. The note that the caller gets behind an action which may have been done stands ahead of the
+    /// failure here: another conversation decides from this row whether to do it again, and it reads a long failure only
+    /// in part.
     /// </remarks>
+    /// <param name="tool">The tool that was called.</param>
     /// <param name="answer">What came back from the child.</param>
     /// <param name="ended">What a call is told that the child never answered.</param>
-    private static (string Outcome, byte[]? Payload) Judge(ChildAnswer answer, string ended)
+    private static (string Outcome, byte[]? Payload) Judge(string tool, ChildAnswer answer, string ended)
     {
         if (answer.Response is { } response)
         {
@@ -366,11 +369,13 @@ internal sealed partial class BrowserProxy
                 return (SessionStore.Successful, null);
             }
 
+            var failure = answer.Payload is { } captured
+                ? captured.Json
+                : Encoding.UTF8.GetBytes(response.Result?.ToJsonString() ?? "the child answered with an error and no content");
+
             return (
                 SessionStore.Failed,
-                answer.Payload is { } captured
-                    ? captured.Json
-                    : Encoding.UTF8.GetBytes(response.Result?.ToJsonString() ?? "the child answered with an error and no content"));
+                UnfinishedAction.NoteBehind(tool, response.Result) is { } note ? [.. Encoding.UTF8.GetBytes(note + "\n"), .. failure] : failure);
         }
 
         if (answer.ProtocolFailure is { } protocolFailure)

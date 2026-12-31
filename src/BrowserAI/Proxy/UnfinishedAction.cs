@@ -33,8 +33,8 @@ internal static partial class UnfinishedAction
         CultureInfo.InvariantCulture,
         $"Playwright gave up after {SessionTimes.ActionLimit.TotalSeconds:F0} seconds, and this may have been done all the same. Look at the page before you do it again.");
 
-    /// <summary>The tools that press something with the mouse.</summary>
-    public static FrozenSet<string> Mouse { get; } = ["browser_click", "browser_drag", "browser_drop"];
+    /// <summary>The tools that use the mouse on something. A page can act on a mouse that only comes over it, too.</summary>
+    public static FrozenSet<string> Mouse { get; } = ["browser_click", "browser_drag", "browser_drop", "browser_hover"];
 
     /// <summary>The tools that put something into a field.</summary>
     public static FrozenSet<string> Fields { get; } = ["browser_type", "browser_fill_form", "browser_select_option"];

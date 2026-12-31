@@ -29,7 +29,7 @@ BuiltInToolListTests 6
 CallTurnsTests 3
 CallsThatOutlastTheEndTests 1
 CanonicalPathTests 30
-CatchUpTests 30
+CatchUpTests 32
 ChangelogPageTests 12
 ChangelogTests 24
 ChildEnvironmentTests 11

@@ -5,6 +5,7 @@ using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -1473,6 +1474,41 @@ internal sealed class CatchUpTests
 
         // And the control: the call that worked says so.
         await Assert.That(text).Contains("✓");
+    }
+
+    /// <summary>
+    /// An action that ran out of time may have been done all the same. The next conversation decides from the log whether
+    /// to do it again, so it reads there what the caller was told, ahead of Playwright's own long text. An action that
+    /// something covered was not done, and nothing is said of it.
+    /// </summary>
+    /// <param name="covered">Whether something lay over the button until the time was up.</param>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnActionThatMayHaveBeenDoneSaysSoInTheLogToo(bool covered)
+    {
+        const string Click = "browser_click";
+
+        var log = covered
+            ? "Call log:\\n    - attempting click action\\n        - <div id=lid></div> intercepts pointer events"
+            : "Call log:\\n    - attempting click action\\n      - performing click action";
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child => child.Tools[Click] = new FakeToolBehaviour
+        {
+            RawResult = $$"""{"content":[{"type":"text","text":"### Error\nTimeoutError: locator.click: Timeout 30000ms exceeded.\n{{log}}"}],"isError":true}""",
+        });
+
+        var said = TextOf(await CallAsync(rig, Click, new JsonObject { ["session"] = rig.Session, ["why"] = "the suite pressing a button", ["target"] = "#button" }));
+
+        await Assert.That(said).StartsWith("### Error");
+        await Assert.That(said.Contains(UnfinishedAction.Text, StringComparison.Ordinal)).IsEqualTo(!covered).Because(said);
+
+        var failure = (await RecordedSession.SettledRowAsync(rig.Session!, Click)).Failure!;
+        var readBack = TextOf(await CallAsync(rig, SessionToolSurface.CatchUp, new JsonObject { ["session"] = rig.Session, ["why"] = "the suite deciding whether to press it again" }));
+
+        await Assert.That(failure.StartsWith(UnfinishedAction.Text, StringComparison.Ordinal)).IsEqualTo(!covered).Because(failure);
+        await Assert.That(readBack.Contains($"it failed with: {UnfinishedAction.Text}", StringComparison.Ordinal)).IsEqualTo(!covered).Because(readBack);
+        await Assert.That(readBack).Contains("Timeout 30000ms exceeded");
     }
 
     /// <summary>

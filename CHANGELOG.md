@@ -376,8 +376,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **On a PC that is very busy, clicks, typing and screenshots no longer fail after five seconds.**
   They are tried for 30 seconds now, and a page gets 75 seconds to open in place of 60. When an action ran
   out of time and may have been done all the same, the agent is told to look at the page before it does it
-  again. When the page is the cause, a button that something covers for example, the agent hears that after
-  30 seconds. [Calls that take long](docs/guide/slow-calls.md#other-waits) has all the limits.
+  again, and so is a later conversation that reads what happened in the session. When the page is the
+  cause, a button that something covers for example, the agent hears that after 30 seconds.
+  [Calls that take long](docs/guide/slow-calls.md#other-waits) has all the limits.
 
 - 🐛 **The Start Menu no longer closes the browsers of a BrowserAI that works and is only slow.**
   When its page did not come within two and a half minutes, on a very busy PC for example, BrowserAI was
