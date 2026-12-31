@@ -2123,7 +2123,7 @@ internal sealed class SettingsRegistrationTests
 
         _ = tool.OutOfTime.Add(TestApps.Codex.Key);
 
-        var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance, clock);
+        await using var following = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, NullLogger.Instance, clock);
 
         var start = following.FollowAfterStartingAsync();
 

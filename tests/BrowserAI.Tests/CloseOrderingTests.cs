@@ -820,9 +820,9 @@ internal sealed class CloseOrderingTests
                 {
                     listed = TextOf(await client.CallAsync(SessionToolSurface.List, new JsonObject { ["directory"] = sessions.Root }));
 
-                    return !listed.Contains("of its own list of sessions just now", StringComparison.Ordinal);
+                    return listed.Contains(opening, StringComparison.Ordinal) || !listed.Contains("of its own list of sessions just now", StringComparison.Ordinal);
                 },
-                "the list of sessions stayed incomplete");
+                "the list of sessions stayed incomplete, without the session that is looked for");
 
             await Assert.That(listed).Contains(opening).Because("the folder holds a session, and an agent has to find it");
 

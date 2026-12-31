@@ -1356,9 +1356,14 @@ internal sealed partial class ProcessLogTests
             {
                 foreach (var file in files)
                 {
-                    held._streams.Add(File.Exists(file)
-                        ? await TestFiles.OpenAloneAsync(file, FileAccess.Write)
-                        : new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous));
+                    if (File.Exists(file))
+                    {
+                        held._streams.Add(await TestFiles.OpenAloneAsync(file, FileAccess.Write));
+                    }
+                    else
+                    {
+                        held._streams.Add(new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous));
+                    }
                 }
 
                 return held;

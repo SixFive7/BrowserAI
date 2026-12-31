@@ -139,7 +139,7 @@ internal static class SuiteCoverage
         // reaches a direct run of the test executable and not `dotnet test`, which does not forward the
         // test host's console (TUnit 1.65). A gate run therefore reads the file at ReportPath. The pump
         // writes the handle on a thread of its own, so no pool thread is blocked.
-        await WriteLineAsync(Console.OpenStandardOutput(), summary);
+        await WriteLineAsync(Console.OpenStandardOutput, summary);
 
         await (TestSessionContext.Current?.OutputWriter.WriteLineAsync(summary) ?? Task.CompletedTask);
 
@@ -154,7 +154,7 @@ internal static class SuiteCoverage
         {
             // It fails no run by itself. A gate needs the file, and its driver ends red without it, so the reason has to
             // stand where the driver's log has it.
-            await WriteLineAsync(Console.OpenStandardError(), $"The coverage block could not be written to '{ReportPath}': {failure.Message}");
+            await WriteLineAsync(Console.OpenStandardError, $"The coverage block could not be written to '{ReportPath}': {failure.Message}");
         }
 
         // The child writes what it read before the refusal below throws, because a refused run has to
@@ -180,10 +180,10 @@ internal static class SuiteCoverage
         ]);
     }
 
-    private static async Task WriteLineAsync(Stream handle, string text)
+    private static async Task WriteLineAsync(Func<Stream> open, string text)
     {
 #pragma warning disable CA2000 // The pump disposes the stream it wraps.
-        await using var pump = BrowserAI.Protocol.StdioChannel.PumpWrites(handle);
+        await using var pump = BrowserAI.Protocol.StdioChannel.PumpWrites(open());
 #pragma warning restore CA2000
         await pump.WriteAsync(new UTF8Encoding(false).GetBytes(text + Environment.NewLine));
         await pump.FlushAsync();

@@ -87,7 +87,8 @@ internal sealed class StdioChannelTests
 
         (int Thread, string Written)? done = null;
 
-        await RelayLines.WriteAsync(output, "a warning"u8.ToArray(), CancellationToken.None, () => done = (Environment.CurrentManagedThreadId, recorder.Text));
+        await RelayLines.WriteAsync(output, "a warning"u8.ToArray(), CancellationToken.None, () => done = (Environment.CurrentManagedThreadId, recorder.Text))
+            .WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That(done).IsNotNull();
         await Assert.That(done!.Value.Written).IsEqualTo("a warning");

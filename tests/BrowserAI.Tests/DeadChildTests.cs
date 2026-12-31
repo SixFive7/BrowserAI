@@ -271,24 +271,10 @@ internal sealed class DeadChildTests
 
             var children = sessions.SessionChildren.Count;
             var held = Stopwatch.StartNew();
-            Task<JsonObject> resuming;
-            bool waited;
 
             File.Delete(Path.Combine(index, path.IndexKey));
 
-            // Windows refuses the rename, as it does while another program has the new file open.
-            using (DirectoryDenial.Apply(index, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly))
-            using (DirectoryDenial.Apply(index, FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.None, PropagationFlags.None))
-            {
-                resuming = CallAsync(rig, SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
-
-                await WaitUntilAsync(() => resuming.IsCompleted || Directory.EnumerateFiles(index, $"{path.IndexKey}.new-*").Any(), "the resume never wrote the entry again");
-                await sessions.SessionChildren[^1].DisposeAsync();
-                await WaitUntilTheServerCountsAsGoneAsync(rig, path.FullPath);
-
-                waited = !resuming.IsCompleted;
-            }
-
+            var (resuming, waited) = await resumeWithoutItsServerAsync(path);
             var resumed = await resuming.WaitAsync(TestDefaults.InProcessHang);
 
             if (!waited)
@@ -303,6 +289,22 @@ internal sealed class DeadChildTests
             await Assert.That(TextOf(resumed)).Contains($"NOTE: {SessionAnswers.ChildWasRelaunched}");
             await Assert.That(sessions.SessionChildren.Count).IsEqualTo(children + 1);
             break;
+        }
+
+        // The resume, and whether it still waited to write the entry when its server had gone.
+        async Task<(Task<JsonObject> Resuming, bool Waited)> resumeWithoutItsServerAsync(SessionPath path)
+        {
+            // Windows refuses the rename, as it does while another program has the new file open.
+            using var ofTheFiles = DirectoryDenial.Apply(index, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly);
+            using var ofTheFolder = DirectoryDenial.Apply(index, FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.None, PropagationFlags.None);
+
+            var resuming = CallAsync(rig, SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, path.FullPath));
+
+            await WaitUntilAsync(() => resuming.IsCompleted || Directory.EnumerateFiles(index, $"{path.IndexKey}.new-*").Any(), "the resume never wrote the entry again");
+            await sessions.SessionChildren[^1].DisposeAsync();
+            await WaitUntilTheServerCountsAsGoneAsync(rig, path.FullPath);
+
+            return (resuming, !resuming.IsCompleted);
         }
     }
 

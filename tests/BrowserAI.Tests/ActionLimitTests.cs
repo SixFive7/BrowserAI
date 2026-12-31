@@ -326,15 +326,15 @@ internal sealed partial class ActionLimitTests
         await SuiteEnvironment.RequirePublishedSliceAsync();
         await (browser is ProvisionedBrowsers.Firefox ? SuiteEnvironment.RequireProvisionedFirefoxAsync() : SuiteEnvironment.RequireProvisionedChromiumAsync());
 
-        var scratch = await ScratchDirectory.CreateAsync($"limit-{name}-{browser}");
-        var client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, scratch.Path, PublishedSlice.InheritedEnvironment());
-        var open = new OpenPage(scratch, client, Path.Combine(scratch.Path, "session"));
+        var open = new OpenPage();
 
         try
         {
-            _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+            await open.StartAsync($"limit-{name}-{browser}");
 
-            _ = await CallOkAsync(client, SessionToolSurface.Init, new JsonObject
+            _ = await open.Client.InitializeAsync(SliceRun.OfferedProtocolVersion);
+
+            _ = await CallOkAsync(open.Client, SessionToolSurface.Init, new JsonObject
             {
                 ["directory"] = open.Session,
                 ["purpose"] = "seeing what an action gets that takes long",
@@ -345,7 +345,7 @@ internal sealed partial class ActionLimitTests
                 ["idleMinutes"] = 10,
             });
 
-            _ = await CallOkAsync(client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
+            _ = await CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
 
             return open;
         }
@@ -356,11 +356,21 @@ internal sealed partial class ActionLimitTests
         }
     }
 
-    private sealed class OpenPage(ScratchDirectory scratch, RawStdioClient client, string session) : IAsyncDisposable
+    private sealed class OpenPage : IAsyncDisposable
     {
-        public RawStdioClient Client { get; } = client;
+        private ScratchDirectory? _scratch;
+        private RawStdioClient? _client;
 
-        public string Session { get; } = session;
+        public RawStdioClient Client => _client!;
+
+        public string Session => Path.Combine(_scratch!.Path, "session");
+
+        /// <summary>Starts the published program in a folder of its own.</summary>
+        public async Task StartAsync(string label)
+        {
+            _scratch = await ScratchDirectory.CreateAsync(label);
+            _client = await RawStdioClient.StartAsync(PublishedSlice.Executable, PublishedSlice.Mcp, _scratch.Path, PublishedSlice.InheritedEnvironment());
+        }
 
         public JsonObject With(JsonObject arguments)
         {
@@ -376,8 +386,12 @@ internal sealed partial class ActionLimitTests
 
         public async ValueTask DisposeAsync()
         {
-            await Client.DisposeAsync();
-            scratch.Dispose();
+            if (_client is not null)
+            {
+                await _client.DisposeAsync();
+            }
+
+            _scratch?.Dispose();
         }
     }
 }
