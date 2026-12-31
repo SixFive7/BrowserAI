@@ -868,10 +868,13 @@ internal sealed partial class RelayTests
         }
     }
 
-    /// <summary>Reads the two frames a call that had waited is passed on as: how long it waited, and then the call.</summary>
+    /// <summary>
+    /// Reads the two frames a call that had waited is passed on as: how long it waited, and right behind it the call. A
+    /// report of activity may stand before them.
+    /// </summary>
     private static async Task PassedOnAfterWaitingAsync(FakeBackground background, string call, TimeSpan waited)
     {
-        var said = await background.NextAsync();
+        var said = await NextAboutCallsAsync(background);
         var id = JsonNode.Parse(call)!["id"]!.ToJsonString();
 
         await Assert.That(said.Method).IsEqualTo("browserai/waited").Because(said.Text);
