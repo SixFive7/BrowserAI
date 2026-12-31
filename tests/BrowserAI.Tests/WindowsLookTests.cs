@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -204,7 +203,8 @@ internal sealed partial class WindowsLookTests
 
         var directory = Path.Combine(scratch.Path, "session");
 
-        _ = await CallOkAsync(client, SessionToolSurface.Init, new JsonObject
+        // The waits for what the page asks of the site last longer than the usual idle time.
+        var opened = await LongIdle.OpenAsync((tool, arguments) => CallAsync(client, tool, arguments), SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = directory,
             ["purpose"] = "the session whose page the suite asks what it reads of this PC",
@@ -212,8 +212,9 @@ internal sealed partial class WindowsLookTests
             ["headed"] = false,
             ["transcript"] = false,
             ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
         });
+
+        await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
 
         _ = await CallOkAsync(client, "browser_navigate", In(directory, new JsonObject { ["url"] = site.Url("look") }));
 
@@ -293,22 +294,11 @@ internal sealed partial class WindowsLookTests
     /// </summary>
     private static async Task<(string? Sent, Dictionary<string, string> Read)> ReadAsync(LoopbackSite site)
     {
-        var waited = Stopwatch.StartNew();
+        await WaitUntilAsync(() => site.Requests.Any(request => request.Name == "read"), "the page never said what it read", TestDefaults.BrowserHang);
 
-        while (true)
-        {
-            if (site.Requests.FirstOrDefault(request => request.Name == "read").Headers is { } headers)
-            {
-                return (headers.GetValueOrDefault("Sec-CH-Prefers-Color-Scheme"), JsonSerializer.Deserialize<Dictionary<string, string>>(headers["x-look"])!);
-            }
+        var headers = site.Requests.First(request => request.Name == "read").Headers;
 
-            if (waited.Elapsed > TestDefaults.BrowserHang)
-            {
-                throw new TimeoutException("the page never said what it read");
-            }
-
-            await Task.Delay(25);
-        }
+        return (headers.GetValueOrDefault("Sec-CH-Prefers-Color-Scheme"), JsonSerializer.Deserialize<Dictionary<string, string>>(headers["x-look"])!);
     }
 
     /// <summary>A browser tool's arguments with the session and the reason that every one takes.</summary>

@@ -535,21 +535,18 @@ internal sealed partial class SaturationTests
         List<JobMember> recorded,
         TimeSpan patience)
     {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var alive = recorded;
 
-        while (true)
-        {
-            var alive = recorded
-                .Where(member => ProcessIdentity.IsAlive(member.ProcessId, member.CreatedFileTime))
-                .ToList();
-
-            if (alive.Count is 0 || waited.Elapsed > patience)
+        _ = await WaitForAsync(
+            () =>
             {
-                return alive;
-            }
+                // One that has gone stays gone, so only the rest is asked again.
+                alive = [.. alive.Where(member => ProcessIdentity.IsAlive(member.ProcessId, member.CreatedFileTime))];
+                return alive.Count is 0;
+            },
+            patience);
 
-            await Task.Delay(250);
-        }
+        return alive;
     }
 
     /// <summary>
@@ -638,18 +635,14 @@ internal sealed partial class SaturationTests
             {
                 _ = await client.InitializeAsync(SliceRun.OfferedProtocolVersion);
 
-                var init = await client.RoundTripAsync("tools/call", new JsonObject
+                // Every session has to be open when the last peer is through, which takes long on a busy PC.
+                var init = await LongIdle.OpenAsync(callAsync, SessionToolSurface.Init, new JsonObject
                 {
-                    ["name"] = SessionToolSurface.Init,
-                    ["arguments"] = new JsonObject
-                    {
-                        ["directory"] = Session,
-                        ["purpose"] = $"saturation peer {index.ToString(CultureInfo.InvariantCulture)}",
-                        ["headed"] = false,
-                        ["transcript"] = false,
-                        ["captureNetwork"] = false,
-                        ["idleMinutes"] = 10,
-                    },
+                    ["directory"] = Session,
+                    ["purpose"] = $"saturation peer {index.ToString(CultureInfo.InvariantCulture)}",
+                    ["headed"] = false,
+                    ["transcript"] = false,
+                    ["captureNetwork"] = false,
                 });
 
                 report = report with { InitText = LinesOf(init) };
@@ -680,10 +673,13 @@ internal sealed partial class SaturationTests
                         ["arguments"] = new JsonObject { ["session"] = Session, ["why"] = "the suite exercising this call" },
                     });
 
-                    var resumed = await client.RoundTripAsync("tools/call", new JsonObject
+                    var resumed = await LongIdle.OpenAsync(callAsync, SessionToolSurface.Resume, new JsonObject
                     {
-                        ["name"] = SessionToolSurface.Resume,
-                        ["arguments"] = new JsonObject { ["directory"] = Session, ["why"] = "the suite resuming after its own close", ["headed"] = false, ["transcript"] = false, ["captureNetwork"] = false, ["idleMinutes"] = 10 },
+                        ["directory"] = Session,
+                        ["why"] = "the suite resuming after its own close",
+                        ["headed"] = false,
+                        ["transcript"] = false,
+                        ["captureNetwork"] = false,
                     });
 
                     if ((bool?)resumed["isError"] is true)
@@ -719,6 +715,8 @@ internal sealed partial class SaturationTests
                     Failure = $"{failure.GetType().Name}: {failure.Message}{Environment.NewLine}--- its stderr ---{Environment.NewLine}{client.StandardErrorSoFar()}",
                 };
             }
+
+            Task<JsonObject> callAsync(string tool, JsonObject arguments) => CallAsync(client, tool, arguments);
         }
 
         /// <summary>

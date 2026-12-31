@@ -86,7 +86,7 @@ internal sealed partial class WebMcpLaunchTests
 
         var directory = Path.Combine(sessions.Root, "real-webmcp");
 
-        var opened = await CallAsync(rig, SessionToolSurface.Init, new JsonObject
+        var opened = await LongIdle.OpenAsync((tool, arguments) => CallAsync(rig, tool, arguments), SessionToolSurface.Init, new JsonObject
         {
             ["directory"] = directory,
             ["purpose"] = "a session whose browser's features the suite reads",
@@ -94,7 +94,6 @@ internal sealed partial class WebMcpLaunchTests
             ["headed"] = false,
             ["transcript"] = false,
             ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
         });
 
         await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
