@@ -42,6 +42,7 @@ CloseBoundsTests 3
 CloseOrderingTests 32
 CloseReasonTests 19
 CloseWithoutAServerTests 3
+CoalescableTimerTests 1
 CodexStateTests 2
 CompiledInFilesTests 2
 ConfigRoundTripTests 7
@@ -83,7 +84,7 @@ HeadedUserAgentTests 14
 HeadlessBinaryTests 2
 HigherPackTests 8
 HomeBrowserTests 2
-HomeTests 13
+HomeTests 14
 HostEnvironmentTests 7
 HouseRuleTests 73
 IdleCountdownTests 9
@@ -188,7 +189,7 @@ ServerRegistryResidueTests 5
 SessionClaimTests 18
 SessionCloseTests 22
 SessionDestroyTests 9
-SessionEndWindowTests 2
+SessionEndWindowTests 3
 SessionHostTests 31
 SessionIndexTests 25
 SessionListTests 12

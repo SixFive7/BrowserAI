@@ -785,7 +785,10 @@ internal sealed class PagePatienceTests
         openings.Last().SetResult("http://127.0.0.1:1/first");
         await Assert.That(await WaitForAsync(() => rig.Clock.TimersCreated > ended)).IsTrue();
 
-        // The clock stands still for this request: a moving one could drop the opening before a slow request gets there.
+        // The tab comes back at the last moment that it can, which is long after the second that the page told it to wait. The
+        // clock stands still for the request: a moving one could drop the opening before a slow request gets there.
+        rig.Clock.Advance(ProcessBounds.PageOpeningKept - TimeSpan.FromTicks(ManualClock.OneTick));
+
         var opened = await followAsync();
 
         await Assert.That(opened.Status).IsEqualTo(303).Because("a slow opening would otherwise start again at every request and never be shown");

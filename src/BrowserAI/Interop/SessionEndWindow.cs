@@ -59,6 +59,7 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
     private static SessionEndWindow? _current;
 
     private readonly Func<SessionEndNotice, Task> _notice;
+    private readonly TimeProvider _clock;
     private readonly Thread _thread;
     private readonly TaskCompletionSource _created = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _left = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -71,9 +72,10 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
 
     private bool _leaveAsked;
 
-    private SessionEndWindow(Func<SessionEndNotice, Task> notice)
+    private SessionEndWindow(Func<SessionEndNotice, Task> notice, TimeProvider clock)
     {
         _notice = notice;
+        _clock = clock;
         _thread = new Thread(Pump)
         {
             IsBackground = true,
@@ -88,14 +90,15 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
     /// <param name="notice">
     /// What to do when Windows says something. The window procedure waits for it, so it must finish quickly.
     /// </param>
+    /// <param name="clock">What <see cref="LeaveBound"/> is counted on, or <see langword="null"/> for the PC's own.</param>
     /// <returns>The window. Disposing it destroys the window and ends its thread.</returns>
     /// <exception cref="Win32Exception">The class or the window could not be created.</exception>
     /// <exception cref="InvalidOperationException">The process already has one.</exception>
-    public static async Task<SessionEndWindow> CreateAsync(Func<SessionEndNotice, Task> notice)
+    public static async Task<SessionEndWindow> CreateAsync(Func<SessionEndNotice, Task> notice, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(notice);
 
-        var window = new SessionEndWindow(notice);
+        var window = new SessionEndWindow(notice, clock ?? TimeProvider.System);
 
         if (Interlocked.CompareExchange(ref _current, window, null) is not null)
         {
@@ -132,7 +135,7 @@ internal sealed partial class SessionEndWindow : IAsyncDisposable
 
         try
         {
-            await _left.Task.WaitAsync(LeaveBound).ConfigureAwait(false);
+            await _left.Task.WaitAsync(LeaveBound, _clock).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

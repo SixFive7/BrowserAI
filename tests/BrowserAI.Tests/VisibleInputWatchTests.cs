@@ -401,8 +401,8 @@ internal sealed class VisibleInputWatchTests
         await Assert.That(attempts).IsEqualTo(2);
     }
 
-    /// <summary>The check runs every two seconds, the first time after two as well, and Windows may run it up to a second late.</summary>
-    /// <remarks><see cref="SessionTimes"/> says why each number is what it is.</remarks>
+    /// <summary>The check asks its timer for a firing every two seconds, and lets Windows run it up to a second late.</summary>
+    /// <remarks><see cref="SessionTimes"/> says why each number is what it is, and <see cref="CoalescableTimerTests"/> what Windows is given.</remarks>
     [Test]
     public async Task TheShippedCheckIsEveryTwoSecondsWithASecondOfRoom()
     {
@@ -413,9 +413,6 @@ internal sealed class VisibleInputWatchTests
 
         await Assert.That(timers.Last.Interval).IsEqualTo(TimeSpan.FromSeconds(2));
         await Assert.That(timers.Last.Tolerance).IsEqualTo(TimeSpan.FromSeconds(1));
-
-        // Two seconds from now in units of 100 ns, and the rest in milliseconds.
-        await Assert.That(CoalescableTimer.ForWindows(timers.Last.Interval, timers.Last.Tolerance)).IsEqualTo((-20_000_000L, 2_000, 1_000u));
     }
 
     /// <summary>Windows answers the product's read of the last input.</summary>

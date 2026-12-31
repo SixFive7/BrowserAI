@@ -346,11 +346,9 @@ internal sealed class HomeTests
         {
             var prepared = updated.Page.PrepareAsync();
 
-            await Assert.That(await WaitForAsync(() =>
-            {
-                updated.Clock.Advance(ProcessBounds.PageReadPatience);
-                return prepared.IsCompleted;
-            })).IsTrue().Because("the background answers nobody before this returns");
+            // The background answers nobody before this returns. So it returns after its patience, not later, and without a fault.
+            updated.Clock.Advance(ProcessBounds.PageReadPatience);
+            await prepared.WaitAsync(TestDefaults.InProcessHang);
 
             var stopped = updated.Page.DisposeAsync().AsTask();
 
@@ -422,30 +420,38 @@ internal sealed class HomeTests
     /// <remarks>
     /// BrowserAI waits for a reader no longer than <see cref="SessionTimes.RenameBudget"/>, by a clock that no test sets.
     /// When the test's own reader was there for longer, the PC stood still, and a notice that was not written says
-    /// nothing. So the test then runs once more, from the start.
+    /// nothing. The log tells of that write, and the test then runs again from the start. Any other failure is one.
     /// </remarks>
-    private static async Task<ScratchDirectory> WhileTheRecordIsReadAsync(string label, Func<PageRig, string, FileStream, Task> act)
+    /// <param name="label">What the data root is named after.</param>
+    /// <param name="act">The test. It gets the background's page, the record and the reader, which it lets go of.</param>
+    /// <param name="budget">How long the reader has to have been there. Only the test of this helper gives another time than BrowserAI's.</param>
+    private static async Task<ScratchDirectory> WhileTheRecordIsReadAsync(string label, Func<PageRig, string, FileStream, Task> act, TimeSpan? budget = null)
     {
-        for (var again = false; ; again = true)
+        var held = budget ?? SessionTimes.RenameBudget;
+        var began = Stopwatch.StartNew();
+
+        while (true)
         {
             var scratch = await ScratchDirectory.CreateAsync(label);
             var record = Path.Combine(scratch.Path, UpdateNoticeFile.FileName);
 
             await File.WriteAllTextAsync(record, "8.0.0 seen\n");
 
-            var read = Stopwatch.StartNew();
+            using var logs = new CapturingLoggerProvider();
+            var read = new Stopwatch();
 
             try
             {
-                await using var updated = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
+                await using var updated = await PageRig.CreateAsync(logs: logs, occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
                 await using var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
 
+                read.Start();
                 await act(updated, record, reader);
                 return scratch;
             }
-            catch (AssertionException) when (!again && read.Elapsed > SessionTimes.RenameBudget)
+            catch (AssertionException) when (notWritten() && read.Elapsed > held && began.Elapsed < TestDefaults.InProcessHang)
             {
-                Patience.AskedAgain("a notice whose record the test itself was reading", SessionTimes.RenameBudget);
+                Patience.AskedAgain("a notice whose record the test itself was reading", held);
                 scratch.Dispose();
             }
             catch
@@ -453,7 +459,34 @@ internal sealed class HomeTests
                 scratch.Dispose();
                 throw;
             }
+
+            bool notWritten() => logs.Records.Any(static record => record.EventId.Id is 7022);
         }
+    }
+
+    /// <summary>
+    /// A wrong answer in a test that holds the record is a failure, however long the PC took. Only a write that BrowserAI
+    /// gave up is a reason to run such a test again.
+    /// </summary>
+    [Test]
+    public async Task AWrongAnswerWhileTheRecordIsReadFailsTheTestAtOnce()
+    {
+        var runs = 0;
+
+        _ = await Assert.That(async () =>
+        {
+            using var scratch = await WhileTheRecordIsReadAsync(
+                "notice-wrong-answer",
+                async (_, _, reader) =>
+                {
+                    runs++;
+                    await reader.DisposeAsync();
+                    await Assert.That(runs).IsEqualTo(0);
+                },
+                budget: TimeSpan.Zero);
+        }).Throws<AssertionException>();
+
+        await Assert.That(runs).IsEqualTo(1);
     }
 
     [Test]

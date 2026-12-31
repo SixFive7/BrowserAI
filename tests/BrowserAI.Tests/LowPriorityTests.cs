@@ -165,14 +165,14 @@ internal sealed class LowPriorityTests
         // False when the bound was over at the first look or at the second, which then says nothing about the list.
         async Task<bool> gaveWayWithinTheBoundAsync(int attempt)
         {
-            // From before its start, so the server itself runs for less.
-            var started = Stopwatch.StartNew();
-
             await using var relay = await RelayAsync(scratch.Path, pipe, $"relay-{attempt.ToString(CultureInfo.InvariantCulture)}", listsTools: false);
             var server = relay.ServerId();
+
+            // From the server's own start. The process that starts it can take a busy PC longer than the whole bound.
+            var started = ProcessIdentity.CreationTimeOf(server);
             var before = PriorityProbe.Read(server)?.ToString();
 
-            if (started.Elapsed >= RelayConstants.FirstListBound)
+            if (runs() >= RelayConstants.FirstListBound)
             {
                 return false;
             }
@@ -182,7 +182,9 @@ internal sealed class LowPriorityTests
             _ = await relay.Client.RoundTripAsync("tools/list", new JsonObject());
 
             await Assert.That(await OnceItIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
-            return started.Elapsed < RelayConstants.FirstListBound;
+            return runs() < RelayConstants.FirstListBound;
+
+            TimeSpan runs() => TimeSpan.FromTicks(DateTime.UtcNow.ToFileTimeUtc() - started);
         }
     }
 

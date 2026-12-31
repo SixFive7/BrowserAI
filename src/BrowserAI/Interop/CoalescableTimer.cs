@@ -56,9 +56,13 @@ internal sealed partial class CoalescableTimer : IDisposable
     /// <param name="tick">What it calls, on a thread-pool thread. It must not throw.</param>
     /// <returns>The timer, which the caller disposes to stop it.</returns>
     /// <exception cref="Win32Exception">Windows would not create or set the timer.</exception>
-    public static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick)
+    public static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick) => Start(period, tolerance, tick, SetOnWindows);
+
+    /// <summary>The same with what sets the timer. Only a test gives another one, to read what Windows is given.</summary>
+    internal static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick, Func<SafeWaitHandle, long, int, uint, bool> set)
     {
         ArgumentNullException.ThrowIfNull(tick);
+        ArgumentNullException.ThrowIfNull(set);
         ArgumentOutOfRangeException.ThrowIfLessThan(period, ProcessBounds.ShortestTimerPeriod);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(period, TimeSpan.FromMilliseconds(int.MaxValue));
         ArgumentOutOfRangeException.ThrowIfLessThan(tolerance, TimeSpan.Zero);
@@ -77,9 +81,10 @@ internal sealed partial class CoalescableTimer : IDisposable
 
         var timer = new TimerHandle(handle);
 
-        var (due, every, late) = ForWindows(period, tolerance);
+        // Negative means relative, in units of 100 ns.
+        var due = -period.Ticks;
 
-        if (!SetWaitableTimerEx(handle, in due, every, nint.Zero, nint.Zero, nint.Zero, late))
+        if (!set(handle, due, (int)period.TotalMilliseconds, (uint)tolerance.TotalMilliseconds))
         {
             var error = Marshal.GetLastPInvokeError();
 
@@ -99,12 +104,8 @@ internal sealed partial class CoalescableTimer : IDisposable
         }
     }
 
-    /// <summary>The numbers that Windows gets. Separate, because a busy PC runs every firing late, so a test cannot tell from the firings when the first was due.</summary>
-    /// <returns>When it first fires, how often after that in milliseconds, and how many milliseconds late it may.</returns>
-    internal static (long Due, int Every, uint Late) ForWindows(TimeSpan period, TimeSpan tolerance) =>
-
-        // Negative means from now on, in units of 100 ns.
-        (-period.Ticks, (int)period.TotalMilliseconds, (uint)tolerance.TotalMilliseconds);
+    private static bool SetOnWindows(SafeWaitHandle timer, long due, int period, uint tolerance) =>
+        SetWaitableTimerEx(timer, in due, period, nint.Zero, nint.Zero, nint.Zero, tolerance);
 
     /// <summary>Stops the timer: no call starts after this returns, and the handle is closed.</summary>
     public void Dispose()
