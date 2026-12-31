@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 
@@ -21,9 +20,13 @@ internal static class TextRecord
     /// A refusal is tried again for <see cref="SessionTimes.TextRecordPatience"/>. A move into place, a virus scanner
     /// and a backup each hold a file for a moment, and without the wait a switch that is on would count as off then.
     /// </remarks>
-    public static async Task<(string? Text, string? Unreadable)> ReadAsync(string path)
+    /// <param name="path">The file.</param>
+    /// <param name="clock">What that patience is counted on, or <see langword="null"/> for the PC's clock.</param>
+    public static async Task<(string? Text, string? Unreadable)> ReadAsync(string path, TimeProvider? clock = null)
     {
-        var clock = Stopwatch.StartNew();
+        clock ??= TimeProvider.System;
+
+        var began = clock.GetTimestamp();
         var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
         while (true)
@@ -36,7 +39,7 @@ internal static class TextRecord
             {
                 return default;
             }
-            catch (Exception held) when (held is UnauthorizedAccessException or IOException { IsSharingViolation: true } && clock.Elapsed < SessionTimes.TextRecordPatience)
+            catch (Exception held) when (held is UnauthorizedAccessException or IOException { IsSharingViolation: true } && clock.GetElapsedTime(began) < SessionTimes.TextRecordPatience)
             {
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
@@ -44,7 +47,7 @@ internal static class TextRecord
                 return (null, failure.Message);
             }
 
-            await Task.Delay(delay).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(delay), clock).ConfigureAwait(false);
             delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
         }
     }

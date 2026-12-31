@@ -287,12 +287,14 @@ internal sealed partial class FirefoxSessionTests
         await Assert.That(AskedAgain.IsUpstreamsActionTimeout(timedOut)).IsTrue()
             .Because($"a screenshot of a browser that does not run should be answered with upstream's own action timeout, which the front-door arm asks again after; it was {AskedAgain.SaidIn(timedOut, heldFor)}");
 
-        // Asked for again with the browser running: whole.
-        var again = Stopwatch.StartNew();
-        var whole = await client.EnvelopeAsync("tools/call", screenshot.DeepClone());
-        var tookAgain = again.Elapsed;
+        // Asked for again with the browser running: whole. A browser that has just been let go can need longer than
+        // upstream's 5 seconds on a busy PC, so only another answer than upstream's own timeout counts.
+        var again = await AskedAgain.WhileUpstreamsTimeRunsOutAsync(
+            "browser_take_screenshot",
+            () => client.EnvelopeAsync("tools/call", screenshot.DeepClone()));
+        var whole = again.Envelope;
 
-        await Assert.That((bool?)whole["result"]?["isError"]).IsNotEqualTo(true).Because(AskedAgain.SaidIn(whole, tookAgain));
+        await Assert.That((bool?)whole["result"]?["isError"]).IsNotEqualTo(true).Because(again.Said);
 
         var artifact = SliceRun.ArtifactPathIn(whole, Path.Combine(session, SessionLayout.OutputFolderName));
 

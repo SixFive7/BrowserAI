@@ -203,6 +203,8 @@ internal sealed class OwnCodeSwitchTests
 
         await setting.SwitchAsync(on: true);
 
+        // The read's patience cannot run out before the file is let go, because this clock stands still until then.
+        var clock = new ManualClock();
         Task<OwnCodeReading> read;
 
         if (how is "held")
@@ -210,7 +212,7 @@ internal sealed class OwnCodeSwitchTests
             await using (new FileStream(setting.Where, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous))
             {
                 // The first try is made before this returns, so it has met the holder.
-                read = setting.ReadAsync();
+                read = setting.ReadAsync(clock);
             }
         }
         else
@@ -222,12 +224,13 @@ internal sealed class OwnCodeSwitchTests
             rights.AddAccessRule(nobodyReads);
             file.SetAccessControl(rights);
 
-            read = setting.ReadAsync();
+            read = setting.ReadAsync(clock);
 
             _ = rights.RemoveAccessRule(nobodyReads);
             file.SetAccessControl(rights);
         }
 
+        await clock.AdvanceUntilAsync(read, TimeSpan.FromMilliseconds(SessionTimes.RenameRetryLongestDelayMilliseconds));
         await Assert.That(await read).IsEqualTo(new OwnCodeReading(On: true, Unread: null));
     }
 

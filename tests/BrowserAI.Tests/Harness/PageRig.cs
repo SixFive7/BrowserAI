@@ -32,9 +32,10 @@ internal sealed class PageRig : IAsyncDisposable
         Func<PageRig, TraceViewers>? traces = null,
         Func<TimeZoneInfo>? zone = null,
         Func<PageRig, TraceEntry, Task<string?>>? opensTrace = null,
-        bool prepared = true)
+        bool prepared = true,
+        TimeSpan? stopBound = null)
     {
-        var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces, zone, opensTrace);
+        var rig = new PageRig(await ScratchDirectory.CreateAsync("page-rig"), logs, registration, occasion, holds, changelog, install, installed, facts, memory, releases, traces, zone, opensTrace, stopBound);
 
         // The background prepares the page before it hands out any tab, so the rig does too, unless a test does it.
         await (prepared ? rig.Page.PrepareAsync() : Task.CompletedTask);
@@ -55,7 +56,8 @@ internal sealed class PageRig : IAsyncDisposable
         IReadOnlyList<ChangelogSection>? releases = null,
         Func<PageRig, TraceViewers>? traces = null,
         Func<TimeZoneInfo>? zone = null,
-        Func<PageRig, TraceEntry, Task<string?>>? opensTrace = null)
+        Func<PageRig, TraceEntry, Task<string?>>? opensTrace = null,
+        TimeSpan? stopBound = null)
     {
         _scratch = scratch;
         Registration = registration ?? new FakeRegistration();
@@ -97,6 +99,7 @@ internal sealed class PageRig : IAsyncDisposable
             Traces = (traces ?? NoViewer)(this),
             OpensTrace = opensTrace is null ? null : trace => opensTrace(this, trace),
             Zone = zone ?? LocalZone.Read,
+            StopBound = stopBound ?? ProcessBounds.PageListenerStopBound,
         };
     }
 

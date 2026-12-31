@@ -88,18 +88,20 @@ internal sealed partial class PageListener : IAsyncDisposable
     private readonly IPageRoutes _routes;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
+    private readonly TimeSpan _stopBound;
     private readonly Lock _refusing = new();
     private PageGate? _gate;
 
     /// <summary>When the last line about a refused request was written, and how many have been refused since.</summary>
     private (long Said, int Unsaid)? _refusals;
 
-    private PageListener(WebApplication application, IPageRoutes routes, TimeProvider clock, ILogger logger)
+    private PageListener(WebApplication application, IPageRoutes routes, TimeProvider clock, ILogger logger, TimeSpan stopBound)
     {
         _application = application;
         _routes = routes;
         _clock = clock;
         _logger = logger;
+        _stopBound = stopBound;
     }
 
     public PageGate Gate => _gate ?? throw new InvalidOperationException("The listener has not started.");
@@ -119,7 +121,11 @@ internal sealed partial class PageListener : IAsyncDisposable
     /// It goes with the port alone: on another port no kept address can lead here, so the listener takes a
     /// new name.
     /// </param>
-    public static async Task<PageListener> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, int preferredPort = 0, string? itsName = null)
+    /// <param name="stopBound">
+    /// How long the open connections get to end when the listener stops, in real time whatever
+    /// <paramref name="clock"/> says, or <see langword="null"/> for <see cref="ProcessBounds.PageListenerStopBound"/>.
+    /// </param>
+    public static async Task<PageListener> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, int preferredPort = 0, string? itsName = null, TimeSpan? stopBound = null)
     {
         ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(clock);
@@ -155,7 +161,7 @@ internal sealed partial class PageListener : IAsyncDisposable
             options.Listen(IPAddress.Loopback, preferredPort, listen => listen.Protocols = HttpProtocols.Http1);
         });
 
-        PageListener? listener = new(builder.Build(), routes, clock, logger);
+        PageListener? listener = new(builder.Build(), routes, clock, logger, stopBound ?? ProcessBounds.PageListenerStopBound);
 
         try
         {
@@ -218,7 +224,7 @@ internal sealed partial class PageListener : IAsyncDisposable
     {
         try
         {
-            using var bounded = new CancellationTokenSource(ProcessBounds.PageListenerStopBound);
+            using var bounded = new CancellationTokenSource(_stopBound);
             await _application.StopAsync(bounded.Token).ConfigureAwait(false);
         }
         finally

@@ -135,6 +135,9 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
 
     internal required TraceViewers Traces { get; init; }
 
+    /// <summary>How long the open tabs get to end when the page stops. Only a test sets it.</summary>
+    internal TimeSpan StopBound { get; init; } = ProcessBounds.PageListenerStopBound;
+
     /// <summary>Opens a trace and gives its address. Only a test sets it; the product uses <see cref="TraceViewers.AddressOfAsync"/>.</summary>
     internal Func<TraceEntry, Task<string?>>? OpensTrace { get; init; }
 
@@ -294,7 +297,7 @@ internal sealed partial class PageService : IPageRoutes, IAsyncDisposable
         var recall = await RecallAsync().ConfigureAwait(false);
 
 #pragma warning disable CA2000 // The service keeps the listener it takes and stops it; the finally stops one it does not take.
-        var started = await ServedPage.StartAsync(this, _clock, _logger, recall).ConfigureAwait(false);
+        var started = await ServedPage.StartAsync(this, _clock, _logger, recall, StopBound).ConfigureAwait(false);
 #pragma warning restore CA2000
         var taken = false;
 

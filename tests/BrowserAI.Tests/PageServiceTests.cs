@@ -490,6 +490,9 @@ internal sealed class PageServiceTests
         string firstName;
         string kept;
 
+        // Between two listeners the port is nobody's, and a port that Windows picked can go to any other program then.
+        await memory.WriteAsync(APortWindowsDoesNotHandOut(), 0, PageGate.NewName());
+
         await using (var rig = await PageRig.CreateAsync(memory: memory))
         {
             var first = await rig.HandOutAsync();
@@ -570,6 +573,34 @@ internal sealed class PageServiceTests
         await Assert.That(moved.Gate.Name).IsNotEqualTo(firstName);
         await Assert.That((await memory.ReadAsync()).Name).IsEqualTo(moved.Gate.Name);
         await Assert.That(logs.Logged($"last port, {port}, is taken")).IsTrue();
+    }
+
+    /// <summary>
+    /// A port that is free now and that only a program which names it gets: a program that lets Windows pick is given
+    /// one from 49152 up, unless somebody changed that range on this PC.
+    /// </summary>
+    private static int APortWindowsDoesNotHandOut()
+    {
+        while (true)
+        {
+            var port = System.Security.Cryptography.RandomNumberGenerator.GetInt32(20_000, 40_000);
+
+            using var asked = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp)
+            {
+                ExclusiveAddressUse = true,
+            };
+
+            try
+            {
+                asked.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
+
+                return port;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                // Somebody has this one, or Windows keeps it back.
+            }
+        }
     }
 
     /// <summary>
@@ -804,7 +835,8 @@ internal sealed class PageServiceTests
     {
         const string Why = "BrowserAI's background has stopped, so this page has stopped.";
 
-        await using var rig = await PageRig.CreateAsync();
+        // The bound cuts what has not ended yet, and 32 goodbyes over a busy thread pool can outlast the product's.
+        await using var rig = await PageRig.CreateAsync(stopBound: TestDefaults.InProcessHang);
 
         var address = await rig.HandOutAsync();
         var tabs = new List<RawEventStream>();

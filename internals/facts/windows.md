@@ -250,6 +250,12 @@ Unless the socket asks for exclusive use, a second program of the same user can 
 - **Relied on by:** `PageListener`, `PageListenerRecall`
 - **Check again:** `PageListenerTests.NothingElseOfThisAccountCanTakeTheListenersAddress` and `PageServiceTests.TheListenerStaysUpWhileTheBackgroundRunsAndARestartTakesItsLastPortAgain`.
 
+### Windows picks a port from 49152 and up
+A program that names no port gets one from there, and so does every connection that goes out. A port in that range that nobody holds can go to another program at any moment. An administrator can move the range.
+- **Holds for:** build 26300
+- **Relied on by:** `PageServiceTests.TheListenerStaysUpWhileTheBackgroundRunsAndARestartTakesItsLastPortAgain`, which stops a listener and wants its port back, and so takes one below the range
+- **Check again:** `netsh int ipv4 show dynamicport tcp`.
+
 ### Letting go of a WebSocket read resets the connection
 What was sent last is then lost. So the page's stream sends its goodbye and waits for the browser's before it stops reading.
 - **Holds for:** .NET 11.0.1, seen in BrowserAI and read in the source

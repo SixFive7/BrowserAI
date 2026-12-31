@@ -203,17 +203,19 @@ internal sealed class HeadedUserAgentTests
         var logger = loggers.CreateLogger("ua-together");
         var standIn = await ProbeImage.CopyIntoAsync(Path.Combine(scratch.Path, "chromium", "chrome-win64"));
 
-        // Each launch joins before the first ask can end.
         var launches = Enumerable.Range(0, 3)
-            .Select(_ => HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TimeSpan.FromMilliseconds(500)))
+            .Select(_ => HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TestDefaults.ProcessHang))
             .ToArray();
+
+        // Each launch has joined by now, and the one ask ends only when this is there: an answer that is no user agent.
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(standIn)!, "answer.txt"), string.Empty);
 
         foreach (var launch in launches)
         {
             await Assert.That(await launch).IsNull();
         }
 
-        await Assert.That(log.Records.Count(record => record.Message.Contains("did not finish in", StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(log.Records.Count(record => record.Message.Contains("could not read one from its answer", StringComparison.Ordinal))).IsEqualTo(1);
         await Assert.That(log.Records.Count(record => record.Message.Contains("this launch waited for it", StringComparison.Ordinal))).IsEqualTo(2);
     }
 

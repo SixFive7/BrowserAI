@@ -106,7 +106,7 @@ internal sealed partial class LiveSession
 
         try
         {
-            await ended.WaitAsync(SessionTimes.ChildShutdown).ConfigureAwait(false);
+            await ended.WaitAsync(SessionTimes.ChildShutdown, _clock).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

@@ -49,9 +49,10 @@ internal sealed class OwnCodeSwitch(string path)
     }
 
     /// <summary>Reads the switch. Never throws for a file that is missing, held or damaged.</summary>
-    public async Task<OwnCodeReading> ReadAsync()
+    /// <param name="clock">What the wait for a program that holds the file is counted on, or <see langword="null"/> for the PC's clock.</param>
+    public async Task<OwnCodeReading> ReadAsync(TimeProvider? clock = null)
     {
-        var (text, unreadable) = await TextRecord.ReadAsync(path).ConfigureAwait(false);
+        var (text, unreadable) = await TextRecord.ReadAsync(path, clock).ConfigureAwait(false);
 
         return text?.Trim() switch
         {

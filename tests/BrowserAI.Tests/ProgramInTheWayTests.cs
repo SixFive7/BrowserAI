@@ -258,15 +258,22 @@ internal sealed class ProgramInTheWayTests
             await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(seen ? Session : null);
             await Assert.That(OtherThanChecks(rig)).IsEmpty();
 
-            rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+            // A look that does not answer makes one timer, that of its bound.
+            var bounds = rig.Clock.TimersCreated;
+
+            await LookAgainAsync(rig, () => rig.Clock.TimersCreated > bounds);
         }
 
         // The disk answers again.
         rig.Folder.Session = Session;
         rig.Folder.NeverAnswers = false;
         rig.Clock.Advance(UpdateBudgets.InstallFolderLookBound);
-        await WaitUntilAsync(() => rig.Log.Records.Count(static record => record.EventId.Id is 79) == UpdateBudgets.UnfinishedLooks + 3, "the last look was not given up");
-        rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+        await WaitUntilAsync(
+            () => rig.Log.Records.Count(static record => record.EventId.Id is 79) == UpdateBudgets.UnfinishedLooks + 3 && updates.ReadCountdown().InTheWay is not null,
+            "the last look was not given up");
+
+        // What was in the way counts until the next look, so a session is there only once that look found it.
+        await LookAgainAsync(rig, () => updates.ReadCountdown().InTheWay?.Session is not null);
 
         await Assert.That(updates.ReadCountdown().InTheWay?.Session).IsEqualTo(Session);
         await Assert.That(OtherThanChecks(rig)).IsEmpty();
@@ -330,6 +337,24 @@ internal sealed class ProgramInTheWayTests
         await Assert.That(rig.Folder.Looks).IsEqualTo(2);
         await Assert.That(rig.EventsStartingWith("ask")).IsEmpty();
         await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+    }
+
+    /// <summary>Moves the clock to the next look, and runs what is due until that look was made.</summary>
+    /// <remarks>
+    /// The thread of the pool that gave the last look up asks for the next one, and it can do that after the clock
+    /// has moved. What it asks for is then due at once, and runs only when the clock is moved again.
+    /// </remarks>
+    private static async Task LookAgainAsync(BackgroundUpdateRig rig, Func<bool> looked)
+    {
+        rig.Clock.Advance(UpdateBudgets.InstallFolderLookAgain);
+
+        await WaitUntilAsync(
+            () =>
+            {
+                rig.Settle();
+                return looked();
+            },
+            "the next look was never made");
     }
 
     /// <summary>A rig with a package an earlier run downloaded, which its source still offers.</summary>

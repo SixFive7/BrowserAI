@@ -1652,6 +1652,7 @@ internal sealed class SessionLockTests
         await (await SessionLock.TryAcquireAsync(path, Request("the guard the hold is for"), NullLogger.Instance)).Acquired!.DisposeAsync();
 
         var holder = LockFileHolder.ForThisProcess();
+        var pause = TimeSpan.FromMilliseconds(SessionTimes.RenameRetryLongestDelayMilliseconds);
 
         // The guard is written first, because only a probe between the write and the hold is in the way.
         // One that was opened before the rename shares Delete, so the rename succeeds and leaves it on a
@@ -1670,27 +1671,25 @@ internal sealed class SessionLockTests
                 using var refused = new FileStream(path.LockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
             });
 
-            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            // The first try is made before this returns, and its clock stands still, so its budget lasts until the
+            // handle is closed.
+            var shortWait = new ManualClock();
+            var take = RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path.LockFile), shortWait);
 
-            var take = Task.Run(async () =>
-            {
-                entered.SetResult();
-                return await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path.LockFile));
-            });
+            // It has met the handle a second time once it waits again.
+            shortWait.Advance(pause);
+            await WaitUntilAsync(() => shortWait.TimersCreated > 1 || take.IsCompleted, "the hold neither tried again nor answered");
 
-            await entered.Task;
-
-            var blocked = await FirstOfAsync(take);
-
-            await Assert.That(blocked).IsNotEqualTo((Task)take).Because(
+            await Assert.That(take.IsCompleted).IsFalse().Because(
                 "the hold taken after this process's own write must wait a transient handle out rather than answer it: "
                 + "under the per-directory gate nothing else can own the file, so a sharing violation is a peer looking, "
                 + "and answering it hands the directory to whichever contender arrives next");
 
             // Closed here and not on a timer, so that nothing depends on the speed of the machine.
             await transient.DisposeAsync();
+            await shortWait.AdvanceUntilAsync(take, pause);
 
-            using var held = await take.WaitAsync(TestDefaults.InProcessHang);
+            using var held = await take;
             await Assert.That(LockFile.Probe(path.LockFile).State).IsEqualTo(Storage.LockFileState.Held);
         }
         finally
@@ -1704,7 +1703,6 @@ internal sealed class SessionLockTests
         await Assert.That(RenameWindow.Budget).IsEqualTo(TimeSpan.FromSeconds(30));
 
         var clock = new ManualClock();
-        var pause = TimeSpan.FromMilliseconds(SessionTimes.RenameRetryLongestDelayMilliseconds);
 
         var waiting = RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => LockFile.Hold(path.LockFile), clock);
 

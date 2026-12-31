@@ -15,10 +15,10 @@ internal sealed class ServedPage : IAsyncDisposable
     /// <summary>The timer of the watch, which runs for as long as the listener is up.</summary>
     public ITimer? HoldsWatch { get; set; }
 
-    public static async Task<ServedPage> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, PageListenerRecall recall) => new()
+    public static async Task<ServedPage> StartAsync(IPageRoutes routes, TimeProvider clock, ILogger logger, PageListenerRecall recall, TimeSpan stopBound) => new()
     {
         Tabs = new PageTabs(recall.Tab),
-        Listener = await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name).ConfigureAwait(false),
+        Listener = await PageListener.StartAsync(routes, clock, logger, recall.Port ?? 0, recall.Name, stopBound).ConfigureAwait(false),
     };
 
     public async ValueTask DisposeAsync()
