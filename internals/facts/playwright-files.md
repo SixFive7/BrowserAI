@@ -75,6 +75,7 @@ A video without a file name is `.mp4` in Chromium and `.webm` in Firefox. Chromi
 - It opens a trace that is not a ZIP file only under the name `<trace>.json`. That file does not exist: the server answers the name with a list, `{"entries":[{"name","path"}]}`, of the trace and the files in the folders beside it.
 - Its service worker keeps what it read under the whole address, so each opening gets a new address.
 - Its own requests, passed on by that worker, say `Sec-Fetch-Dest: empty` in Chromium where a tab's opening says `document`. Firefox calls an opening that came through the page's own reload `cross-site`. The gate lets both through.
+- It opens at the last action that ended in an error, and at the last action when none did.
 - It shows an empty `data:` page in a frame where an action has no picture, so its content policy has to allow `frame-src data:`.
 - It replays the recorded page in a frame of its own origin, so a trace is served on a port of its own and never on the port of BrowserAI's page.
 

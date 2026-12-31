@@ -640,7 +640,11 @@ internal sealed class TraceViewerTests
             // The viewer's frame starts on a blank page of its own, which the policy lets it show.
             await Assert.That(await callAsync("browser_console_messages", new JsonObject { ["level"] = "error" })).DoesNotContain("frame-src");
 
-            // The page itself, replayed in the viewer's frame as the last action left it.
+            // The viewer opens at the last action with an error, and a click whose time ran out is one. The last click is
+            // the one that did its work.
+            _ = await readAsync("() => [...document.querySelectorAll('.tree-view-entry')].findLast(entry => entry.textContent.includes('Click')).click()");
+
+            // The page itself, replayed in the viewer's frame as that click left it.
             _ = await readAsync("() => [...document.querySelectorAll('[role=tab]')].find(tab => tab.textContent.trim() === 'After').click()");
 
             const string Replayed = "() => 'replayed: ' + [...document.querySelectorAll('iframe')].map(frame => frame.contentDocument?.querySelector('h1')?.textContent + ' ' + frame.contentDocument?.querySelector('button')?.textContent).join(', ')";
