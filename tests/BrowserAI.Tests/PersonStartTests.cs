@@ -10,6 +10,7 @@ using BrowserAI.Interop;
 using BrowserAI.Page;
 using BrowserAI.Page.Start;
 using BrowserAI.Registration;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
@@ -933,6 +934,7 @@ internal sealed class PersonStartTests
         using var logs = new CapturingLoggerProvider();
 
         var clock = new ManualClock();
+        var began = clock.GetTimestamp();
         var told = new ConcurrentQueue<string>();
         var looks = 0;
         var tasks = new ScriptedLogonTasks();
@@ -968,14 +970,43 @@ internal sealed class PersonStartTests
 
         await Assert.That(string.Join(" | ", told)).IsEqualTo(Box);
 
-        clock.Advance(updaterRuns ? PersonStart.DefaultUpdaterBound : PersonStart.DefaultStartBound);
+        var bound = updaterRuns ? PersonStart.DefaultUpdaterBound : PersonStart.DefaultStartBound;
+
+        clock.Advance(bound);
         await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
 
         await Assert.That(await opening).IsNull();
+        await Assert.That(clock.GetElapsedTime(began)).IsLessThan(PageStart.HandOutBound + bound + TimeSpan.FromSeconds(1)).Because("each wait ends at its own limit");
         await Assert.That(told.Count).IsEqualTo(2).Because(string.Join(" | ", told));
         await Assert.That(told.Last()).StartsWith("BrowserAI could not open its page: ");
         await Assert.That(logs.Records.Count(record => record.EventId.Id is 6114)).IsEqualTo(1);
         await Assert.That(tasks.Events.Count).IsEqualTo(updaterRuns ? 0 : 1);
+    }
+
+    /// <summary>
+    /// On a very busy PC a background can need minutes to open its pipe. The start waits for it for as long as a relay calls
+    /// such a background still starting, and opens the page.
+    /// </summary>
+    [Test]
+    public async Task ABackgroundThatIsSlowToOpenItsPipeIsWaitedForAsLongAsARelayCallsItStarting()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-slow-pipe");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var tasks = new ScriptedLogonTasks();
+
+        tasks.Registered[TaskName] = "the suite's task";
+
+        var opening = OpenAsync(scratch.Settings(tasks) with { Clock = clock, StartBound = PersonStart.DefaultStartBound }, page: null, logs);
+
+        await UntilAsync(clock, () => !tasks.Events.IsEmpty, "the task was never asked");
+        clock.Advance(RelayConstants.HangBound - TimeSpan.FromSeconds(1));
+
+        await using var background = await BackgroundServerRig.StartAsync(scratch.PipeName);
+
+        await UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval);
+        await Assert.That(await opening).IsEqualTo(FakeBackgroundVerbs.DefaultAddress).Because(string.Join(Environment.NewLine, logs.Records.Select(record => record.Message)));
     }
 
     /// <summary>
