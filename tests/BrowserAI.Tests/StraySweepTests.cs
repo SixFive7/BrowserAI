@@ -197,7 +197,8 @@ internal sealed partial class StraySweepTests
     /// <remarks>
     /// A process told to end is not gone until its disk requests are done, and can have its files
     /// open until then, so a session resumed in between could meet the browser in its profile. The
-    /// stand-in for the browser is held at its end by a debugger (<see cref="HeldAtItsEnd"/>).
+    /// stand-in for the browser is held at its end by a debugger (<see cref="HeldAtItsEnd"/>), and
+    /// somebody else tries to take the directory all that time.
     /// </remarks>
     [Test]
     [NotInParallel(SweepGroup)]
@@ -213,7 +214,11 @@ internal sealed partial class StraySweepTests
         var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
         var ending = held.IsEndingAsync();
         var refusals = new GuardRefusals();
-        var pass = SweepAsync();
+
+        using var log = new CapturingLoggerProvider();
+
+        var swept = Stopwatch.StartNew();
+        var pass = SweepAsync(log.CreateLogger(nameof(StraySweep)));
 
         // A pass spares it when something else has the lock file open for an instant.
         while (await Task.WhenAny(pass, ending) == pass && (await pass).Terminated.Count is 0)
@@ -223,18 +228,42 @@ internal sealed partial class StraySweepTests
             await Assert.That(why).IsEqualTo(refusedTheGuard);
             await Assert.That(await refusals.AnotherPassAsync()).IsTrue().Because(refusals.Account);
 
-            pass = SweepAsync();
+            pass = SweepAsync(log.CreateLogger(nameof(StraySweep)));
         }
 
         await ending;
 
         var letGo = held.LetGoInAMomentAsync();
-        var swept = await pass;
-        var gone = await held.IsGoneAsync();
-        await letGo;
+        var gone = false;
 
-        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(pid);
-        await Assert.That(gone).IsTrue().Because("the pass lets the directory go as it returns, and a resume may take it at once");
+        await WaitUntilAsync(
+            async () =>
+            {
+                var (_, taken) = await SessionLock.TryHoldUnownedAsync(SessionPath.For(session));
+
+                if (taken is null)
+                {
+                    return false;
+                }
+
+                gone = await held.IsGoneAsync();
+                taken.Dispose();
+                return true;
+            },
+            "nobody could take the directory after the pass");
+
+        await letGo;
+        await Assert.That((await pass).Terminated.Select(entry => entry.ProcessId)).Contains(pid);
+
+        // The pass waits for a limited time. When the debugger let go too late for that, the pass says so and is right to let
+        // the directory go.
+        if (!gone && swept.Elapsed >= SessionTimes.ChildTreeEnd && log.Records.Any(static record => record.EventId.Id is 11))
+        {
+            Tests.Harness.Patience.Say($"The pass ran out of its {SessionTimes.ChildTreeEnd.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} s before the browser was let go, so this run did not test what it does until then.");
+            return;
+        }
+
+        await Assert.That(gone).IsTrue().Because("whoever takes the directory next, a resume for instance, must not meet the browser in it");
     }
 
     [Test]
@@ -380,11 +409,11 @@ internal sealed partial class StraySweepTests
         // Opened the way the product does it, so the kernel's sharing rule is what is tested.
         var peer = new FileStream(held, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
 
-        // The files were just written, and a virus scanner that has one open counts as its holder.
-        await (await TestFiles.OpenAloneAsync(stale, FileAccess.Read)).DisposeAsync();
-
         try
         {
+            // The files were just written, and a virus scanner that has one open counts as its holder.
+            await TestFiles.WaitUntilOthersLetGoAsync(stale);
+
             var result = await new StraySweep([], index: null, NullLogger.Instance, profileLockImages: null, paths.RootAppDir).RunAsync(GatePatience);
 
             await Assert.That(result.Outcome).IsEqualTo(StraySweepOutcome.Ran);
@@ -706,7 +735,10 @@ internal sealed partial class StraySweepTests
         await Assert.That(failure.Message).Contains("--- the machine at that instant ---");
     }
 
-    /// <summary>Entries written while the index is being swept are not lost.</summary>
+    /// <summary>
+    /// Entries written while the index is being swept are not lost: in a race of many writes and sweeps, and in the one order
+    /// that a race may not meet, where a session is new between the sweep's walk and what it removes.
+    /// </summary>
     [Test]
     public async Task EntriesWrittenWhileTheIndexIsBeingSweptAreNeverLost()
     {
@@ -748,31 +780,39 @@ internal sealed partial class StraySweepTests
             }
         });
 
-        await WaitUntilAsync(() => Volatile.Read(ref passes) is not 0 || writer.IsCompleted, "the writer never wrote every entry once");
-
-        if (writer.IsCompleted)
+        try
         {
-            // It writes until it is stopped, so it failed, and this throws what it failed with.
-            await writer;
+            await WaitUntilAsync(() => Volatile.Read(ref passes) is not 0 || writer.IsCompleted, "the writer never wrote every entry once");
+
+            // The round of writes that runs now began before the first sweep. The one after it begins and ends beside them.
+            var beside = Volatile.Read(ref passes) + 2;
+            var waited = Stopwatch.StartNew();
+
+            for (var sweeps = 0; sweeps < 25 || (Volatile.Read(ref passes) < beside && !writer.IsCompleted && waited.Elapsed < TestDefaults.InProcessHang); sweeps++)
+            {
+                var swept = await index.SweepAsync();
+
+                // A live session's entry is never removable.
+                await Assert.That(swept.Removed.Where(entry => live.Any(session => string.Equals(session.IndexKey, entry.Key, StringComparison.OrdinalIgnoreCase)))).IsEmpty();
+            }
+
+            await Assert.That(Volatile.Read(ref passes)).IsGreaterThanOrEqualTo(beside);
+        }
+        finally
+        {
+            // Also when an assertion failed, or it would write into a folder that is being removed. What it failed with itself
+            // is thrown here.
+            await stop.CancelAsync();
+            await writer.WaitAsync(TestDefaults.InProcessHang);
         }
 
-        var sweeps = 0;
+        var walked = await index.FollowAsync();
+        var late = SessionPath.For(await NewSessionDirectoryAsync(scratch, "new-meanwhile"));
 
-        while (sweeps < 25)
-        {
-            var swept = await index.SweepAsync();
-            sweeps++;
+        await index.RecordUntilKnownAsync(late);
+        _ = await index.RemoveWhatLeadsNowhereAsync(walked);
 
-            // A live session's entry is never removable.
-            await Assert.That(swept.Removed.Where(entry => live.Any(session => string.Equals(session.IndexKey, entry.Key, StringComparison.OrdinalIgnoreCase)))).IsEmpty();
-        }
-
-        await stop.CancelAsync();
-        await writer.WaitAsync(TestDefaults.InProcessHang);
-
-        // Writes did land while sweeps were running.
-        await Assert.That(passes).IsGreaterThan(0);
-        await Assert.That(writer.IsCompleted).IsTrue();
+        await Assert.That(index.Knows(late)).IsTrue();
 
         var followed = await index.FollowAsync();
 
