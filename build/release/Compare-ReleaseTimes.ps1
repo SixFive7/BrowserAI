@@ -23,8 +23,9 @@
 .PARAMETER Version
     The version that is released.
 
-.PARAMETER Ended
-    When each run that counts had ended, as the record of the green runs has it.
+.PARAMETER Files
+    The names of the files that the runs that count have kept their times in, as the
+    record of the green runs has them. A run that is there without one is not compared.
 
 .PARAMETER Times
     The folder with the times of the runs.
@@ -39,7 +40,7 @@
 param(
     [Parameter(Mandatory)] [string] $Commit,
     [Parameter(Mandatory)] [semver] $Version,
-    [Parameter(Mandatory)] [string[]] $Ended,
+    [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Files,
     [Parameter(Mandatory)] [string] $Times,
     [Parameter(Mandatory)] [string] $Archive
 )
@@ -68,13 +69,9 @@ function Get-Best([string[]] $Path) {
 
 function Get-Seconds([double] $Milliseconds) { return ($Milliseconds / 1000).ToString('0.#', [cultureinfo]::InvariantCulture) + ' s' }
 
-# A file has the moment in its name at which the first test of its run began, and a run is recorded once it
-# is over. One run at a time is on the PC, so the last file from before that record is the run's own.
-$files = @(if (Test-Path -LiteralPath $Times -PathType Container) { Get-ChildItem -LiteralPath $Times -File -Filter "*-$Commit-release.tsv" | Sort-Object -Property Name })
-$runs = @(-split $Ended | ForEach-Object {
-        $over = $_ -creplace '[-:]', ''
-        $files | Where-Object { [string]::CompareOrdinal($_.Name, 0, $over, 0, $over.Length) -le 0 } | Select-Object -Last 1
-    } | ForEach-Object FullName | Sort-Object -Unique)
+# Only what the runs name themselves. The folder also has the times of runs that failed or had another pack.
+$runs = @(-split $Files | Where-Object { $_ -clike "*-$Commit-release.tsv" } | ForEach-Object { Join-Path $Times $_ } |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Sort-Object -Unique)
 if ($runs.Count -eq 0) {
     Write-Output "The times of this release were not compared: no run of commit $Commit that counts has left any in '$Times'."
     return

@@ -163,8 +163,9 @@ Every run writes a block about itself to `.work/suite-coverage.txt`, and the scr
 | `asked again` | `nothing` | What the tests asked a second time because a limit of the program ran out, how often, and which limit. A user meets that limit too |
 | `longest waits` | seconds | The five longest waits: what a test waited for, where in the code and in which test |
 | `grew most` | seconds | The ten tests that took longer than in the best of the earlier full runs. How much slower the whole run was is left out first |
+| `times kept` | a file name | The file in `.work/suite/times` with the times of this run. Only for reading. The row is not there when the run could not write one |
 
-**No run is red because of the last three.** A test is red for a wrong result, a missing one or a hang, and never because it was slow: that says as much about the PC as about the program. So the slowness is written down, and the scripts print these rows at the end of a green run as well. Read them after a change that could cost time. The times of each full run are in `.work/suite/times`.
+**No run is red because of `asked again`, `longest waits` and `grew most`.** A test is red for a wrong result, a missing one or a hang, and never because it was slow: that says as much about the PC as about the program. So the slowness is written down, and the scripts print these rows at the end of a green run as well. Read them after a change that could cost time. The times of each full run are in `.work/suite/times`.
 
 `UNREAD` in any other row means that no test of the run asked for it, as in a quick check or a run with a filter.
 

@@ -146,7 +146,7 @@ A release run is stricter than an ordinary one. Anything that would be skipped f
 - the changelog and the drift check carry the same day;
 - the tests, the published program and the packed program were all built as that version, and both programs carry this very changelog.
 
-Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell, its counts and the digest of each of the three files to publish in `Releases`, and step 7 counts them before it pushes. A second pack makes another program, also of the same commit, and needs six runs of its own. No test sees whether anybody really looked at the dependencies.
+Each green run gets a line in `.work/suite/release-runs.txt`, with its commit, its shell, its counts, the digest of each of the three files to publish in `Releases` and the name of the file with the times of its tests, and step 7 counts them before it pushes. A second pack makes another program, also of the same commit, and needs six runs of its own. No test sees whether anybody really looked at the dependencies.
 
 ## 6. Get the owner's go
 

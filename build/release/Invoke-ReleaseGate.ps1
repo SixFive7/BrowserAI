@@ -17,9 +17,9 @@
     a run that changed something of this user's install leaves the next one a changed PC
     to test on.
 
-    Each green run gets a line in .work/suite/release-runs.txt, with its commit and the
-    package that lay in Releases, which build/release/Test-ReleaseRuns.ps1 counts before
-    a release is pushed.
+    Each green run gets a line in .work/suite/release-runs.txt, with its commit, the
+    package that lay in Releases and the name of the file with the times of its tests,
+    which build/release/Test-ReleaseRuns.ps1 counts before a release is pushed.
 
     internals/releasing.md says when it runs and internals/testing.md how.
 
@@ -161,12 +161,15 @@ function Add-GreenRun([string] $Commit, [string] $Package, [string] $Tag, [strin
         Write-Host "run $Tag does not count for the release: the package, the installer and the feed were not all in Releases when it started"
         return
     }
+    # The run says itself which file has the times of its tests. One that could not keep them says none.
+    $kept = Select-String -LiteralPath $coverage -Pattern '^  times kept +(\S+\.tsv)\s*$' -CaseSensitive | Select-Object -Last 1
+    $times = if ($kept) { " times $($kept.Matches[0].Groups[1].Value)" }
     $at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
     $record = Join-Path $root '.work' 'suite' 'release-runs.txt'
     # On a line of its own, also behind one that was never finished: only whole lines count.
     $end = if ([System.IO.File]::Exists($record) -and [System.IO.File]::ReadAllText($record) -notmatch '(^|\n)\z') { "`r`n" }
     # A line that cannot be written stops the gate, where Add-Content would let it go on.
-    [System.IO.File]::AppendAllText($record, "$end$Commit PowerShell $Tag $at $said package $Package`r`n")
+    [System.IO.File]::AppendAllText($record, "$end$Commit PowerShell $Tag $at $said package $Package$times`r`n")
 }
 
 # The clearance and the coverage block; see Invoke-OrdinaryGate.ps1.

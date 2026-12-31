@@ -162,7 +162,7 @@ internal sealed class GateDriverTests
 
     /// <summary>
     /// The push counts whole lines, so a green run stands on a line of its own also behind one that was never finished,
-    /// and a finished line gets no empty one behind it.
+    /// and a finished line gets no empty one behind it. A run that could not keep the times of its tests names no file.
     /// </summary>
     [Test]
     [Property("Ring", "Scripts")]
@@ -182,8 +182,10 @@ internal sealed class GateDriverTests
         await File.WriteAllTextAsync(record, Unfinished);
         await File.WriteAllTextAsync(tree.PathOf("document.txt"), GreenSummary);
 
+        tree.Coverage = tree.Coverage!.Replace(GateTree.TimesKept + "\n", string.Empty, StringComparison.Ordinal);
+
         var (_, exit, said) = await tree.RunAsync([$"{(tree.Bash ? "cat" : "type")} {tree.Quoted(tree.PathOf("document.txt"))}"]);
-        var first = tree.OneGreenRun("total 3 failed 0 skipped 0");
+        var first = tree.OneGreenRun("total 3 failed 0 skipped 0", keptItsTimes: false);
         var second = first.Replace(tree.RunTag, $"{tree.Prefix}-2", StringComparison.Ordinal);
 
         await Assert.That(exit).IsEqualTo(0).Because(said);
@@ -696,6 +698,9 @@ internal sealed class GateDriverTests
             Patience.Row(SuiteTimes.Title, "+3 s  StandIn.Grew, 5 s and at best 1 s"),
         ];
 
+        /// <summary>The row of that block that names the file with the times of its tests, as the real one has it.</summary>
+        public static readonly string TimesKept = Patience.Row(SuiteTimes.KeptTitle, TimesOfThisRun);
+
         /// <summary>The block <see cref="LeaveAnOlderCoverageBlockAsync"/> leaves.</summary>
         public const string CoverageOfAnEarlierRun = "the coverage block of an earlier run";
 
@@ -707,6 +712,9 @@ internal sealed class GateDriverTests
 
         /// <summary>The commit that the stand-in <c>git</c> answers.</summary>
         private const string Commit = "0123456789abcdef0123456789abcdef01234567";
+
+        /// <summary>The file that the stand-in run says it kept its times in.</summary>
+        private const string TimesOfThisRun = $"20260102T030405Z-{Commit}{SuiteTimes.OfARelease}.tsv";
 
         private static readonly Driver[] Drivers =
         [
@@ -774,7 +782,8 @@ internal sealed class GateDriverTests
         public string? Coverage { get; set; } =
             CoverageOfThisRun + "\n"
             + SuiteFilter.RowFor(new SuiteFilterReading(Taken: true, SessionContextPopulated: true, Global: null, Session: null), isReleaseRun: false) + "\n"
-            + string.Join('\n', WhatWasSlow) + "\n";
+            + string.Join('\n', WhatWasSlow) + "\n"
+            + TimesKept + "\n";
 
         /// <summary>
         /// The snapshots that differ from the clean one, by their names. One that is <see langword="null"/> is not
@@ -877,8 +886,10 @@ internal sealed class GateDriverTests
         }
 
         /// <summary>What <see cref="GreenRunsAsync"/> gives after one green run, which is nothing for an ordinary half.</summary>
-        public string OneGreenRun(string counts) =>
-            _driver.Release ? $"{Commit} {(Bash ? "GitBash" : "PowerShell")} {RunTag} <time> {counts} package {ReleaseRunsTests.Digest(Package)}" : string.Empty;
+        /// <param name="counts">The counts of the run.</param>
+        /// <param name="keptItsTimes">Whether the run named a file with the times of its tests.</param>
+        public string OneGreenRun(string counts, bool keptItsTimes = true) =>
+            _driver.Release ? $"{Commit} {(Bash ? "GitBash" : "PowerShell")} {RunTag} <time> {counts} package {ReleaseRunsTests.Digest(Package)}{(keptItsTimes ? $" times {TimesOfThisRun}" : string.Empty)}" : string.Empty;
 
         /// <inheritdoc />
         public void Dispose()

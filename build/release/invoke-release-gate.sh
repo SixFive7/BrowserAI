@@ -13,9 +13,9 @@
 # run that changed something of this user's install leaves the next one a changed PC to
 # test on.
 #
-# Each green run gets a line in .work/suite/release-runs.txt, with its commit and the
-# package that lay in Releases, which build/release/Test-ReleaseRuns.ps1 counts before a
-# release is pushed.
+# Each green run gets a line in .work/suite/release-runs.txt, with its commit, the package
+# that lay in Releases and the name of the file with the times of its tests, which
+# build/release/Test-ReleaseRuns.ps1 counts before a release is pushed.
 #
 # internals/releasing.md says when it runs and internals/testing.md how.
 #
@@ -72,7 +72,7 @@ count_of() { # <count> <log>
 # nothing was skipped, and every file of a release was there. Of any other it says that it
 # does not count. It fails when the line could not be written.
 add_green_run() { # <commit> <package> <tag> <log>
-  local failed skipped said end='' record=.work/suite/release-runs.txt
+  local failed skipped said times end='' record=.work/suite/release-runs.txt
   failed=$(count_of failed "$4")
   skipped=$(count_of skipped "$4")
   said="total $(count_of total "$4") failed $failed skipped $skipped"
@@ -84,9 +84,11 @@ add_green_run() { # <commit> <package> <tag> <log>
     echo "run $3 does not count for the release: the package, the installer and the feed were not all in Releases when it started"
     return
   fi
+  # The run says itself which file has the times of its tests. One that could not keep them says none.
+  times=$(tr -d '\r' < .work/suite-coverage.txt | sed -n 's/^  times kept  *\([^ ]*\.tsv\) *$/\1/p' | tail -n 1)
   # On a line of its own, also behind one that was never finished: only whole lines count.
   if [ -s "$record" ] && [ "$(tail -c 1 "$record" | wc -l)" -eq 0 ]; then end=$'\n'; fi
-  echo "$end$1 GitBash $3 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said package $2" >> "$record"
+  echo "$end$1 GitBash $3 $(date -u +%Y-%m-%dT%H:%M:%SZ) $said package $2${times:+ times $times}" >> "$record"
 }
 
 # One reading of this PC into .work/clearance/<tag>.txt. It fails when the reading was not

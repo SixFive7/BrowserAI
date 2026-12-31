@@ -27,6 +27,10 @@ internal static class SuiteTimes
     /// <summary>The rows' label in the coverage block.</summary>
     public const string Title = "grew most";
 
+    /// <summary>The label of the row with the name of this run's file. A run that could not write one has no such row.</summary>
+    /// <remarks>A release gate copies the name into its record of the run, so that a release is compared by the runs that count.</remarks>
+    public const string KeptTitle = "times kept";
+
     /// <summary>What the name of a release run's file ends with.</summary>
     public const string OfARelease = "-release";
 
@@ -71,10 +75,12 @@ internal static class SuiteTimes
 
             var start = times.Min(static time => time.Start).UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
-            // Moved into place, so that no other run reads half of it.
-            await TextRecord.WriteAsync(Path.Combine(folder, $"{start}-{commit}{(isReleaseRun ? OfARelease : string.Empty)}.tsv"), Write(times));
+            var name = $"{start}-{commit}{(isReleaseRun ? OfARelease : string.Empty)}.tsv";
 
-            return Render(Longest(times), earlier);
+            // Moved into place, so that no other run reads half of it.
+            await TextRecord.WriteAsync(Path.Combine(folder, name), Write(times));
+
+            return $"{Render(Longest(times), earlier)}\n{Patience.Row(KeptTitle, name)}";
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {

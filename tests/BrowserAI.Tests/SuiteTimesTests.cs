@@ -88,10 +88,13 @@ internal sealed class SuiteTimesTests
         await Assert.That(second).IsEqualTo(string.Join(
             '\n',
             "  grew most           this run took 2.00 times the best of 1 earlier, which the rows below leave out",
-            "  grew most           +1.5 s  A.Two, 3.5 s and at best 1 s"));
+            "  grew most           +1.5 s  A.Two, 3.5 s and at best 1 s",
+            "  times kept          20260102T040405Z-abc-release.tsv"));
         await Assert.That(File.Exists(Path.Combine(folder, "20260102T040405Z-abc-release.tsv"))).IsTrue();
 
-        await Assert.That(await SuiteTimes.KeepAsync(folder, [], "abc", isReleaseRun: false)).Contains("no test of this run passed");
+        var nothing = await SuiteTimes.KeepAsync(folder, [], "abc", isReleaseRun: false);
+
+        await Assert.That(nothing).Contains("no test of this run passed").And.DoesNotContain(SuiteTimes.KeptTitle);
     }
 
     /// <summary>A folder that cannot be made costs the run its rows and nothing else.</summary>
@@ -105,7 +108,7 @@ internal sealed class SuiteTimesTests
         await File.WriteAllTextAsync(file, "a file where the folder belongs");
 
         await Assert.That(await SuiteTimes.KeepAsync(file, [new("A.One", DateTimeOffset.UnixEpoch, 1)], "abc", isReleaseRun: false))
-            .StartsWith("  grew most           not compared: ");
+            .StartsWith("  grew most           not compared: ").And.DoesNotContain(SuiteTimes.KeptTitle);
     }
 
     /// <summary>
@@ -175,18 +178,25 @@ internal sealed class SuiteTimesTests
         await ReleaseRunsTests.WriteAReleaseAsync(releases, "a package");
 
         // Six green runs of an hour each, and before them two that took a twentieth of the time: one of another package of
-        // the same commit, and one that failed, which is in no line.
+        // the same commit, and one that failed, which is in no line. The first green one could not keep its times, so the
+        // last file from before its end is the one of the run that failed.
         var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
         _ = await SuiteTimes.KeepAsync(times, [new("A.One", start.AddHours(-2), 1000)], Released, isReleaseRun: true);
         _ = await SuiteTimes.KeepAsync(times, [new("A.One", start.AddHours(-1), 1000)], Released, isReleaseRun: true);
 
-        var lines = new List<string> { Line("PowerShell", "another-pack", start.AddHours(-1), "another package") };
+        var lines = new List<string> { Line("PowerShell", "another-pack", start.AddHours(-1), "another package", FileOf(start.AddHours(-2))) };
 
         foreach (var (at, shell) in ((string[])["PowerShell", "PowerShell", "PowerShell", "GitBash", "GitBash", "GitBash"]).Index())
         {
-            _ = await SuiteTimes.KeepAsync(times, [new("A.One", start.AddHours(at), 20000)], Released, isReleaseRun: true);
-            lines.Add(Line(shell, $"run-{at.ToString(CultureInfo.InvariantCulture)}", start.AddHours(at + 1).AddSeconds(-1), "a package"));
+            var began = start.AddHours(at);
+
+            if (at > 0)
+            {
+                _ = await SuiteTimes.KeepAsync(times, [new("A.One", began, 20000)], Released, isReleaseRun: true);
+            }
+
+            lines.Add(Line(shell, $"run-{at.ToString(CultureInfo.InvariantCulture)}", began.AddHours(1).AddSeconds(-1), "a package", at > 0 ? FileOf(began) : null));
         }
 
         await File.WriteAllLinesAsync(record, lines);
@@ -197,6 +207,16 @@ internal sealed class SuiteTimesTests
         await Assert.That(counted.StandardOutput).Contains("no earlier release has left any there").Because(counted.Said);
         await Assert.That((await File.ReadAllTextAsync(Path.Combine(releases, "archive", "BrowserAI-9.9.9-times.tsv"))).ReplaceLineEndings("\n"))
             .IsEqualTo("test\tstart\tms\nA.One\t\t20000\n");
+
+        // Six runs that all say of no file that it is theirs are counted, and compared with nothing.
+        await File.WriteAllLinesAsync(record, lines.Select(static line => line.Split(" times ")[0]));
+
+        var unnamed = await countAsync();
+
+        await Assert.That(unnamed.ExitCode).IsEqualTo(0).Because(unnamed.Said);
+        await Assert.That(unnamed.StandardOutput).Contains($"no run of commit {Released} that counts has left any in ").Because(unnamed.Said);
+
+        await File.WriteAllLinesAsync(record, lines);
 
         // A file that another program has open for itself.
         await using var held = new FileStream(Directory.EnumerateFiles(times).Order(StringComparer.Ordinal).Last(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
@@ -211,12 +231,15 @@ internal sealed class SuiteTimesTests
     }
 
     /// <summary>The line of one green run, as a release gate writes it down.</summary>
-    private static string Line(string shell, string run, DateTimeOffset ended, string package) =>
-        $"{Released} {shell} {run} {ended.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)} total 3 failed 0 skipped 0 package {ReleaseRunsTests.Digest(package)}";
+    private static string Line(string shell, string run, DateTimeOffset ended, string package, string? times) =>
+        $"{Released} {shell} {run} {ended.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)} total 3 failed 0 skipped 0 package {ReleaseRunsTests.Digest(package)}{(times is null ? string.Empty : $" times {times}")}";
 
-    /// <summary>Compares the runs that had ended at two moments: the one that began at 03:04:05 and the one an hour later.</summary>
+    /// <summary>The file of a release run of <see cref="Released"/> whose first test began at a moment.</summary>
+    private static string FileOf(DateTimeOffset began) => $"{began.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}-{Released}-release.tsv";
+
+    /// <summary>Compares the runs that began at 03:04:05 and an hour later, and one whose file is not there any more.</summary>
     private static Task<ScriptRun> CompareAsync(string times, string archive, string version, string commit) =>
-        ScriptShell.RunAsync(RepositoryLayout.Script("Compare-ReleaseTimes.ps1"), "-Commit", commit, "-Version", version, "-Ended", "2026-01-02T03:20:00Z 2026-01-02T04:20:00Z", "-Times", times, "-Archive", archive);
+        ScriptShell.RunAsync(RepositoryLayout.Script("Compare-ReleaseTimes.ps1"), "-Commit", commit, "-Version", version, "-Files", $"20260102T030405Z-{Released}-release.tsv 20260102T040405Z-{Released}-release.tsv 20260102T090405Z-{Released}-release.tsv", "-Times", times, "-Archive", archive);
 
     private static Dictionary<string, double> Times(params (string Test, double Milliseconds)[] times) =>
         times.ToDictionary(static time => time.Test, static time => time.Milliseconds, StringComparer.Ordinal);
