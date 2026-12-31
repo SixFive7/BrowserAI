@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Globalization;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
@@ -31,41 +32,90 @@ internal static class ReplacedProgramFolder
     private const string VersionFileName = "sq.version";
 
     /// <summary>
-    /// Moves every session back to the same place in the new folder. What Windows refuses is tried again until the
-    /// patience is over. What stays then is a line in the log, and the hook goes on.
+    /// Moves every session back to the same place in the new folder, or beside it when something is there already. It tries
+    /// once, and what Windows refuses again until the patience is over.
     /// </summary>
-    /// <returns>What the tries after the first took, which is never more than the patience.</returns>
-    public static async Task<TimeSpan> PutSessionsBackAsync(RegistrationIntent intent, string installRoot, TimeSpan patience, ILogger logger)
+    /// <param name="intent">Which hook is running.</param>
+    /// <param name="installRoot">The install.</param>
+    /// <param name="patience">How long it goes on trying.</param>
+    /// <param name="logger">Where each session that is moved is named.</param>
+    /// <param name="index">
+    /// The folder of the list of sessions (<see cref="Hosting.IAppPaths.IndexDirectory"/>), for a session that gets another
+    /// place, or <see langword="null"/> to list none.
+    /// </param>
+    /// <returns>
+    /// What is not back. Another call can still put it back, until the hook ends. One that makes none says it in the log
+    /// (<see cref="SayWhatIsLost"/>).
+    /// </returns>
+    public static async Task<IReadOnlyList<Left>> PutSessionsBackAsync(RegistrationIntent intent, string installRoot, TimeSpan patience, ILogger logger, string? index = null)
     {
-        var left = await FileSystemThread.RunAsync(() => PutBackHere(intent, installRoot, logger)).ConfigureAwait(false);
         var began = Stopwatch.GetTimestamp();
-        var spent = TimeSpan.Zero;
         var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
-        while (left.Exists(static one => one.IsTriedAgain) && spent < patience)
+        while (true)
         {
+            var (left, beside) = await FileSystemThread.RunAsync(() => PutBackHere(intent, installRoot, logger)).ConfigureAwait(false);
+
+            if (index is not null)
+            {
+                foreach (var session in beside)
+                {
+                    await ListAsync(index, session, logger).ConfigureAwait(false);
+                }
+            }
+
+            if (left.Count is 0 || Stopwatch.GetElapsedTime(began) >= patience)
+            {
+                return left;
+            }
+
             await Task.Delay(delay).ConfigureAwait(false);
             delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
-            left = await FileSystemThread.RunAsync(() => PutBackHere(intent, installRoot, logger)).ConfigureAwait(false);
-            spent = Stopwatch.GetElapsedTime(began);
         }
+    }
 
-        foreach (var (place, why, _) in left)
+    /// <summary>Names in the log what is not back when nobody tries it again, because Velopack deletes it after the hook.</summary>
+    public static void SayWhatIsLost(IReadOnlyList<Left> left, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+
+        foreach (var (place, why) in left)
         {
             RegistrationHookLog.NotPutBack(logger, place, why);
         }
-
-        return spent < patience ? spent : patience;
     }
 
-    /// <summary>One try, and what it left behind. Only on the file system's thread.</summary>
-    private static List<Left> PutBackHere(RegistrationIntent intent, string installRoot, ILogger logger)
+    /// <summary>
+    /// Puts a session that has another place than before on the list of sessions, which has only its old place. An agent
+    /// that resumes it there does the same, and nobody would tell the agent where it is.
+    /// </summary>
+    private static async Task ListAsync(string index, string session, ILogger logger)
+    {
+        try
+        {
+            var listed = SessionPath.For(session);
+
+            _ = await FileSystemThread.CreateDirectoryAsync(index).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(index, listed.IndexKey), listed.FullPath).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            RegistrationHookLog.NotListed(logger, session, failure);
+        }
+    }
+
+    /// <summary>
+    /// One try: what it left behind, and the new place of each session that could not have its own. Only on the file
+    /// system's thread.
+    /// </summary>
+    private static (List<Left> Left, List<string> Beside) PutBackHere(RegistrationIntent intent, string installRoot, ILogger logger)
     {
         // An update replaces the program folder, and an installer the whole install folder.
         var isUpdate = intent is RegistrationIntent.Update;
         var replaced = isUpdate ? Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName) : installRoot;
         var aside = isUpdate ? Path.Combine(installRoot, Aside) : Path.GetDirectoryName(installRoot) ?? installRoot;
         var left = new List<Left>();
+        var beside = new List<string>();
         IReadOnlyList<string> found = [];
 
         try
@@ -78,7 +128,7 @@ internal static class ReplacedProgramFolder
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            left.Add(new Left(replaced, failure, IsTriedAgain: true));
+            left.Add(new Left(replaced, failure));
         }
 
         foreach (var old in found)
@@ -93,13 +143,13 @@ internal static class ReplacedProgramFolder
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
                 // It has the name, and what is in it is not known.
-                left.Add(new Left(replaced, failure, IsTriedAgain: true));
+                left.Add(new Left(replaced, failure));
                 continue;
             }
 
             var (sessions, unread) = InstallFolderLook.SessionsUnder(old, CancellationToken.None);
 
-            left.AddRange(unread.Select(one => new Left(placeOf(one.Folder), one.Why, IsTriedAgain: true)));
+            left.AddRange(unread.Select(one => new Left(placeOf(one.Folder), one.Why)));
 
             foreach (var session in sessions)
             {
@@ -108,20 +158,48 @@ internal static class ReplacedProgramFolder
                 try
                 {
                     _ = FileSystemThread.Here.CreateDirectory(Path.GetDirectoryName(place)!);
-                    FileSystemThread.Here.MoveDirectory(session, place);
-                    RegistrationHookLog.SessionPutBack(logger, place);
+
+                    var free = FreeFrom(place);
+
+                    FileSystemThread.Here.MoveDirectory(session, free);
+
+                    if (free == place)
+                    {
+                        RegistrationHookLog.SessionPutBack(logger, place);
+                    }
+                    else
+                    {
+                        RegistrationHookLog.SessionPutBeside(logger, place, free);
+                        beside.Add(free);
+                    }
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
                 {
-                    // A place that the new version has something in stays taken.
-                    left.Add(new Left(place, failure, IsTriedAgain: !Path.Exists(place)));
+                    left.Add(new Left(place, failure));
                 }
             }
 
             string placeOf(string folder) => Path.GetFullPath(Path.GetRelativePath(old, folder), replaced);
         }
 
-        return left;
+        return (left, beside);
+    }
+
+    /// <summary>
+    /// The place itself, or the first name beside it that nothing has: <c>one (2)</c>, <c>one (3)</c>. The new version can
+    /// have a folder of that name, and two old installs can each have a session there, of which nobody can tell which one a
+    /// person wants.
+    /// </summary>
+    private static string FreeFrom(string place)
+    {
+        var free = place;
+
+        for (var next = 2; Path.Exists(free); next++)
+        {
+            free = string.Create(CultureInfo.InvariantCulture, $"{place} ({next})");
+        }
+
+        return free;
     }
 
     /// <summary>
@@ -156,6 +234,5 @@ internal static class ReplacedProgramFolder
     /// <summary>A session that is not back, or a folder that could not be looked at and can hold one.</summary>
     /// <param name="Place">Where it was before the folder was replaced.</param>
     /// <param name="Why">What Windows said.</param>
-    /// <param name="IsTriedAgain">Whether another try can end otherwise.</param>
-    private readonly record struct Left(string Place, Exception Why, bool IsTriedAgain);
+    internal readonly record struct Left(string Place, Exception Why);
 }

@@ -94,6 +94,39 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
     }
 
     /// <inheritdoc />
+    public Task<TaskReport> RegisterMissingAsync(string name, string definition)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(definition);
+
+        return CallAsync($"register '{name}'", folder =>
+        {
+            if (Look(folder, name, user).Other is { } other)
+            {
+                return NotOurs($"register '{name}'", other);
+            }
+
+            try
+            {
+                _ = folder.RegisterTask(
+                    name,
+                    definition,
+                    TaskSchedulerInterop.Create,
+                    default,
+                    default,
+                    TaskSchedulerInterop.InteractiveToken,
+                    default);
+
+                return new TaskReport(TaskChange.Registered, $"The task '{name}' is registered.");
+            }
+            catch (Exception failure) when (failure.HResult == TaskSchedulerInterop.AlreadyExists)
+            {
+                return new TaskReport(TaskChange.Registered, $"The task '{name}' is there already, and is left as it is.");
+            }
+        });
+    }
+
+    /// <inheritdoc />
     /// <remarks>
     /// The look and the change are one call with one <see cref="CallBound"/>, which is all the time
     /// the update hook counts on.
@@ -279,7 +312,7 @@ internal sealed class ScheduledTasks(string? user = null) : ILogonTasks
         }
         catch (TimeoutException)
         {
-            return Failed(what, string.Create(CultureInfo.InvariantCulture, $"the scheduler did not answer within {CallBound.TotalSeconds:F0} s")) with { CanStillCome = true };
+            return Failed(what, string.Create(CultureInfo.InvariantCulture, $"the scheduler did not answer within {CallBound.TotalSeconds:F0} s")) with { CanStillCome = true, UnderWay = call };
         }
     }
 

@@ -476,7 +476,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **An install and a removal are complete also when a virus scanner has `BrowserAI.exe` open.**
   An install that met one at the wrong moment left out the task that starts BrowserAI. The Start Menu then
   asked you to install again, and your AI apps got no browser. A removal could leave BrowserAI in your AI
-  apps, and its task and its data on your PC.
+  apps, and its task and its data on your PC. On a slow or busy PC a removal could leave the task as well. It
+  now waits for Windows and for your AI apps as long as the uninstaller lets it.
 
 - 🐛 **BrowserAI starts by itself also after an install on a slow or busy PC.**
   The installer gives BrowserAI 30 seconds to set itself up. Your AI apps came first, and when they took
@@ -501,8 +502,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   and the update goes on. Nothing is installed before BrowserAI has looked for such a session in the whole
   folder. BrowserAI 2.1.0 does not look yet, so the update to this version takes such a session along and
   puts it back in its place at once. The installer does the same when you run it over the BrowserAI that is
-  there, also to repair one that misses files. Neither can do that in every case, so move a session that you
-  know of out of that folder first.
+  there, also to repair one that misses files. When something else has that place, the session gets a folder
+  beside it, with ` (2)` behind its name. Neither can do that in every case, so move a session that you know
+  of out of that folder first.
 
 - 🐛 **Your data is no longer left half deleted when you remove BrowserAI.**
   With many files the deletion ran out of time, stopped half way, and nobody was told. BrowserAI now puts

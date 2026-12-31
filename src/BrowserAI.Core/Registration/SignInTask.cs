@@ -17,7 +17,8 @@ namespace BrowserAI.Registration;
 /// <param name="Name">The task's name, or <see langword="null"/> when no name could be composed.</param>
 /// <param name="Change">What happened.</param>
 /// <param name="Detail">A sentence for the log.</param>
-internal sealed record SignInTaskReport(string? Name, TaskChange Change, string Detail);
+/// <param name="UnderWay">The call to the Task Scheduler that was not answered in time (<see cref="TaskReport.UnderWay"/>), or <see langword="null"/>.</param>
+internal sealed record SignInTaskReport(string? Name, TaskChange Change, string Detail, Task<TaskReport>? UnderWay = null);
 
 /// <summary>
 /// The per-user logon task that starts the background: what it is called, what it runs, and what
@@ -290,6 +291,59 @@ internal static partial class SignInTask
         return string.IsNullOrWhiteSpace(saved) ? null : saved;
     }
 
+    /// <summary>
+    /// The definition to register a missing task from: the copy that the hooks saved. When there is none, the shipping
+    /// install's own, which is saved again too. <see langword="null"/> when the install is another, because only its
+    /// installer knows what its task has to say.
+    /// </summary>
+    /// <remarks>
+    /// A hook that Velopack ends before its first step for Windows leaves neither the task nor its copy. For a person's
+    /// start only: that one brings back a task that the person deleted as well.
+    /// </remarks>
+    /// <param name="installRoot">The install.</param>
+    /// <param name="appId">The pack id, or <see langword="null"/> to take the saved copy and nothing else.</param>
+    /// <param name="standardRoot">The folder a shipping install has to be in, or <see langword="null"/> for this user's.</param>
+    /// <param name="clock">What the wait for a program that has the copy open is counted on, or <see langword="null"/> for the PC's clock.</param>
+    /// <exception cref="IOException">The copy is there and could not be read now. It can be read later.</exception>
+    public static async Task<string?> DefinitionToRegisterAsync(string installRoot, string? appId = null, string? standardRoot = null, TimeProvider? clock = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
+
+        var copy = Path.Combine(installRoot, SavedDefinitionFileName);
+        var (saved, unreadable) = await TextRecord.ReadAsync(copy, clock).ConfigureAwait(false);
+
+        if (unreadable is not null)
+        {
+            throw new IOException($"The copy of the task that starts BrowserAI, '{copy}', could not be read: {unreadable}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(saved))
+        {
+            return saved;
+        }
+
+        // An uninstall under way takes the copy and the task away, and a task made now would name a program that is gone.
+        if (!StandardLocation.IsShipping(appId)
+            || StandardLocation.Judge(appId, installRoot, standardRoot ?? StandardLocation.InstallRoot) is not null
+            || SettingsRegistration.UninstallUnderWayIn(installRoot))
+        {
+            return null;
+        }
+
+        var definition = DefinitionFor(Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName, RegistrationTarget.AppFileName), NamedPipes.CurrentUserSid(), installRoot);
+
+        try
+        {
+            await TextRecord.WriteAsync(copy, definition, ProcessBounds.SavedTaskPatience).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // The task is what starts BrowserAI. The next start that finds neither makes both again.
+        }
+
+        return definition;
+    }
+
     /// <summary>What one installer hook does to the task: register it, bring it up to date, or remove it.</summary>
     /// <param name="intent">Which hook is running.</param>
     /// <param name="target">The install the hook runs in.</param>
@@ -400,10 +454,37 @@ internal static partial class SignInTask
             return new SignInTaskReport(
                 name,
                 TaskChange.Failed,
-                $"{outcome.Detail} Its saved copy, {SavedDefinitionFileName}, could not be {(removing ? "deleted" : "written")}: {failure.Message}");
+                $"{outcome.Detail} Its saved copy, {SavedDefinitionFileName}, could not be {(removing ? "deleted" : "written")}: {failure.Message}",
+                outcome.UnderWay);
         }
 
-        return new SignInTaskReport(name, outcome.Change, outcome.Detail);
+        return new SignInTaskReport(name, outcome.Change, outcome.Detail, outcome.UnderWay);
+    }
+
+    /// <summary>
+    /// Waits for a call to the Task Scheduler that was not answered in time, and says what came of it. The call is made by a
+    /// thread of this process, so a hook that ends before it asks for nothing: the task of a removed install would stay.
+    /// </summary>
+    /// <param name="report">What the hook did to the task.</param>
+    /// <param name="patience">How long the hook can still wait.</param>
+    /// <param name="clock">What that is counted on.</param>
+    public static async Task<SignInTaskReport?> AnsweredAsync(SignInTaskReport? report, TimeSpan patience, TimeProvider clock)
+    {
+        if (report?.UnderWay is not { } call)
+        {
+            return report;
+        }
+
+        try
+        {
+            var late = await call.WaitAsync(patience, clock).ConfigureAwait(false);
+
+            return report with { Change = late.Change, Detail = $"{report.Detail} It answered later: {late.Detail}", UnderWay = null };
+        }
+        catch (TimeoutException)
+        {
+            return report;
+        }
     }
 }
 

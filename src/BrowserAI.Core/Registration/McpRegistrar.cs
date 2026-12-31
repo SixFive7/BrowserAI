@@ -28,6 +28,9 @@ internal static class McpRegistrar
     /// <summary>The name every app is given, and the prefix of every tool the model sees.</summary>
     public const string ServerName = "browserai";
 
+    /// <summary>The option that tells RegisterAI how long the call of one app may take.</summary>
+    public const string TimeoutOption = "--timeout";
+
     /// <summary>RegisterAI's <c>--timeout</c> where nothing outside BrowserAI limits the wait.</summary>
     public static TimeSpan ToolTimeout { get; } = ProcessBounds.RegisterAiTimeout;
 
@@ -199,7 +202,7 @@ internal static class McpRegistrar
             arguments.AddRange([ApprovalWords.Option, toolApproval]);
         }
 
-        arguments.AddRange(["--timeout", (timeout ?? ToolTimeout).TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)]);
+        arguments.AddRange([TimeoutOption, (timeout ?? ToolTimeout).TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)]);
 
         if (command is { Length: > 0 })
         {

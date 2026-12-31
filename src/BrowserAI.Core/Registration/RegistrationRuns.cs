@@ -30,7 +30,7 @@ internal static class RegistrationRuns
     /// <summary>
     /// What a run is told that has no time left, which only the install hook's budget can cause.
     /// </summary>
-    private const string OutOfTime = "This set-up ran out of time, so BrowserAI's next start does the rest.";
+    internal const string OutOfTime = "This set-up ran out of time, so BrowserAI's next start does the rest.";
 
     /// <summary>What a run is told that may not remove anything, because the settings do not say yet that it has to.</summary>
     private const string NotNoted = "BrowserAI could not write into its settings that it has to be taken out there, so it does that later by itself, at its next start at the latest.";

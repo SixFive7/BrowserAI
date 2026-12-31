@@ -212,6 +212,12 @@ A trigger for any user is refused with 0x80070005. `LogonType` is accepted only 
 - **Relied on by:** `SignInTask.DefinitionFor`
 - **Check again:** `SignInTaskTests.TheRealSchedulerKeepsTheTaskAndRemovesItAgain`.
 
+### `TASK_CREATE` leaves a task that is there as it is, and answers 0x800700B7
+Microsoft does not name that number. `TASK_CREATE_OR_UPDATE` replaces the task, and enables one that a person has disabled when the definition says so. So a missing task is made with the first.
+- **Holds for:** build 26300.10253
+- **Relied on by:** `ScheduledTasks.RegisterMissingAsync`
+- **Check again:** `SignInTaskTests.TheRealSchedulerKeepsTheTaskAndRemovesItAgain`.
+
 ### `IgnoreNew` starts one instance and answers every request with success
 So the answer does not say whether a new background was started; whoever asked reads that from the pipe. A missing task answers 0x80070002 and a disabled one 0x80041326.
 - **Holds for:** build 26300.9550

@@ -180,17 +180,18 @@ internal sealed partial class AppHomes : IEquatable<AppHomes>
     /// <param name="imagePath">The running image, beside which RegisterAI is.</param>
     /// <param name="packId">The pack id the process was installed from, or <see langword="null"/>.</param>
     /// <param name="homes">The folders it uses (<see cref="For"/>).</param>
+    /// <param name="hookLeft">What the hook that runs it has left (<see cref="RegisterAiTool.HookLeft"/>), or <see langword="null"/> outside a hook.</param>
     /// <returns>
     /// RegisterAI as it is for the shipping pack; RegisterAI with the folders in its environment for a
     /// test pack and a build that is not installed; and one that never starts
     /// (<see cref="RefusingRegisterAi"/>) for a test pack without folders, and for folders that cannot be
     /// used or leave out a profile variable.
     /// </returns>
-    public static IRegisterAi ToolFor(string? imagePath, string? packId, AppHomes homes)
+    public static IRegisterAi ToolFor(string? imagePath, string? packId, AppHomes homes, Func<TimeSpan>? hookLeft = null)
     {
         ArgumentNullException.ThrowIfNull(homes);
 
-        var beside = RegisterAiTool.Beside(imagePath);
+        var beside = RegisterAiTool.Beside(imagePath, hookLeft);
 
         if (StandardLocation.IsShipping(packId))
         {
@@ -218,7 +219,7 @@ internal sealed partial class AppHomes : IEquatable<AppHomes>
                 $"this BrowserAI was handed folders for the AI apps' settings and none for {string.Join(", ", missing)} ({Argument}), where an app keeps files of its own, so RegisterAI is not started and no app is read or changed");
         }
 
-        return homes.Any ? new RegisterAiTool(beside.Executable, homes.Folders) : beside;
+        return homes.Any ? new RegisterAiTool(beside.Executable, homes.Folders) { HookLeft = hookLeft } : beside;
     }
 
     /// <inheritdoc/>

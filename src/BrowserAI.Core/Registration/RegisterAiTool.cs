@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
+using System.Globalization;
 using System.Text;
 using BrowserAI.Interop;
 
@@ -52,6 +52,23 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <inheritdoc />
     public string Executable { get; } = executable;
 
+    /// <summary>
+    /// What a hook has left for the run at this moment (<see cref="RegistrationBudget.RunLeftAfter"/>), or
+    /// <see langword="null"/> outside a hook, where a run gets its whole budget from its start on.
+    /// </summary>
+    /// <remarks>
+    /// Seconds can go by before Windows has started the program, on a busy PC. Outside a hook they cost the run nothing: a
+    /// RegisterAI that is stopped before its own limit cannot say which app was slow. In a hook they do, because Velopack
+    /// ends the hook at a fixed moment.
+    /// </remarks>
+    public Func<TimeSpan>? HookLeft { get; init; }
+
+    /// <summary>
+    /// Starts the program: its path, what gives its arguments right before Windows is asked, its folder and its
+    /// environment. The test suite gives its own, to let time go by there.
+    /// </summary>
+    internal Func<string, Func<IReadOnlyList<string>>, string, IReadOnlyDictionary<string, string>, Task<LaunchedProcess>> Start { get; init; } = JobLauncher.StartOutsideAnyJob;
+
     /// <summary>For the test suite: runs between a start and the moment the run is on the list.</summary>
     internal Func<Task>? BeforeListed { get; init; }
 
@@ -77,10 +94,15 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// An image without a folder gives a relative path, which <see cref="RunAsync"/> refuses as not
     /// there, so nothing is looked for in the working directory or on PATH.
     /// </remarks>
-    public static RegisterAiTool Beside(string? imagePath) =>
+    /// <param name="imagePath">The running image.</param>
+    /// <param name="hookLeft">What the hook that runs it has left (<see cref="HookLeft"/>), or <see langword="null"/> outside a hook.</param>
+    public static RegisterAiTool Beside(string? imagePath, Func<TimeSpan>? hookLeft = null) =>
         new(imagePath is { Length: > 0 } && Path.GetDirectoryName(imagePath) is { Length: > 0 } folder
             ? Path.Combine(folder, "payload", FolderName, FileName)
-            : Path.Combine("payload", FolderName, FileName));
+            : Path.Combine("payload", FolderName, FileName))
+        {
+            HookLeft = hookLeft,
+        };
 
     /// <summary>
     /// Where an install's RegisterAI is: the file <see cref="Beside"/> gives for that install's own
@@ -164,7 +186,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         }
 
         LaunchedProcess? process = null;
-        var started = new StrongBox<long>();
+        long started;
         var listing = ListingOf(Executable);
 
         try
@@ -174,7 +196,12 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                 // Outside any job, because what an AI app starts during the run, such as its own updater, has to
                 // keep running after RegisterAI has gone. Not through Process.Start, whose pipes are synchronous,
                 // so that each read would hold a thread for the whole run.
-                process = await StartListedAsync(arguments, block, listing, started).ConfigureAwait(false);
+                process = await StartListedAsync(arguments, block, listing).ConfigureAwait(false);
+                started = Clock.GetTimestamp();
+            }
+            catch (TimeoutException)
+            {
+                return new ToolRun(null, string.Empty, string.Empty, TimedOut: false, "the installer leaves no time for it any more");
             }
             catch (System.ComponentModel.Win32Exception failure)
             {
@@ -189,9 +216,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
             var error = new PipeText(process.StandardError);
             var timedOut = false;
 
-            // What the start took is no longer there for the run: Windows can take seconds over it on a busy PC, and a
-            // hook has no time beyond the budget.
-            if (!await WaitForTheEnd(process, LeftOf(budget, Clock.GetElapsedTime(started.Value))).ConfigureAwait(false))
+            if (!await WaitForTheEnd(process, LeftFor(budget, started)).ConfigureAwait(false))
             {
                 timedOut = true;
 
@@ -201,7 +226,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
             // The wait for the pipes is bounded for the same reason, for both together, and by what is left of
             // the budget: a hook has no time beyond it.
-            using var drain = new CancellationTokenSource(DrainFor(budget, Clock.GetElapsedTime(started.Value)), Clock);
+            using var drain = new CancellationTokenSource(DrainFor(LeftFor(budget, started)), Clock);
             var said = await output.WithinAsync(drain.Token).ConfigureAwait(false);
             var complained = await error.WithinAsync(drain.Token).ConfigureAwait(false);
 
@@ -246,18 +271,13 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <param name="arguments">The command line.</param>
     /// <param name="block">The run's environment.</param>
     /// <param name="listing">The gate of this RegisterAI's file.</param>
-    /// <param name="started">
-    /// Gets what <see cref="Clock"/> reads once the run may start: a wait for another run's start is not
-    /// part of this run's time.
-    /// </param>
-    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, SemaphoreSlim listing, StrongBox<long> started)
+    private async Task<LaunchedProcess> StartListedAsync(IReadOnlyList<string> arguments, Dictionary<string, string> block, SemaphoreSlim listing)
     {
         await listing.WaitAsync().ConfigureAwait(false);
-        started.Value = Clock.GetTimestamp();
 
         try
         {
-            var process = await JobLauncher.StartOutsideAnyJob(Executable, arguments, Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
+            var process = await Start(Executable, () => InTheTimeLeft(arguments), Path.GetDirectoryName(Executable)!, block).ConfigureAwait(false);
 
             if (BeforeListed is { } before)
             {
@@ -274,18 +294,52 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     }
 
     /// <summary>
-    /// How long the two pipes may still be read once the run has ended or was stopped:
-    /// <see cref="ProcessBounds.RegisterAiOutputDrain"/>, or what is left of the budget when that is less.
+    /// The arguments, with a <c>--timeout</c> that ends inside what the hook has left. Whoever made them did not know yet
+    /// how long everything before the start would take.
     /// </summary>
-    internal static TimeSpan DrainFor(TimeSpan budget, TimeSpan elapsed)
+    /// <exception cref="TimeoutException">Nothing is left that a run could use.</exception>
+    private IReadOnlyList<string> InTheTimeLeft(IReadOnlyList<string> arguments)
     {
-        var left = LeftOf(budget, elapsed);
+        if (HookLeft is not { } hook)
+        {
+            return arguments;
+        }
 
-        return left < ProcessBounds.RegisterAiOutputDrain ? left : ProcessBounds.RegisterAiOutputDrain;
+        // Less the two seconds in which RegisterAI stops what it started and answers.
+        var most = Math.Floor((hook() - (ProcessBounds.RegisterAiBudget - ProcessBounds.RegisterAiTimeout)).TotalSeconds);
+
+        if (most < 1)
+        {
+            throw new TimeoutException();
+        }
+
+        List<string> told = [.. arguments];
+        var timeout = told.IndexOf(McpRegistrar.TimeoutOption) + 1;
+
+        // A describe starts no app and is given none.
+        if (timeout > 0 && double.Parse(told[timeout], CultureInfo.InvariantCulture) > most)
+        {
+            told[timeout] = most.ToString("F0", CultureInfo.InvariantCulture);
+        }
+
+        return told;
     }
 
-    /// <summary>What is left of a budget, and never less than nothing.</summary>
-    private static TimeSpan LeftOf(TimeSpan budget, TimeSpan elapsed) => budget > elapsed ? budget - elapsed : TimeSpan.Zero;
+    /// <summary>What a run that has started may still take: of its own budget, and of the hook's time when there is a hook.</summary>
+    private TimeSpan LeftFor(TimeSpan budget, long started)
+    {
+        var elapsed = Clock.GetElapsedTime(started);
+        var left = budget > elapsed ? budget - elapsed : TimeSpan.Zero;
+
+        return HookLeft?.Invoke() is { } hook && hook < left ? hook : left;
+    }
+
+    /// <summary>
+    /// How long the two pipes may still be read once the run has ended or was stopped:
+    /// <see cref="ProcessBounds.RegisterAiOutputDrain"/>, or what the run has left when that is less.
+    /// </summary>
+    internal static TimeSpan DrainFor(TimeSpan left) =>
+        left < ProcessBounds.RegisterAiOutputDrain ? left : ProcessBounds.RegisterAiOutputDrain;
 
     /// <summary>One pipe, read to its end without holding a thread, its text kept as it arrives.</summary>
     private sealed class PipeText

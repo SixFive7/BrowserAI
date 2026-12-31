@@ -16,6 +16,9 @@ internal sealed class ScratchUserPath : IUserPathStore
     /// <summary>How many times a change was announced.</summary>
     public int Announcements { get; private set; }
 
+    /// <summary>What happens while the open windows are told, on the thread that tells them.</summary>
+    public Action? WhenAnnounced { get; set; }
+
     /// <summary>How many times the value was written or deleted.</summary>
     public int Writes { get; private set; }
 
@@ -52,5 +55,9 @@ internal sealed class ScratchUserPath : IUserPathStore
     }
 
     /// <inheritdoc/>
-    public void Announce() => Announcements++;
+    public void Announce()
+    {
+        Announcements++;
+        WhenAnnounced?.Invoke();
+    }
 }

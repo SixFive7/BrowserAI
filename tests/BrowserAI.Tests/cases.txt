@@ -88,7 +88,7 @@ HostEnvironmentTests 7
 HouseRuleTests 73
 IdleCountdownTests 9
 InheritedEnvironmentTests 5
-InstallFolderLookTests 28
+InstallFolderLookTests 33
 InstallRootScopeTests 14
 InstallerGuardTests 9
 InstallerHandoffTests 8
@@ -158,7 +158,7 @@ RecordAtItsLimitTests 5
 RecordWithoutASessionTests 32
 RegisterAiPayloadTests 6
 RegisterAiTests 22
-RegistrationBudgetTests 21
+RegistrationBudgetTests 29
 RegistrationPassLockTests 30
 RegistrationTests 36
 ReinstallBrowserTests 60
@@ -204,7 +204,7 @@ SessionTimeZoneTests 16
 SessionToolTests 10
 SettingsHoldBackTests 47
 SettingsRegistrationTests 61
-SignInTaskTests 39
+SignInTaskTests 47
 SlowCallTests 47
 SqliteStorageTests 29
 SqliteTargetsTests 1

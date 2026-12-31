@@ -10,7 +10,9 @@ namespace BrowserAI.Registration;
 /// a hook, RegisterAI's own default everywhere else.
 /// </summary>
 /// <param name="Timeout">RegisterAI's <c>--timeout</c>, which bounds every app's call in the run.</param>
-/// <param name="Wait">How long BrowserAI waits before it stops RegisterAI, its output included.</param>
+/// <param name="Wait">
+/// How long BrowserAI waits, from the moment Windows has started RegisterAI, before it stops it, its output included.
+/// </param>
 internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
 {
     /// <summary>
@@ -44,8 +46,8 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
         LeftOf(ProcessBounds.VelopackInstallHookLimit, elapsed + SignInTaskAndItsCopy + SessionTimes.TextRecordPatience + Uninstall.Wait + ProcessBounds.HookMargin);
 
     /// <summary>
-    /// The budget of the install hook's run: what is left of Velopack's 30 s, between
-    /// <see cref="Uninstall"/> and <see cref="Install"/>.
+    /// The budget of the install hook's run: <see cref="Install"/>, or what is left of Velopack's 30 s when that is less.
+    /// <see langword="null"/> when that is too little for a run, which the next start makes then.
     /// </summary>
     /// <param name="elapsed">
     /// How long the hook has run when the registration starts, a wait for another pass and every step for
@@ -56,30 +58,54 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// <see cref="ProcessBounds.ScheduledTasksCallBound"/> and nothing else took time, the run still gets
     /// <see cref="Install"/>.
     /// </remarks>
-    public static RegistrationBudget ForInstallAfter(TimeSpan elapsed)
+    public static RegistrationBudget? ForInstallAfter(TimeSpan elapsed)
     {
-        var left = ProcessBounds.VelopackInstallHookLimit - elapsed - ProcessBounds.HookMargin;
+        var left = HookLeftAfter(RegistrationIntent.Install, elapsed);
 
-        if (left >= Install.Wait)
-        {
-            return Install;
-        }
-
-        if (left <= Uninstall.Wait)
-        {
-            return Uninstall;
-        }
-
-        return new(TimeSpan.FromSeconds(Math.Floor((left - (Install.Wait - Install.Timeout)).TotalSeconds)), left);
+        return left >= Install.Wait ? Install : Install.After(Install.Wait - left);
     }
 
     /// <summary>
-    /// How long the install hook goes on trying to replace the settings while a program has them open: what is left of
-    /// Velopack's 30 s after <see cref="ProcessBounds.HookMargin"/>. With nothing left it tries once.
+    /// What is left of a hook's time before <see cref="ProcessBounds.HookMargin"/>, for its last steps, which can wait for
+    /// something else: a program that has a file open, a window, the Task Scheduler. With nothing left each is tried once.
     /// </summary>
-    /// <param name="elapsed">How long the hook has run.</param>
-    public static TimeSpan InstallFilePatienceAfter(TimeSpan elapsed) =>
-        LeftOf(ProcessBounds.VelopackInstallHookLimit, elapsed + ProcessBounds.HookMargin);
+    /// <param name="intent">Which hook it is.</param>
+    /// <param name="elapsed">How long it has run.</param>
+    public static TimeSpan HookLeftAfter(RegistrationIntent intent, TimeSpan elapsed) => LeftOf(
+        intent switch
+        {
+            RegistrationIntent.Install => ProcessBounds.VelopackInstallHookLimit,
+            RegistrationIntent.Update => ProcessBounds.VelopackUpdateHookLimit,
+            _ => ProcessBounds.VelopackUninstallHookLimit,
+        },
+        elapsed + ProcessBounds.HookMargin);
+
+    /// <summary>
+    /// What a hook has left for a run of RegisterAI, asked again while Windows starts it and once it runs. The hook's own
+    /// time is over at a fixed moment, whatever a busy PC took before the run began.
+    /// </summary>
+    /// <remarks>
+    /// An uninstall keeps one call to the Task Scheduler after the run. When that leaves less than
+    /// <see cref="Uninstall"/>, the run gets that call's time too: an entry that is left in an app is worse than a task,
+    /// and nothing after an uninstall makes up for it.
+    /// </remarks>
+    /// <param name="intent">Which hook it is.</param>
+    /// <param name="elapsed">How long it has run.</param>
+    public static TimeSpan RunLeftAfter(RegistrationIntent intent, TimeSpan elapsed)
+    {
+        var left = HookLeftAfter(intent, elapsed);
+
+        if (intent is not RegistrationIntent.Uninstall)
+        {
+            return left;
+        }
+
+        var beforeTheTask = LeftOf(left, ProcessBounds.ScheduledTasksCallBound);
+
+        return beforeTheTask >= Uninstall.Wait ? beforeTheTask
+            : left < Uninstall.Wait ? left
+            : Uninstall.Wait;
+    }
 
     /// <summary>
     /// What is left of this budget for another run, or <see langword="null"/> when that is less than a

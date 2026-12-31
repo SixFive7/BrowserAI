@@ -28,6 +28,9 @@ internal static partial class TaskSchedulerInterop
     /// <summary><c>TASK_UPDATE</c>: replace a task that is there, and make none.</summary>
     public const int Update = 4;
 
+    /// <summary><c>TASK_CREATE</c>: refused with <see cref="AlreadyExists"/> for a task that is there.</summary>
+    public const int Create = 2;
+
     /// <summary><c>TASK_CREATE_OR_UPDATE</c>.</summary>
     public const int CreateOrUpdate = 6;
 
@@ -41,6 +44,9 @@ internal static partial class TaskSchedulerInterop
 
     /// <summary>What the scheduler answers for a task or folder that is not there.</summary>
     public const int NotFound = unchecked((int)0x80070002);
+
+    /// <summary>What the scheduler answers when a task that is to be made is there already.</summary>
+    public const int AlreadyExists = unchecked((int)0x800700B7);
 
     /// <summary>What the scheduler answers for a task that this user may not read.</summary>
     public const int AccessDenied = unchecked((int)0x80070005);

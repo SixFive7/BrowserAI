@@ -95,7 +95,7 @@ internal static partial class JobLauncher
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        return await StartCore(job, command, arguments, workingDirectory, environment, desktop).ConfigureAwait(false);
+        return await StartCore(job, command, () => arguments, workingDirectory, environment, desktop).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -111,12 +111,27 @@ internal static partial class JobLauncher
         IReadOnlyList<string> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string> environment) =>
+        StartOutsideAnyJob(command, () => arguments, workingDirectory, environment);
+
+    /// <summary>The same, with arguments that are made at the last moment.</summary>
+    /// <param name="command">The executable's absolute path. Nothing resolves it, and no shell sees it.</param>
+    /// <param name="arguments">
+    /// Gives the arguments, unquoted, right before Windows is asked, so that they can say how much time is left by then.
+    /// What it throws ends the start.
+    /// </param>
+    /// <param name="workingDirectory">The child's working directory. Never inherited.</param>
+    /// <param name="environment">The child's whole environment. It replaces this process's own.</param>
+    public static Task<LaunchedProcess> StartOutsideAnyJob(
+        string command,
+        Func<IReadOnlyList<string>> arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string> environment) =>
         StartCore(null, command, arguments, workingDirectory, environment, desktop: null);
 
     private static async Task<LaunchedProcess> StartCore(
         JobObject? job,
         string command,
-        IReadOnlyList<string> arguments,
+        Func<IReadOnlyList<string>> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string> environment,
         string? desktop)
@@ -148,8 +163,8 @@ internal static partial class JobLauncher
                 [pipes.ChildStandardInput, pipes.ChildStandardOutput, pipes.ChildStandardError],
                 keepDescendantsInThePackage: packaged);
 
-            var commandLine = BuildCommandLine(command, arguments);
             var environmentBlock = BuildEnvironmentBlock(environment);
+            var commandLine = BuildCommandLine(command, arguments());
 
             var startupInfo = default(StartupInfoEx);
             startupInfo.StartupInfo.Cb = Unsafe.SizeOf<StartupInfoEx>();

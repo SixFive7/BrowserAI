@@ -195,6 +195,179 @@ internal sealed class SignInTaskTests
     }
 
     /// <summary>
+    /// Each open window is told of the new PATH in turn and may take a second, and nobody knows how many there are. So they
+    /// are told when everything else is done. An uninstall removes the task before it writes its record, for which a slow
+    /// disk can take the time that is left.
+    /// </summary>
+    [Test]
+    public async Task TheOpenWindowsAreToldWhenEverythingElseIsDone()
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-windows");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-windows-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var record = RegistrationRecord.PathFor(data.Path);
+        var tasks = new ScratchLogonTasks();
+        var path = new ScratchUserPath();
+        var seen = new List<string>();
+        var ran = new List<string>();
+        var tool = new RegisterAiWithALook(ran.Add);
+
+        path.WhenAnnounced = () => seen.Add($"{string.Join(' ', ran)}: {(tasks.Registered.IsEmpty ? "no task" : "the task")}, {(File.Exists(record) ? "the record" : "no record")}");
+
+        _ = await HookAsync(RegistrationIntent.Install, image, data.Path, tasks, tool, userPath: path);
+
+        await Assert.That(string.Join(" | ", seen)).IsEqualTo("register: the task, the record");
+
+        File.Delete(record);
+        ran.Clear();
+        tasks.WhenRemoved = () => seen.Add($"removing the task: {(File.Exists(record) ? "the record" : "no record")}, {(path.Value is null ? "no PATH entry" : "the PATH entry")}");
+
+        _ = await HookAsync(RegistrationIntent.Uninstall, image, data.Path, tasks, tool, userPath: path);
+
+        await Assert.That(string.Join(" | ", seen.Skip(1))).IsEqualTo("removing the task: no record, no PATH entry | unregister: no task, the record");
+    }
+
+    /// <summary>
+    /// A call that the Task Scheduler did not answer in time is made by a thread of the hook's own process, and ends with it.
+    /// So the hook waits for it at its end, with what it has left: a task that stays behind names a program that is gone.
+    /// </summary>
+    [Test]
+    [Arguments(RegistrationIntent.Uninstall)]
+    [Arguments(RegistrationIntent.Install)]
+    public async Task ASchedulerThatAnswersLateIsWaitedForAtTheEndOfTheHook(RegistrationIntent intent)
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-late-answer");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-late-answer-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var tasks = new LateScheduler();
+        var path = new ScratchUserPath { Value = new UserPathValue(Path.GetDirectoryName(image)!, Microsoft.Win32.RegistryValueKind.ExpandString) };
+
+        // The windows are told behind all other steps. An install finds its entry there and tells nobody.
+        if (intent is RegistrationIntent.Install)
+        {
+            path.Value = null;
+        }
+
+        path.WhenAnnounced = tasks.Answer;
+
+        var outcome = await HookAsync(intent, image, data.Path, tasks, userPath: path);
+
+        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(intent is RegistrationIntent.Uninstall ? TaskChange.Removed : TaskChange.Registered).Because(outcome.SignInTask.Detail);
+        await Assert.That(outcome.SignInTask.Detail).IsEqualTo($"{LateScheduler.TooLate} It answered later: {LateScheduler.Answered}");
+        await Assert.That(outcome.SignInTask.UnderWay is null).IsTrue();
+    }
+
+    /// <summary>
+    /// A scheduler that never answers, and a window that never does, cost a hook what it has left and not a second more.
+    /// </summary>
+    [Test]
+    [Arguments(RegistrationIntent.Uninstall, 57)]
+    [Arguments(RegistrationIntent.Update, 12)]
+    [Arguments(RegistrationIntent.Install, 27)]
+    public async Task WhatNeverAnswersCostsAHookOnlyTheTimeItHasLeft(RegistrationIntent intent, int seconds)
+    {
+        using var install = await ScratchDirectory.CreateAsync("sign-in-never");
+        using var data = await ScratchDirectory.CreateAsync("sign-in-never-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var clock = new ManualClock();
+        var hook = HookAsync(intent, image, data.Path, new LateScheduler(), clock: clock);
+
+        await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || hook.IsCompleted, "the hook neither ended nor waited");
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(TimeSpan.FromSeconds(seconds));
+        clock.Advance(TimeSpan.FromSeconds(seconds));
+
+        var outcome = await hook.WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(outcome.SignInTask!.Change).IsEqualTo(TaskChange.Failed);
+        await Assert.That(outcome.SignInTask.Detail).IsEqualTo(LateScheduler.TooLate);
+
+        // The windows, each of which may take a second.
+        var told = new UserPathReport(UserPathChange.Added, @"C:\entry", "The folder is on the PATH.");
+        var silent = new TaskCompletionSource<bool>();
+        var began = clock.GetTimestamp();
+        var announced = UserPath.AnnouncedAsync(told, silent.Task, TimeSpan.FromSeconds(seconds), clock);
+
+        clock.Advance(TimeSpan.FromSeconds(seconds) - TimeSpan.FromMilliseconds(1));
+        await Assert.That(announced.IsCompleted).IsFalse();
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        await Assert.That((await announced.WaitAsync(TestDefaults.InProcessHang))!.Detail).StartsWith("The folder is on the PATH. Not every open window was told of it in time");
+        await Assert.That(clock.GetElapsedTime(began)).IsEqualTo(TimeSpan.FromSeconds(seconds));
+    }
+
+    /// <summary>
+    /// Velopack can end a hook before its first step for Windows, and then neither the task nor its copy is there. A person's
+    /// start of the shipping install makes both from what every shipping install has. Nobody knows what another install's
+    /// installer was given, and an uninstall that is under way removes both.
+    /// </summary>
+    [Test]
+    public async Task AStandardInstallWithoutATaskAndWithoutItsCopyGetsBothAgain()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sign-in-default");
+
+        var root = Path.Combine(scratch.Path, StandardLocation.InstallFolderName);
+        var image = await InstalledLayout.CreateAsync(root);
+        var copy = Path.Combine(root, SignInTask.SavedDefinitionFileName);
+
+        await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, appId: null, root)).IsNull();
+        await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, ScratchLogonTasks.AppId, root)).IsNull();
+        await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, Path.Combine(scratch.Path, "standard"))).IsNull();
+
+        await File.WriteAllTextAsync(SettingsRegistration.UninstallMarkerIn(root), "an uninstall is under way");
+        await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root)).IsNull();
+        await Assert.That(File.Exists(copy)).IsFalse();
+        File.Delete(SettingsRegistration.UninstallMarkerIn(root));
+
+        var made = await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root);
+
+        await Assert.That(made).IsEqualTo(SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root));
+        await Assert.That(await SignInTask.SavedDefinitionAsync(root)).IsEqualTo(made);
+
+        // What an install hook saves is that same text, and a copy that is there is what counts.
+        var tasks = new ScratchLogonTasks();
+
+        _ = await HookRegistration.RunAsync(
+            RegistrationIntent.Install, "9.9.9", image, new FakeRegisterAi(), new LocalAppDataPaths(Path.Combine(scratch.Path, "data")), new ScratchUserPath(), tasks, StandardLocation.ShippingPackId, standardRoot: root);
+
+        await Assert.That(tasks.Registered.Values.Single()).IsEqualTo(made);
+
+        await File.WriteAllTextAsync(copy, "what the installer was given");
+        await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root)).IsEqualTo("what the installer was given");
+    }
+
+    /// <summary>
+    /// A copy that a program has open is there. It holds what the installer was given, so nothing else is taken in its place
+    /// and nobody is told to install again: whoever asks is told to read it again.
+    /// </summary>
+    [Test]
+    public async Task ASavedCopyThatAProgramHasOpenIsNotOneThatIsMissing()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("sign-in-held-copy");
+
+        var root = Path.Combine(scratch.Path, StandardLocation.InstallFolderName);
+
+        _ = await InstalledLayout.CreateAsync(root);
+
+        var copy = Path.Combine(root, SignInTask.SavedDefinitionFileName);
+        var clock = new ManualClock();
+
+        await File.WriteAllTextAsync(copy, "what the installer was given");
+
+        await using (await TestFiles.OpenAloneAsync(copy, FileAccess.Read))
+        {
+            var reading = SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root, clock);
+
+            await clock.AdvanceUntilAsync(reading, TimeSpan.FromSeconds(1));
+            await Assert.That((await Assert.ThrowsAsync<IOException>(() => reading))!.Message).Contains($"'{copy}', could not be read");
+        }
+
+        await Assert.That(await SignInTask.DefinitionToRegisterAsync(root, StandardLocation.ShippingPackId, root)).IsEqualTo("what the installer was given");
+    }
+
+    /// <summary>
     /// A virus scanner can hold the program that a hook runs in. That costs an install the apps' entries, which the next
     /// start makes, and nothing else: no start makes the task, and nothing comes after an uninstall.
     /// </summary>
@@ -897,6 +1070,30 @@ internal sealed class SignInTaskTests
         await Assert.That((await PatientScheduler.Real.ReplaceAsync(name, none, none)).Change).IsEqualTo(TaskChange.NotRegistered);
         await Assert.That(await StoredTasks.DefinitionOfAsync(name)).IsNull();
 
+        // A missing task is made. One that has come since is left as a person left it: a call that nobody waited for any
+        // more can be made after that.
+        string says(string arguments, bool off = false) => SignInTask.DefinitionFor(image, NamedPipes.CurrentUserSid(), root.Path, arguments, off);
+
+        try
+        {
+            var made = await PatientScheduler.Real.RegisterMissingAsync(name, says("--first"));
+
+            await Assert.That(made.Change).IsEqualTo(TaskChange.Registered).Because(made.Detail);
+            await Assert.That((await PatientScheduler.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Ready);
+
+            _ = await PatientScheduler.Real.RegisterAsync(name, says("--theirs", off: true));
+
+            var late = await PatientScheduler.Real.RegisterMissingAsync(name, says("--late"));
+
+            await Assert.That(late).IsEqualTo(new TaskReport(TaskChange.Registered, $"The task '{name}' is there already, and is left as it is."));
+            await Assert.That((await PatientScheduler.StateOfAsync(name)).State).IsEqualTo(ScheduledTaskState.Disabled);
+            await Assert.That(ActionOf((await StoredTasks.DefinitionOfAsync(name))!)).IsEqualTo("--theirs");
+        }
+        finally
+        {
+            _ = await PatientScheduler.Real.RemoveAsync(name);
+        }
+
         var unstarted = await PatientScheduler.Real.RunThatStartsNothingAsync(name, Page.Start.PersonStart.StartedByPerson);
 
         await Assert.That(unstarted.Change).IsEqualTo(TaskChange.NotRegistered).Because(unstarted.Detail);
@@ -1147,6 +1344,41 @@ internal sealed class SignInTaskTests
         public Task<TaskReport> RunAsync(string name, string argument) => throw new InvalidOperationException(Message);
     }
 
+    /// <summary>A scheduler that answers no call in time. What each call came to is known once <see cref="Answer"/> was called.</summary>
+    private sealed class LateScheduler : ILogonTasks
+    {
+        public const string TooLate = "The scheduler did not answer in time.";
+
+        public const string Answered = "It is done.";
+
+        private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Lets every call end.</summary>
+        public void Answer() => _answered.TrySetResult();
+
+        /// <inheritdoc />
+        public Task<TaskReport> RegisterAsync(string name, string definition) => Late(TaskChange.Registered);
+
+        /// <inheritdoc />
+        public Task<TaskReport> ReplaceAsync(string name, string definition, string disabledDefinition, bool orCreate = false) => Late(TaskChange.Registered);
+
+        /// <inheritdoc />
+        public Task<TaskReport> RemoveAsync(string name) => Late(TaskChange.Removed);
+
+        /// <inheritdoc />
+        public Task<TaskReport> RunAsync(string name, string argument) => throw new InvalidOperationException("A hook starts no task.");
+
+        private Task<TaskReport> Late(TaskChange change) =>
+            Task.FromResult(new TaskReport(TaskChange.Failed, TooLate, CanStillCome: true) { UnderWay = AnsweredAsync(change) });
+
+        private async Task<TaskReport> AnsweredAsync(TaskChange change)
+        {
+            await _answered.Task;
+
+            return new TaskReport(change, Answered);
+        }
+    }
+
     /// <summary>A RegisterAI that looks at something at the moment each of its runs is started.</summary>
     /// <param name="look">What looks, handed the verb of the run.</param>
     private sealed class RegisterAiWithALook(Action<string> look) : IRegisterAi
@@ -1179,7 +1411,9 @@ internal sealed class SignInTaskTests
         InstallerSettings? settings = null,
         Func<RegistrationIntent, string, string>? toastActivator = null,
         Func<RegistrationIntent, string, string>? linkScheme = null,
-        bool theTestHoldsTheProgram = false)
+        bool theTestHoldsTheProgram = false,
+        IUserPathStore? userPath = null,
+        TimeProvider? clock = null)
     {
         var saved = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(image))!, SignInTask.SavedDefinitionFileName);
 
@@ -1197,14 +1431,15 @@ internal sealed class SignInTaskTests
             image,
             tool ?? new FakeRegisterAi(),
             new LocalAppDataPaths(data),
-            new ScratchUserPath(),
+            userPath ?? new ScratchUserPath(),
             tasks,
             ScratchLogonTasks.AppId,
             silent: true,
             ask: _ => Task.FromResult(false),
             settings: settings,
             toastActivator: toastActivator,
-            linkScheme: linkScheme);
+            linkScheme: linkScheme,
+            clock: clock);
     }
 
     /// <summary>The command and arguments of the one registration that RegisterAI was asked for: all after <c>--</c>.</summary>

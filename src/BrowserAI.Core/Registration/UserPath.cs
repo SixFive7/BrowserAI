@@ -33,7 +33,7 @@ internal interface IUserPathStore
     /// <exception cref="IOException">The value cannot be replaced in one step at this moment, and nothing was written.</exception>
     bool TryReplace(UserPathValue? before, UserPathValue? after);
 
-    /// <summary>Tells running programs that the environment changed.</summary>
+    /// <summary>Tells running programs that the environment changed. It returns once each window has answered or had its second.</summary>
     void Announce();
 }
 
@@ -244,6 +244,50 @@ internal static class UserPath
     }
 
     /// <summary>
+    /// Begins to tell the open windows of a change, or gives <see langword="null"/> when there was none. The change itself
+    /// is made by then.
+    /// </summary>
+    /// <remarks>
+    /// On a thread of its own, because each window is told in turn and may take a second, and nobody knows how many there
+    /// are. The hook does the rest of its work and then waits for as long as it has left (<see cref="AnnouncedAsync"/>).
+    /// </remarks>
+    public static Task<bool>? BeginToAnnounce(IUserPathStore store, UserPathReport? report)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        return report?.Change is UserPathChange.Added or UserPathChange.Removed
+            ? WindowsCallThread.RunAsync(ApartmentState.MTA, "BrowserAI PATH announcement", () =>
+            {
+                store.Announce();
+                return true;
+            })
+            : null;
+    }
+
+    /// <summary>Waits until the windows were told, and says in the report when that took too long.</summary>
+    /// <param name="report">What the change concluded.</param>
+    /// <param name="announcing">What <see cref="BeginToAnnounce"/> began.</param>
+    /// <param name="patience">How long it is waited for.</param>
+    /// <param name="clock">What that is counted on.</param>
+    public static async Task<UserPathReport?> AnnouncedAsync(UserPathReport? report, Task<bool>? announcing, TimeSpan patience, TimeProvider clock)
+    {
+        if (report is null || announcing is null)
+        {
+            return report;
+        }
+
+        try
+        {
+            _ = await announcing.WaitAsync(patience, clock).ConfigureAwait(false);
+            return report;
+        }
+        catch (TimeoutException)
+        {
+            return report with { Detail = $"{report.Detail} Not every open window was told of it in time, so a program that is open now can keep the old PATH until it is started again." };
+        }
+    }
+
+    /// <summary>
     /// Makes one change to the value as it stands when it is written. Never throws.
     /// </summary>
     /// <param name="store">Where the PATH lives.</param>
@@ -269,7 +313,6 @@ internal static class UserPath
                     continue;
                 }
 
-                store.Announce();
                 return report;
             }
 

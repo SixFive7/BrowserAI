@@ -33,7 +33,14 @@ internal enum TaskChange
 /// <param name="CanStillCome">
 /// Whether the call failed only because no answer came in time. The scheduler can still do what it was asked.
 /// </param>
-internal sealed record TaskReport(TaskChange Change, string Detail, bool CanStillCome = false);
+internal sealed record TaskReport(TaskChange Change, string Detail, bool CanStillCome = false)
+{
+    /// <summary>
+    /// The call itself, when no answer came in time, or <see langword="null"/>. It goes with this process: what it has not
+    /// asked of the scheduler by then is never asked.
+    /// </summary>
+    public Task<TaskReport>? UnderWay { get; init; }
+}
 
 /// <summary>
 /// What BrowserAI asks of the Task Scheduler. An interface, so that no test registers a real task
@@ -46,6 +53,16 @@ internal interface ILogonTasks
     /// of the same name.
     /// </summary>
     Task<TaskReport> RegisterAsync(string name, string definition);
+
+    /// <summary>
+    /// Registers a task that was missing a moment ago, and leaves one that has come since as it is. That is
+    /// <see cref="TaskChange.Registered"/> too.
+    /// </summary>
+    /// <remarks>
+    /// A call that nobody waits for any more can still be made, and by then a person can have disabled the task that a
+    /// second call registered.
+    /// </remarks>
+    Task<TaskReport> RegisterMissingAsync(string name, string definition) => RegisterAsync(name, definition);
 
     /// <summary>
     /// Replaces a task that is there, and leaves it as a person left it: a disabled one gets the

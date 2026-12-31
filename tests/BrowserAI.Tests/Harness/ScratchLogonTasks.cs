@@ -30,6 +30,9 @@ internal sealed class ScratchLogonTasks : ILogonTasks
     /// <summary>Every call, in order, as <c>verb name [argument]</c>.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
+    /// <summary>What happens when a task is to be removed, before it is.</summary>
+    public Action? WhenRemoved { get; set; }
+
     /// <summary>When set, every call fails with this sentence.</summary>
     public string? FailWith { get; set; }
 
@@ -46,6 +49,10 @@ internal sealed class ScratchLogonTasks : ILogonTasks
         Registered[name] = definition;
         return Task.FromResult(new TaskReport(TaskChange.Registered, $"registered {name}"));
     }
+
+    /// <inheritdoc />
+    public Task<TaskReport> RegisterMissingAsync(string name, string definition) =>
+        Registered.TryGetValue(name, out var there) ? RegisterAsync(name, there) : RegisterAsync(name, definition);
 
     /// <inheritdoc />
     /// <remarks>A task is disabled when the definition it was last registered with says so, as in the real scheduler.</remarks>
@@ -76,6 +83,7 @@ internal sealed class ScratchLogonTasks : ILogonTasks
     public Task<TaskReport> RemoveAsync(string name)
     {
         Calls.Enqueue($"remove {name}");
+        WhenRemoved?.Invoke();
 
         if (FailWith is { } why)
         {

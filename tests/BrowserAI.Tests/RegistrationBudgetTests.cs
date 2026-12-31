@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Hosting;
+using BrowserAI.Interop;
 using BrowserAI.Registration;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -153,7 +154,7 @@ internal sealed class RegistrationBudgetTests
     /// <summary>
     /// The install hook gives RegisterAI what is left of its 30 s when the run starts, so that on a slow PC the run
     /// is cut short and not the hook. A hook that spent no more than one call to the Task Scheduler may take gives
-    /// the whole budget, and none gives less than the least. The numbers are written out on purpose.
+    /// the whole budget. The numbers are written out on purpose.
     /// </summary>
     /// <param name="spent">How many seconds the hook has run when it starts RegisterAI.</param>
     /// <param name="wait">How many seconds BrowserAI waits for the run.</param>
@@ -164,7 +165,7 @@ internal sealed class RegistrationBudgetTests
     [Arguments(6, 21, "19")]
     [Arguments(10, 17, "15")]
     [Arguments(20, 7, "5")]
-    [Arguments(29, 7, "5")]
+    [Arguments(24, 3, "1")]
     public async Task TheInstallHookGivesRegisterAiWhatIsLeftOfItsTime(int spent, int wait, string timeout)
     {
         using var install = await ScratchDirectory.CreateAsync("budget-install-hook");
@@ -185,6 +186,46 @@ internal sealed class RegistrationBudgetTests
 
         await Assert.That(tool.Waits.Single()).IsEqualTo(TimeSpan.FromSeconds(wait));
         await Assert.That(FakeRegisterAi.Option(tool.Calls.Single(), "--timeout")).IsEqualTo(timeout);
+    }
+
+    /// <summary>
+    /// An install hook that has no time left for RegisterAI does not start it: Velopack would end the hook with it. The
+    /// record and the log say so, and the next start registers.
+    /// </summary>
+    /// <param name="spent">How many seconds the hook has run by then.</param>
+    [Test]
+    [Arguments(25)]
+    [Arguments(29)]
+    public async Task AnInstallHookWithoutTimeStartsNoRegisterAi(int spent)
+    {
+        using var install = await ScratchDirectory.CreateAsync("budget-install-late");
+        using var data = await ScratchDirectory.CreateAsync("budget-install-late-data");
+
+        var tool = new FakeRegisterAi();
+        var tasks = new ScratchLogonTasks();
+        var image = await InstalledLayout.CreateAsync(install.Path);
+
+        var outcome = await HookRegistration.RunAsync(
+            RegistrationIntent.Install,
+            "9.9.9",
+            image,
+            tool,
+            new LocalAppDataPaths(data.Path),
+            new ScratchUserPath(),
+            tasks,
+            ScratchLogonTasks.AppId,
+            elapsed: () => TimeSpan.FromSeconds(spent));
+
+        await Assert.That(tool.Calls).IsEmpty();
+        await Assert.That(outcome.Problem).IsEqualTo(RegistrationRuns.OutOfTime);
+        await Assert.That(tasks.Registered.IsEmpty).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(RegistrationRecord.PathFor(data.Path))).Contains("\"problem\": \"");
+
+        // The next start is that of a background.
+        var start = await SettingsRegistration.FollowAsync(RegistrationIntent.Start, image, tool, data.Path, ScratchLogonTasks.AppId, "9.9.9", NullLogger.Instance);
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("register");
+        await Assert.That(start.Clients.All(static pass => pass.Report.Status is RegistrationStatus.Registered)).IsTrue();
     }
 
     /// <summary>
@@ -261,7 +302,9 @@ internal sealed class RegistrationBudgetTests
         // tasks, the registry and the AI apps of the person who runs the tests.
         var hook = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "Registration", "HookRegistration.cs"));
 
-        await Assert.That(hook).Contains("elapsed: HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System));");
+        await Assert.That(hook).Contains("var elapsed = HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System);");
+        await Assert.That(hook).Contains("elapsed: elapsed);");
+        await Assert.That(hook).Contains("overridden.HomesNamed, () => RegistrationBudget.RunLeftAfter(intent, elapsed())),");
         await Assert.That(hook).Contains("RegistrationBudget.UninstallStopAfter(elapsed())");
     }
 
@@ -342,7 +385,7 @@ internal sealed class RegistrationBudgetTests
         {
             var before = spent + RegistrationBudget.InstallPassWaitAfter(spent) + taskAndCopy + read;
 
-            await Assert.That(before + RegistrationBudget.ForInstallAfter(before).Wait + margin)
+            await Assert.That(before + RegistrationBudget.ForInstallAfter(before)!.Wait + margin)
                 .IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit)
                 .Because(string.Create(CultureInfo.InvariantCulture, $"an install hook that took {spent.TotalSeconds:F0} s before the wait for another pass"));
         }
@@ -351,17 +394,33 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(RegistrationBudget.InstallPassWaitAfter(ProcessBounds.VelopackInstallHookLimit)).IsEqualTo(TimeSpan.Zero);
 
         // What the install has spent before the run comes out of the run's budget, never on top of it.
-        for (var spent = TimeSpan.Zero; spent + RegistrationBudget.Uninstall.Wait + margin <= ProcessBounds.VelopackInstallHookLimit; spent += TimeSpan.FromSeconds(1))
+        for (var spent = TimeSpan.Zero; spent <= ProcessBounds.VelopackInstallHookLimit; spent += TimeSpan.FromSeconds(1))
         {
-            await Assert.That(spent + RegistrationBudget.ForInstallAfter(spent).Wait + margin)
-                .IsLessThanOrEqualTo(ProcessBounds.VelopackInstallHookLimit)
+            await Assert.That(spent + (RegistrationBudget.ForInstallAfter(spent)?.Wait ?? TimeSpan.Zero) + margin)
+                .IsLessThanOrEqualTo(spent + margin > ProcessBounds.VelopackInstallHookLimit ? spent + margin : ProcessBounds.VelopackInstallHookLimit)
                 .Because(string.Create(CultureInfo.InvariantCulture, $"an install hook that took {spent.TotalSeconds:F0} s before the run"));
-            await Assert.That(RegistrationBudget.ForInstallAfter(spent).Wait).IsGreaterThanOrEqualTo(RegistrationBudget.Uninstall.Wait);
         }
 
-        // Settings that a program has open are waited for in what is left then, and are tried once when that is nothing.
-        await Assert.That(RegistrationBudget.InstallFilePatienceAfter(TimeSpan.Zero)).IsEqualTo(ProcessBounds.VelopackInstallHookLimit - margin);
-        await Assert.That(RegistrationBudget.InstallFilePatienceAfter(ProcessBounds.VelopackInstallHookLimit)).IsEqualTo(TimeSpan.Zero);
+        // The last steps of a hook wait for something else in what is left then, and are tried once when that is nothing.
+        foreach (var (intent, limit) in new[]
+        {
+            (RegistrationIntent.Install, ProcessBounds.VelopackInstallHookLimit),
+            (RegistrationIntent.Update, ProcessBounds.VelopackUpdateHookLimit),
+            (RegistrationIntent.Uninstall, ProcessBounds.VelopackUninstallHookLimit),
+        })
+        {
+            await Assert.That(RegistrationBudget.HookLeftAfter(intent, TimeSpan.Zero)).IsEqualTo(limit - margin);
+            await Assert.That(RegistrationBudget.HookLeftAfter(intent, limit)).IsEqualTo(TimeSpan.Zero);
+        }
+
+        // A run of an uninstall keeps the Task Scheduler its call, until that leaves less than the least a run is given.
+        await Assert.That(RegistrationBudget.RunLeftAfter(RegistrationIntent.Uninstall, TimeSpan.Zero)).IsEqualTo(ProcessBounds.VelopackUninstallHookLimit - margin - task);
+
+        for (var left = TimeSpan.Zero; left <= RegistrationBudget.Uninstall.Wait + task; left += TimeSpan.FromSeconds(1))
+        {
+            await Assert.That(RegistrationBudget.RunLeftAfter(RegistrationIntent.Uninstall, ProcessBounds.VelopackUninstallHookLimit - margin - left))
+                .IsEqualTo(left < RegistrationBudget.Uninstall.Wait ? left : RegistrationBudget.Uninstall.Wait);
+        }
 
         // A task that takes its whole bound costs the run nothing.
         await Assert.That(RegistrationBudget.ForInstallAfter(TimeSpan.Zero)).IsEqualTo(RegistrationBudget.Install);
@@ -397,34 +456,109 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(RegistrationBudget.UninstallPassWaitAfter(TimeSpan.Zero)).IsGreaterThan(RegistrationBudget.Unbounded.Wait);
 
         // RegisterAI is always told to answer before BrowserAI stops waiting for it.
-        foreach (var budget in new[] { RegistrationBudget.Unbounded, RegistrationBudget.Install, RegistrationBudget.Uninstall, RegistrationBudget.ForUninstallAfter(ProcessBounds.BackgroundStopBound / 2), RegistrationBudget.ForInstallAfter(ProcessBounds.VelopackInstallHookLimit / 3) })
+        foreach (var budget in new[] { RegistrationBudget.Unbounded, RegistrationBudget.Install, RegistrationBudget.Uninstall, RegistrationBudget.ForUninstallAfter(ProcessBounds.BackgroundStopBound / 2), RegistrationBudget.ForInstallAfter(ProcessBounds.VelopackInstallHookLimit / 3)! })
         {
             await Assert.That(budget.Timeout).IsLessThan(budget.Wait).Because(budget.ToString());
         }
     }
 
     /// <summary>
-    /// What Windows takes to start RegisterAI comes out of the run's budget: on a busy PC that is seconds, and Velopack ends
-    /// the hook at the same moment whatever took so long.
+    /// Outside a hook the time that goes by before Windows has started RegisterAI costs the run nothing: one that is stopped
+    /// before its own limit cannot say which app was slow. In a hook it does, because Velopack ends the hook at a fixed
+    /// moment, and what RegisterAI is told ends inside what is left. An uninstall has time to spare for a slow start.
     /// </summary>
-    /// <param name="starting">How many seconds the start took, of a budget of 22.</param>
-    /// <param name="left">How many seconds BrowserAI waits for the run after it.</param>
+    /// <param name="intent">Which hook it is, or <see langword="null"/> outside one.</param>
+    /// <param name="spent">How many seconds the hook had run before.</param>
+    /// <param name="preparing">How many seconds go by before Windows is asked.</param>
+    /// <param name="launching">How many seconds Windows takes.</param>
+    /// <param name="told">What RegisterAI is given as <c>--timeout</c>.</param>
+    /// <param name="left">How many seconds BrowserAI waits for the run once it has started.</param>
     [Test]
-    [Arguments(0, 22)]
-    [Arguments(19, 3)]
-    [Arguments(25, 0)]
-    public async Task WhatTheStartOfRegisterAiTakesIsNotThereForItsRun(int starting, int left)
+    [Arguments(null, 0, 10, 19, "30", 32)]
+    [Arguments(RegistrationIntent.Uninstall, 1, 0, 30, "30", 21)]
+    [Arguments(RegistrationIntent.Uninstall, 1, 30, 0, "19", 21)]
+    [Arguments(RegistrationIntent.Install, 5, 0, 0, "20", 22)]
+    [Arguments(RegistrationIntent.Install, 5, 0, 19, "20", 3)]
+    [Arguments(RegistrationIntent.Install, 5, 4, 0, "16", 18)]
+    [Arguments(RegistrationIntent.Install, 5, 0, 25, "20", 0)]
+    public async Task WhatTheStartOfRegisterAiTakesCostsOnlyAHooksRunItsTime(RegistrationIntent? intent, int spent, int preparing, int launching, string told, int left)
     {
         var clock = new ManualClock();
+        var began = clock.GetTimestamp();
         var waits = new List<TimeSpan>();
+        IReadOnlyList<string> arguments = [];
 
-        var run = await StandInOn(clock, whenStarted: () => clock.Advance(TimeSpan.FromSeconds(starting)), whenEnded: waits.Add)
-            .RunAsync(["say", "registered"], RegistrationBudget.Install.Wait);
+        TimeSpan elapsed() => TimeSpan.FromSeconds(spent) + clock.GetElapsedTime(began);
+
+        var budget = intent switch
+        {
+            RegistrationIntent.Install => RegistrationBudget.ForInstallAfter(elapsed())!,
+            RegistrationIntent.Uninstall => RegistrationBudget.ForUninstallAfter(elapsed()),
+            _ => RegistrationBudget.Unbounded,
+        };
+
+        var tool = StandInOn(clock, whenEnded: waits.Add, hookLeft: intent is { } hook ? () => RegistrationBudget.RunLeftAfter(hook, elapsed()) : null, whenStarting: asked =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(preparing));
+            arguments = asked();
+            clock.Advance(TimeSpan.FromSeconds(launching));
+        });
+
+        var run = await tool.RunAsync(["register", McpRegistrar.TimeoutOption, Seconds(budget.Timeout), "--", "x"], budget.Wait);
 
         await Assert.That(run.Failure).IsNull();
         await Assert.That(run.ExitCode).IsEqualTo(0);
+        await Assert.That(string.Join(' ', arguments)).IsEqualTo($"register {McpRegistrar.TimeoutOption} {told} -- x");
         await Assert.That(waits).IsEquivalentTo([TimeSpan.FromSeconds(left)])
             .Because("a hook that waits longer than that is ended by Velopack before its last steps");
+    }
+
+    /// <summary>
+    /// When a busy PC has taken all the time by the moment that Windows would be asked, nothing is started: Velopack would end
+    /// RegisterAI in the middle of its work.
+    /// </summary>
+    [Test]
+    public async Task ARunThatTheInstallerLeavesNoTimeForIsNotStarted()
+    {
+        var clock = new ManualClock();
+        var began = clock.GetTimestamp();
+        var started = false;
+
+        var tool = StandInOn(clock, hookLeft: () => RegistrationBudget.RunLeftAfter(RegistrationIntent.Install, clock.GetElapsedTime(began)), whenStarting: asked =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(25));
+            _ = asked();
+            started = true;
+        });
+
+        var run = await tool.RunAsync(["register", McpRegistrar.TimeoutOption, "20"], RegistrationBudget.Install.Wait);
+
+        await Assert.That(started).IsFalse();
+        await Assert.That(run.ExitCode).IsNull();
+        await Assert.That(run.TimedOut).IsFalse();
+        await Assert.That(run.Failure).IsEqualTo("the installer leaves no time for it any more");
+    }
+
+    /// <summary>
+    /// The arguments are made right before Windows is asked for the process, behind all that <see cref="JobLauncher"/>
+    /// prepares, and what refuses to make them ends the start.
+    /// </summary>
+    [Test]
+    public async Task TheArgumentsOfAStartAreMadeAtItsLastMomentAndCanRefuseIt()
+    {
+        var environment = new Dictionary<string, string>();
+
+        _ = await Assert.ThrowsAsync<TimeoutException>(() => JobLauncher.StartOutsideAnyJob(
+            OutputHolder.Program,
+            static () => throw new TimeoutException("no time"),
+            AppContext.BaseDirectory,
+            environment));
+
+        // Read from the source, because no test can see what Windows takes between two calls.
+        var launcher = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "Interop", "JobLauncher.cs"));
+
+        await Assert.That(launcher.IndexOf("BuildCommandLine(command, arguments())", StringComparison.Ordinal))
+            .IsGreaterThan(launcher.IndexOf("BuildEnvironmentBlock(environment)", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -435,12 +569,10 @@ internal sealed class RegistrationBudgetTests
     public async Task TheDrainIsWhatIsLeftOfTheBudgetAndNeverMoreThanItsOwnBound()
     {
         var drain = ProcessBounds.RegisterAiOutputDrain;
-        var budget = ProcessBounds.RegisterAiBudget;
 
-        await Assert.That(RegisterAiTool.DrainFor(budget, TimeSpan.Zero)).IsEqualTo(drain);
-        await Assert.That(RegisterAiTool.DrainFor(budget, budget - (drain / 2))).IsEqualTo(drain / 2);
-        await Assert.That(RegisterAiTool.DrainFor(budget, budget)).IsEqualTo(TimeSpan.Zero);
-        await Assert.That(RegisterAiTool.DrainFor(budget, budget + drain)).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(RegisterAiTool.DrainFor(ProcessBounds.RegisterAiBudget)).IsEqualTo(drain);
+        await Assert.That(RegisterAiTool.DrainFor(drain / 2)).IsEqualTo(drain / 2);
+        await Assert.That(RegisterAiTool.DrainFor(TimeSpan.Zero)).IsEqualTo(TimeSpan.Zero);
     }
 
     /// <summary>
@@ -495,16 +627,22 @@ internal sealed class RegistrationBudgetTests
     /// end, whatever the budget says.
     /// </summary>
     /// <param name="clock">The clock.</param>
-    /// <param name="whenStarted">Happens once Windows has started the program.</param>
     /// <param name="whenEnded">Happens once the program has ended, handed how long BrowserAI would have waited for that.</param>
-    private static RegisterAiTool StandInOn(ManualClock clock, Action? whenStarted = null, Action<TimeSpan>? whenEnded = null) =>
+    /// <param name="hookLeft">What a hook has left, or <see langword="null"/> outside one.</param>
+    /// <param name="whenStarting">
+    /// Happens in the start, handed what gives RegisterAI's arguments. The program then writes a line and ends. With
+    /// <see langword="null"/> it gets the arguments of the run.
+    /// </param>
+    private static RegisterAiTool StandInOn(ManualClock clock, Action<TimeSpan>? whenEnded = null, Func<TimeSpan>? hookLeft = null, Action<Func<IReadOnlyList<string>>>? whenStarting = null) =>
         new RegisterAiTool(OutputHolder.Program)
         {
             Clock = clock,
-            BeforeListed = () =>
+            HookLeft = hookLeft,
+            Start = (program, arguments, folder, environment) =>
             {
-                whenStarted?.Invoke();
-                return Task.CompletedTask;
+                whenStarting?.Invoke(arguments);
+
+                return JobLauncher.StartOutsideAnyJob(program, whenStarting is null ? arguments : static () => ["say", "registered"], folder, environment);
             },
             WaitForTheEnd = async (process, wait) =>
             {

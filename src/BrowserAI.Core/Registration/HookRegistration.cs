@@ -105,14 +105,17 @@ internal static class HookRegistration
     }
 
     /// <summary>Runs one hook with what the installer's environment named.</summary>
-    private static Task<HookOutcome> RunAsync(RegistrationIntent intent, string version, InstallerSettings overridden) =>
-        RunAsync(
+    private static Task<HookOutcome> RunAsync(RegistrationIntent intent, string version, InstallerSettings overridden)
+    {
+        var elapsed = HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System);
+
+        return RunAsync(
             intent,
             version,
             Environment.ProcessPath,
 
             // The test pack's hooks run RegisterAI on the folders the installer named, and on no others.
-            AppHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed),
+            AppHomes.ToolFor(Environment.ProcessPath, InstallLocation.AppId, overridden.HomesNamed, () => RegistrationBudget.RunLeftAfter(intent, elapsed())),
             new LocalAppDataPaths(overridden.DataRoot),
             RegistryUserPathStore.User,
             ScheduledTasks.Instance,
@@ -123,7 +126,8 @@ internal static class HookRegistration
             tell: message => UserPrompt.TellAsync(DataRootDisposal.PromptTitle, message),
             toastActivator: ToastActivatorStep.Apply,
             linkScheme: (intent, installRoot) => LinkSchemeStep.Apply(intent, installRoot, InstallLocation.AppId, overridden),
-            elapsed: HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System));
+            elapsed: elapsed);
+    }
 
     /// <summary>
     /// Runs one hook against a given image path and given stand-ins, which is how the test suite runs
@@ -174,8 +178,8 @@ internal static class HookRegistration
     /// How much of Velopack's limit the hook has used, or <see langword="null"/> to count from this call.
     /// </param>
     /// <param name="clock">
-    /// What the runs of RegisterAI and a wait for a program that has the settings open are counted on, and this call when
-    /// <paramref name="elapsed"/> is not given. <see langword="null"/> for the PC's clock.
+    /// What the runs of RegisterAI, a wait for a program that has the settings open and the hook's last waits are counted
+    /// on, and this call when <paramref name="elapsed"/> is not given. <see langword="null"/> for the PC's clock.
     /// </param>
     /// <returns>What happened.</returns>
     public static async Task<HookOutcome> RunAsync(
@@ -222,7 +226,7 @@ internal static class HookRegistration
         if (located is not null
             && StandardLocation.Judge(appId, located.InstallRoot, standardRoot ?? StandardLocation.InstallRoot) is { } notSetUp)
         {
-            return await NotSetUpAsync(intent, notSetUp, located, paths, userPath, tasks, appId, elapsed()).ConfigureAwait(false);
+            return await NotSetUpAsync(intent, notSetUp, located, paths, userPath, tasks, appId, elapsed, time).ConfigureAwait(false);
         }
 
         RegistrationPassLock? held = null;
@@ -233,6 +237,8 @@ internal static class HookRegistration
             DataRootDisposalReport? disposal = null;
             UserPathReport? pathEntry = null;
             SignInTaskReport? signIn = null;
+            Task<bool>? announcing = null;
+            IReadOnlyList<ReplacedProgramFolder.Left> notBack = [];
 
             // The log is closed before anything is deleted, because its file lies in the data root and an open
             // file could not go.
@@ -244,12 +250,13 @@ internal static class HookRegistration
                 steps.Ended("start");
 
                 // First of all, because Velopack ends a hook that takes too long, and deletes the old folder after it.
-                // What the tries take comes out of the wait for another pass.
+                // What the tries take comes out of the wait for another pass. What is left is tried again behind the
+                // steps for Windows.
                 if (intent is not RegistrationIntent.Uninstall && located is not null)
                 {
                     var most = intent is RegistrationIntent.Install ? RegistrationBudget.InstallPassWaitAfter(elapsed()) : RegistrationBudget.UpdatePassWaitAfter(elapsed());
 
-                    _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger).ConfigureAwait(false);
+                    notBack = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger, paths.IndexDirectory).ConfigureAwait(false);
                     steps.Ended("sessions");
                 }
 
@@ -316,13 +323,15 @@ internal static class HookRegistration
 
                 // Before the AI apps, because RegisterAI can take all the time there is, Velopack ends a hook that takes
                 // too long, and nothing but a hook makes these. An AI app that was missed gets its entry at the next
-                // start. The task is the first of them, because nothing starts BrowserAI without it. The PATH is the
-                // last, because every open window is told of the change, and one that hangs is waited for.
+                // start. The task is the first of them, because nothing starts BrowserAI without it.
                 if (intent is not RegistrationIntent.Uninstall)
                 {
                     await changeTheTaskAsync().ConfigureAwait(false);
                     changeTheRegistry();
                     changeThePath();
+
+                    // Once more before RegisterAI, which can take the rest of the time.
+                    await tryTheSessionsAgainAsync(TimeSpan.Zero).ConfigureAwait(false);
                 }
 
                 // Every app RegisterAI knows, each with its own answer: an entry that is not BrowserAI's refuses
@@ -350,20 +359,26 @@ internal static class HookRegistration
                     var budget = RegistrationBudget.ForUninstallAfter(elapsed());
 
                     pass = await McpRegistrar.ApplyAsync(apps: null, intent, imagePath, tool, logger, commandArguments: installed.RelayArguments, budget: budget).ConfigureAwait(false);
-
-                    await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
                 }
 
                 steps.Ended("AI apps");
 
                 // After the AI apps, because an entry that is left in one is worse than what is left in Windows. Before the
-                // question about the data, which may wait for a person.
+                // record, for which a slow disk can take the rest of the time, and before the question about the data, which
+                // may wait for a person.
                 if (intent is RegistrationIntent.Uninstall)
                 {
                     changeThePath();
                     await changeTheTaskAsync().ConfigureAwait(false);
                     changeTheRegistry();
+
+                    await WriteRecordAsync(paths.RootAppDir, pass.Clients, pass.Problem, intent, version, logger).ConfigureAwait(false);
+                    steps.Ended("record");
                 }
+
+                // With all the time there still is: no later start can do it.
+                await tryTheSessionsAgainAsync(RegistrationBudget.HookLeftAfter(intent, elapsed())).ConfigureAwait(false);
+                ReplacedProgramFolder.SayWhatIsLost(notBack, logger);
 
                 // Behind every step that nothing but a hook makes, because it can wait for a program that has the
                 // settings open, and Velopack ends a hook that takes too long.
@@ -373,9 +388,13 @@ internal static class HookRegistration
                 // entry that is gone.
                 if (intent is RegistrationIntent.Install && held?.NotHeld is null)
                 {
-                    await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger, RegistrationBudget.InstallFilePatienceAfter(elapsed()), time).ConfigureAwait(false);
+                    await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger, RegistrationBudget.HookLeftAfter(intent, elapsed()), time).ConfigureAwait(false);
                     steps.Ended("settings");
                 }
+
+                // Nobody knows how many windows there are, and each may take a second. So all that has to be done is done by
+                // now, and the hook waits for them at its very end.
+                announcing = UserPath.BeginToAnnounce(userPath, pathEntry);
 
                 // Last, because it may wait for a person. Velopack ends the hook after 60 seconds, and everything
                 // an uninstall must do is done by now.
@@ -391,12 +410,24 @@ internal static class HookRegistration
                 }
                 else if (located is not null)
                 {
+                    await finishAsync(logger).ConfigureAwait(false);
+
                     // The last thing inside the lock: a background that takes the lock after this reads it, and starts
                     // no RegisterAI while Velopack ends every process of the install (HookEnd).
                     await HookEnd.SayAsync(located.InstallRoot, logger).ConfigureAwait(false);
                 }
 
                 steps.SayWhenSlow(logger, intent);
+
+                // Of the program that was replaced, what could not be put back until now.
+                async Task tryTheSessionsAgainAsync(TimeSpan most)
+                {
+                    if (notBack.Count > 0 && located is not null)
+                    {
+                        notBack = await ReplacedProgramFolder.PutSessionsBackAsync(intent, located.InstallRoot, most, logger, paths.IndexDirectory).ConfigureAwait(false);
+                        steps.Ended("sessions again");
+                    }
+                }
 
                 // One logon task per install root. A failure costs this step alone.
                 async Task changeTheTaskAsync()
@@ -444,7 +475,32 @@ internal static class HookRegistration
                     folder => tell is null ? Task.CompletedTask : TellWhatIsLeftAsync(tell, folder, elapsed())).ConfigureAwait(false);
             }
 
+            // An uninstall waits here, so that a person's answer and a slow call share the time.
+            if (intent is RegistrationIntent.Uninstall)
+            {
+                await finishAsync(logger: null).ConfigureAwait(false);
+            }
+
             return new HookOutcome(pass.Clients, disposal, pathEntry, signIn, Problem: pass.Problem);
+
+            // What still runs on a thread of this process, and ends with it: a call to the Task Scheduler that was not
+            // answered in time, and the message to the open windows. The task first, because it is worth more.
+            async Task finishAsync(ILogger? logger)
+            {
+                if (signIn?.UnderWay is not null)
+                {
+                    signIn = await SignInTask.AnsweredAsync(signIn, RegistrationBudget.HookLeftAfter(intent, elapsed()), time).ConfigureAwait(false);
+                    steps.Ended("the Task Scheduler's answer");
+
+                    if (logger is not null && signIn is { Detail: var said })
+                    {
+                        SignInTaskLog.Changed(logger, said);
+                    }
+                }
+
+                pathEntry = await UserPath.AnnouncedAsync(pathEntry, announcing, RegistrationBudget.HookLeftAfter(intent, elapsed()), time).ConfigureAwait(false);
+                steps.Ended("open windows");
+            }
         }
 #pragma warning disable CA1031 // The outermost boundary of a hook: nothing may escape into the installer, not even a log that could not be opened.
         catch (Exception failure)
@@ -519,9 +575,11 @@ internal static class HookRegistration
         IUserPathStore userPath,
         ILogonTasks tasks,
         string? appId,
-        TimeSpan elapsed)
+        Func<TimeSpan> elapsed,
+        TimeProvider clock)
     {
         var logger = NullLogger.Instance;
+        IReadOnlyList<ReplacedProgramFolder.Left> notBack = [];
 
         try
         {
@@ -533,11 +591,21 @@ internal static class HookRegistration
             else
             {
                 // The update hook has the shorter limit of the two, and the task below is all that comes after this.
-                _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, target.InstallRoot, RegistrationBudget.UpdatePassWaitAfter(elapsed), logger).ConfigureAwait(false);
+                notBack = await ReplacedProgramFolder.PutSessionsBackAsync(intent, target.InstallRoot, RegistrationBudget.UpdatePassWaitAfter(elapsed()), logger).ConfigureAwait(false);
             }
 
             var pathEntry = ChangeThePath(RegistrationIntent.Uninstall, target, userPath, logger);
             var signIn = await SignInTask.ApplyAsync(RegistrationIntent.Uninstall, target, paths.RootAppDir, appId, tasks, logger).ConfigureAwait(false);
+
+            if (notBack.Count > 0)
+            {
+                _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, target.InstallRoot, RegistrationBudget.HookLeftAfter(intent, elapsed()), logger).ConfigureAwait(false);
+            }
+
+            var announcing = UserPath.BeginToAnnounce(userPath, pathEntry);
+
+            signIn = await SignInTask.AnsweredAsync(signIn, RegistrationBudget.HookLeftAfter(intent, elapsed()), clock).ConfigureAwait(false);
+            pathEntry = await UserPath.AnnouncedAsync(pathEntry, announcing, RegistrationBudget.HookLeftAfter(intent, elapsed()), clock).ConfigureAwait(false);
 
             return new HookOutcome([], null, pathEntry, signIn, notSetUp);
         }
@@ -597,7 +665,11 @@ internal static class HookRegistration
         }
 
         // Asked after the read, which waits for a program that has the file open.
-        var budget = RegistrationBudget.ForInstallAfter(elapsed());
+        if (RegistrationBudget.ForInstallAfter(elapsed()) is not { } budget)
+        {
+            RegistrationLog.NoAnswer(logger, RegistrationIntent.Install, RegistrationRuns.OutOfTime);
+            return RegistrationPass.NotDone(RegistrationRuns.OutOfTime);
+        }
 
         return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget, clock: clock, note: noteAsync).ConfigureAwait(false);
 
@@ -721,4 +793,10 @@ internal static partial class RegistrationHookLog
 
     [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "What was in {Folder} was moved away with the program that was replaced, and could not be put back. It is a session, or a folder that could not be read and can hold one. It is deleted now.")]
     public static partial void NotPutBack(ILogger logger, string folder, Exception failure);
+
+    [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "The session in {Session} was moved away with the program that was replaced. Something else is in that place now, so the session is in {Beside}. Nothing of either is lost.")]
+    public static partial void SessionPutBeside(ILogger logger, string session, string beside);
+
+    [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "The session in {Session} could not be put on the list of sessions. It is there, and it is listed once an agent resumes it.")]
+    public static partial void NotListed(ILogger logger, string session, Exception failure);
 }
