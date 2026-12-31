@@ -141,7 +141,7 @@ ParentProcessTests 1
 PasswordPromptTests 2
 PatienceTests 3
 PayloadTests 22
-PersonStartTests 49
+PersonStartTests 50
 PipeServerTransportTests 7
 PlaywrightCommandLineTests 1
 PlaywrightRegistryTests 2

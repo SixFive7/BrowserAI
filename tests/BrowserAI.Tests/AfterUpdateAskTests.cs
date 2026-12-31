@@ -143,6 +143,7 @@ internal sealed class AfterUpdateAskTests
         await Assert.That(await AskAsync(tasks, clock, log)).IsTrue();
         await Assert.That(string.Join('|', tasks.Calls)).IsEqualTo($"run {Name} after-update|register {Name}|run {Name} after-update");
         await Assert.That(tasks.Registered[Name]).IsEqualTo("<Task />");
+        await Assert.That(log.Records.Single(record => record.EventId.Id is 6104).Message).IsEqualTo($"The task '{Name}' was missing when it was to be started. registered {Name}");
 
         var bare = new ScratchLogonTasks();
 
@@ -160,23 +161,37 @@ internal sealed class AfterUpdateAskTests
     {
         using var log = new CapturingLoggerProvider();
         var tasks = new ScratchLogonTasks();
+        var clock = new ManualClock();
         var reads = 0;
 
         var asked = await Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
-            () => ++reads < 3 ? Task.FromException<string?>(new IOException("a program has it open")) : Task.FromResult<string?>("<Task />"),
+            readAsync,
             static () => true,
             static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Missing, null)),
             PersonStart.StartedAfterAnUpdate,
             TimeSpan.Zero,
-            new ManualClock(),
+            clock,
             log.CreateLogger("BrowserAI.App"));
 
         await Assert.That(asked).IsTrue().Because(string.Join(" | ", log.Records.Select(static record => record.Message)));
         await Assert.That(reads).IsEqualTo(3);
         await Assert.That(tasks.Registered[Name]).IsEqualTo("<Task />");
         await Assert.That(log.Records.Any(record => record.EventId.Id is 6103 or 6010)).IsFalse();
+
+        // Each read takes time, and one more than there should be fails, so that this ends also when nothing starts.
+        Task<string?> readAsync()
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+
+            return ++reads switch
+            {
+                < 3 => Task.FromException<string?>(new IOException("a program has it open")),
+                3 => Task.FromResult<string?>("<Task />"),
+                _ => throw new InvalidOperationException("The copy was read again after the task was registered from it."),
+            };
+        }
     }
 
     /// <summary>
@@ -256,17 +271,23 @@ internal sealed class AfterUpdateAskTests
             .Where(line => line.Length is not 0 && !line.StartsWith("//", StringComparison.Ordinal)));
 
     /// <summary>Asks as the start after an update does, with no pause between two asks unless a test gives one.</summary>
-    private static Task<bool> AskAsync(ILogonTasks tasks, TimeProvider clock, CapturingLoggerProvider? log, string? definition = "<Task />", bool neverHadOne = true, Func<string, Task<ScheduledTaskReading>>? readTask = null, TimeSpan pause = default) =>
-        Page.Start.Program.AskTheTaskForTheBackgroundAsync(
+    private static Task<bool> AskAsync(ILogonTasks tasks, TimeProvider clock, CapturingLoggerProvider? log, string? definition = "<Task />", bool neverHadOne = true, Func<string, Task<ScheduledTaskReading>>? readTask = null, TimeSpan pause = default)
+    {
+        var reads = 0;
+
+        return Page.Start.Program.AskTheTaskForTheBackgroundAsync(
             tasks,
             Name,
-            () => Task.FromResult(definition),
+
+            // One read is enough here. On a clock that stands still, asking again and again would have no end.
+            () => ++reads is 1 ? Task.FromResult(definition) : throw new InvalidOperationException("The copy was read again, and the first read gave it."),
             () => neverHadOne,
             readTask ?? (static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Ready, null))),
             PersonStart.StartedAfterAnUpdate,
             pause,
             clock,
             log?.CreateLogger("BrowserAI.App") ?? NullLogger.Instance);
+    }
 
     /// <summary>
     /// A scheduler that leaves the first calls unanswered for the whole bound of one call, or refuses them when

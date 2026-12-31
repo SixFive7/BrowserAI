@@ -320,7 +320,7 @@ internal static class Program
 
                 if (run.Change is TaskChange.Registered)
                 {
-                    PersonStartLog.Registered(logger, name);
+                    PersonStartLog.Registered(logger, name, run.Detail);
                     run = await tasks.RunAsync(name, startedBy).ConfigureAwait(false);
                     AppLog.TaskAsked(logger, run.Detail);
                 }

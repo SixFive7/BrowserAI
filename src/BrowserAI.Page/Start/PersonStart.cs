@@ -633,7 +633,7 @@ internal static partial class PersonStart
                 return new TaskAsk(registering ?? WhyNoPage.TaskNotRegistered(registered.Detail), CanStillCome: false);
             }
 
-            PersonStartLog.Registered(logger, taskName);
+            PersonStartLog.Registered(logger, taskName, registered.Detail);
             run = await settings.Tasks.RunAsync(taskName, settings.StartedBy).ConfigureAwait(false);
         }
 
@@ -850,8 +850,8 @@ internal static partial class PersonStartLog
     [LoggerMessage(EventId = 6130, Level = LogLevel.Warning, Message = "The task '{Task}' is missing. {Detail} It is tried again for as long as this start waits.")]
     public static partial void DefinitionHeld(ILogger logger, string task, string detail);
 
-    [LoggerMessage(EventId = 6104, Level = LogLevel.Information, Message = "The task '{Task}' was missing and is registered again from its saved copy, background-task.xml.")]
-    public static partial void Registered(ILogger logger, string task);
+    [LoggerMessage(EventId = 6104, Level = LogLevel.Information, Message = "The task '{Task}' was missing when it was to be started. {Detail}")]
+    public static partial void Registered(ILogger logger, string task, string detail);
 
     [LoggerMessage(EventId = 6105, Level = LogLevel.Error, Message = "The Task Scheduler did not start BrowserAI's background. {Detail}")]
     public static partial void TaskNotRun(ILogger logger, string detail);

@@ -181,7 +181,7 @@ internal sealed class PersonStartTests
 
             await Assert.That(string.Join(" | ", background.Verbs.Pages)).IsEqualTo("update");
             await Assert.That(Lines(logs, 6104))
-                .IsEqualTo($"The task '{TaskName}' was missing and is registered again from its saved copy, {SignInTask.SavedDefinitionFileName}.")
+                .IsEqualTo($"The task '{TaskName}' was missing when it was to be started. The task '{TaskName}' is registered.")
                 .Because("the start did not say it registered the task again, in these words");
         }
         finally
@@ -235,6 +235,38 @@ internal sealed class PersonStartTests
 
             return Task.FromResult<string?>("what the install saved");
         }
+    }
+
+    /// <summary>
+    /// A hook that was ended before its first step for Windows leaves neither the task nor its copy. A person's start of the
+    /// shipping install makes both, and starts the task.
+    /// </summary>
+    [Test]
+    public async Task AStandardInstallWithoutATaskAndWithoutItsCopyIsStartedAllTheSame()
+    {
+        using var scratch = await StartScratch.CreateAsync("person-start-no-copy");
+        using var logs = new CapturingLoggerProvider();
+
+        var clock = new ManualClock();
+        var tasks = new ScriptedLogonTasks();
+
+        // Nothing serves the pipe here, so the start ends at its bound, which is a few looks.
+        var settings = scratch.Settings(tasks) with
+        {
+            Clock = clock,
+            StartBound = PersonStart.LookInterval * 5,
+            Definition = () => SignInTask.DefinitionToRegisterAsync(scratch.InstallRoot, StandardLocation.ShippingPackId, scratch.InstallRoot),
+        };
+
+        _ = Directory.CreateDirectory(scratch.InstallRoot);
+        _ = await OpenAsync(settings, page: null, logs, opening => UntilAsync(clock, () => opening.IsCompleted, "the start never ended", PersonStart.LookInterval));
+
+        await Assert.That(string.Join(" | ", tasks.Events)).IsEqualTo($"run {TaskName} {PersonStart.StartedByPerson} | register {TaskName} | run {TaskName} {PersonStart.StartedByPerson}");
+        await Assert.That(await SignInTask.SavedDefinitionAsync(scratch.InstallRoot)).IsEqualTo(tasks.Registered[TaskName]);
+
+        // Read from the source, because that start asks the Task Scheduler of the person who runs the tests.
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Page", "Start", "Program.cs")))
+            .Contains("SignInTask.DefinitionToRegisterAsync(installRoot, InstallLocation.AppId),");
     }
 
     /// <summary>A saved copy without text, as an interrupted write leaves it, is the same as none: the start says so and registers nothing.</summary>
