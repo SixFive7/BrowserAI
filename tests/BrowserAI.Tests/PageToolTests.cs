@@ -70,7 +70,7 @@ internal sealed class PageToolTests
         var run = await PageToolRun.SharedAsync();
 
         // The control for the refusals below: a `page` argument that always refused would pass those.
-        await Assert.That(run.IsError("pageMatches")).IsFalse();
+        await Assert.That(run.IsError("pageMatches")).IsFalse().Because(run.Text("pageMatches"));
         await Assert.That(run.Text("pageMatches")).Contains("ALPHA-PLAIN");
     }
 
@@ -465,11 +465,16 @@ internal sealed class PageToolRun : IAsyncDisposable
     {
         try
         {
-            _ = await CallAsync(SessionToolSurface.Destroy, new JsonObject
+            var gone = await CallAsync(SessionToolSurface.Destroy, new JsonObject
             {
                 ["directory"] = _session,
                 ["why"] = "the page-tool suite finished with its session",
             }).ConfigureAwait(false);
+
+            if ((bool?)gone["isError"] is true)
+            {
+                await (TestContext.Current?.OutputWriter.WriteLineAsync($"the session was not deleted whole: {LinesOf(gone)}") ?? Task.CompletedTask).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -576,10 +581,11 @@ internal sealed class PageToolRun : IAsyncDisposable
 
         _answers["afterHang"] = await SnapshotAsync().ConfigureAwait(false);
 
-        // Past upstream's own limit on the abandoned call, with some slack, the session is read again.
+        // Past upstream's own limit on the abandoned call the session is read again. Upstream's clock began when the call
+        // reached it, which is before the refusal, so its whole limit from the refusal on is long enough.
         var payload = PayloadOfTheServer();
         var upstreamLimit = await UpstreamPageTool.TimeoutAsync(payload).ConfigureAwait(false);
-        var pastUpstream = upstreamLimit + (upstreamLimit - SessionToolSurface.PageToolBudget) - clock.Elapsed;
+        var pastUpstream = elapsed + upstreamLimit - clock.Elapsed;
 
         if (pastUpstream > TimeSpan.Zero)
         {
@@ -615,7 +621,12 @@ internal sealed class PageToolRun : IAsyncDisposable
     /// <param name="descriptions">The descriptions of the tools that it has.</param>
     private async Task<JsonObject> OpenAsync(string page, params string[] descriptions)
     {
-        _ = await NavigateAsync(page).ConfigureAwait(false);
+        var went = await NavigateAsync(page).ConfigureAwait(false);
+
+        if ((bool?)went["isError"] is true)
+        {
+            throw new InvalidOperationException($"The page '{page}' did not open: {LinesOf(went)}");
+        }
 
         var seen = new JsonObject();
 
@@ -627,9 +638,18 @@ internal sealed class PageToolRun : IAsyncDisposable
                 var text = LinesOf(seen);
 
                 // Only a snapshot without the tools is asked for again, and not one that was refused.
-                return (bool?)seen["isError"] is true
-                    ? throw new InvalidOperationException($"The snapshot of the page '{page}' was refused: {text}")
-                    : descriptions.All(description => text.Contains(description, StringComparison.Ordinal));
+                if ((bool?)seen["isError"] is true)
+                {
+                    throw new InvalidOperationException($"The snapshot of the page '{page}' was refused: {text}");
+                }
+
+                if (descriptions.All(description => text.Contains(description, StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+
+                Patience.AskedAgain($"the snapshot of a page with tools of its own, '{page}'", "Playwright's 5 s for each frame");
+                return false;
             },
             $"no snapshot of the page '{page}' named its tools",
             TestDefaults.BrowserHang).ConfigureAwait(false);

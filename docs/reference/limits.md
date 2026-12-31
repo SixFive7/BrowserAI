@@ -67,6 +67,8 @@ There is no setting that lifts these.
 | A quiet conversation holds back an update for | 10 minutes |
 | A call answers at the latest after | 45 seconds, then with [`still_running`](../guide/slow-calls.md) |
 | The result of such a call is kept for | 1 hour after it is ready, and can be fetched once |
+| An action on a page, such as a click, a text or a screenshot, may take | 30 seconds |
+| A page may take to open | 75 seconds |
 | A tool that a web page offers may take | 20 seconds |
 | A browser that is closed gets for writing its data | Up to 1 minute |
 | A session that is made or resumed waits for a browser server that does not answer | Up to 5 minutes |

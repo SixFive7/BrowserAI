@@ -74,7 +74,7 @@ These two rules are shared word for word with another program that serves the sa
 | The relay answers for a background that does not, with `RelayConstants.AnswerGrace` | 50 s | the agent hears whether the call was carried out |
 | The strictest app gives up, `ClientLimits.DeepSeekHarnessToolCall` | 60 s | |
 
-`NumbersIndexTests` holds this order.
+`NumbersIndexTests` holds this order. Playwright's limits count from the moment it has the call. A call that first waited for something, such as a download or the calls before it, can answer `still_running` before its reason comes, and the reason is the next answer then.
 
 - **When an action ran out of time and may have been done, the answer says so** (`UnfinishedAction`). A model that repeats a click without a look would press "Pay" twice.
 - *Not taken:* no limit at all for an action, because then only `still_running` would come back for a button that never becomes free. And a try of BrowserAI's own after Playwright's limit, because nobody knows what the first one did.

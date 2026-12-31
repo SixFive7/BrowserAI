@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using BrowserAI.Proxy;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -11,13 +14,13 @@ namespace BrowserAI.Tests;
 
 /// <summary>
 /// What an agent gets when an action takes long: the action itself while there is time, and else Playwright's own
-/// reason, in the call's first answer.
+/// reason.
 /// </summary>
 /// <remarks>
 /// The page makes the time here, so the tests need no busy PC. Each limit is met in real time, in both browsers, because
 /// the limit is Playwright's and only a running one can show that it took BrowserAI's setting.
 /// </remarks>
-internal sealed class ActionLimitTests
+internal sealed partial class ActionLimitTests
 {
     private const string Click = "browser_click";
 
@@ -42,15 +45,36 @@ internal sealed class ActionLimitTests
     {
         await using var open = await OpenAsync(browser, "late");
 
-        _ = await CallOkAsync(open.Client, "browser_evaluate", open.With(new JsonObject
+        var began = Stopwatch.StartNew();
+
+        while (true)
         {
-            ["function"] = "() => { setTimeout(() => { document.getElementById('late').disabled = false; }, 8000); return 'waits'; }",
-        }));
+            // Two thirds of the limit, counted by the page from before the click is sent, so the click has the rest.
+            _ = await CallOkAsync(open.Client, "browser_evaluate", open.With(new JsonObject
+            {
+                ["function"] = $"() => {{ setTimeout(() => {{ window.free = Date.now(); document.getElementById('late').disabled = false; }}, {(int)(SessionTimes.ActionLimit / 1.5).TotalMilliseconds}); return 'waits'; }}",
+            }));
 
-        var pressed = await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = "#late" }));
+            var sent = DateTimeOffset.UtcNow;
+            var pressed = await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = "#late" }));
 
-        await Assert.That((bool?)pressed["isError"]).IsNotEqualTo(true).Because(LinesOf(pressed));
-        await Assert.That(await open.TitleAsync()).Contains("late pressed");
+            await Assert.That((bool?)pressed["isError"]).IsNotEqualTo(true).Because(LinesOf(pressed));
+            await Assert.That(await open.TitleAsync()).Contains("late pressed");
+
+            // The page and this test read the same clock. A click that came when the button was nearly free shows nothing.
+            var free = LinesOf(await CallOkAsync(open.Client, "browser_evaluate", open.With(new JsonObject { ["function"] = "() => 'free at ' + window.free" })));
+            var waited = DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(FreeAt().Match(free).Groups[1].Value, CultureInfo.InvariantCulture)) - sent;
+
+            await TestContext.Current!.OutputWriter.WriteLineAsync($"the click was sent {waited.TotalSeconds:F1} s before the button could be pressed");
+
+            if (waited > PlaywrightsOwnLimit * 2)
+            {
+                return;
+            }
+
+            await Assert.That(began.Elapsed).IsLessThan(TestDefaults.BrowserHang).Because("no click was sent in time for the button to keep it waiting");
+            _ = await CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
+        }
     }
 
     [Test]
@@ -66,6 +90,9 @@ internal sealed class ActionLimitTests
 
         await Assert.That((bool?)refused["isError"]).IsTrue().Because(said);
         await Assert.That(said).Contains("intercepts pointer events");
+
+        // Playwright names the limit that it kept to, which is the one of the file.
+        await Assert.That(said).Contains($"Timeout {(int)SessionTimes.ActionLimit.TotalMilliseconds}ms exceeded");
 
         // Nothing was pressed, and the answer does not say that something may have been.
         await Assert.That(said).DoesNotContain(UnfinishedAction.Text);
@@ -120,6 +147,8 @@ internal sealed class ActionLimitTests
             (Click, "### Error\nTimeoutError: browserBackend.callTool: Timeout 30000ms exceeded.", true, true),
             ("browser_type", RanOut + "  - waiting for locator('#name')\n", true, true),
             ("browser_fill_form", RanOut, true, true),
+            ("browser_select_option", RanOut, true, true),
+            ("browser_drop", Reached.Replace("click", "drop", StringComparison.Ordinal), true, true),
 
             // Nothing that a repeat could do twice.
             ("browser_take_screenshot", RanOut, true, false),
@@ -147,9 +176,15 @@ internal sealed class ActionLimitTests
         await Assert.That(UnfinishedAction.NoteBehind(Click, new JsonObject { ["isError"] = true, ["content"] = new JsonArray() })).IsNull();
     }
 
+    /// <summary>What Playwright gives an action when nothing is said (<c>@playwright/mcp</c> 0.0.88).</summary>
+    private static readonly TimeSpan PlaywrightsOwnLimit = TimeSpan.FromSeconds(5);
+
+    [GeneratedRegex(@"free at (\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex FreeAt();
+
     /// <summary>The same answer with the codes in which Playwright writes every line of its log.</summary>
     private static string Dimmed(string answer) =>
-        string.Join('\n', answer.Split('\n').Select(static line => line.StartsWith(' ') ? $"\u001B[2m{line}\u001B[22m" : line));
+        string.Join('\n', answer.Split('\n').Select(static line => line.StartsWith(' ', StringComparison.Ordinal) ? $"\u001B[2m{line}\u001B[22m" : line));
 
     /// <summary>A name that upstream or the verdicts drop would leave a click without its note.</summary>
     [Test]

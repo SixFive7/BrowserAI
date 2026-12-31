@@ -188,7 +188,7 @@ BrowserAI's own tools leave that path early, for [`SessionManager.InvokeAsync`](
 
 What passes goes to `BrowserProxy.ForwardAsync`, in `BrowserProxy.Forwarding.cs`: the call is written to the session's log, sent on under a request id of our own, judged, and its row settled. The library handles every message on the thread pool, so what depends on the order of the calls is settled as they arrive (`CallerConnection.Arrived`): whether a call repeats an earlier one, and its turn. `CallTurns` has the order of a session's calls, and each is sent on after the one before it. A call whose browser is there and that still waits for a program only it needs steps out of that order, and goes on behind the calls that came after it. A later call that needs the same program goes behind that one, also when it finds the program there. **The row is written before the call is sent.** A call that cannot be recorded is not made, and a call that was cut off shows as one without an answer.
 
-**The answer goes back as the bytes that came in** (`VerbatimPayload`). Five things are exceptions:
+**The answer goes back as the bytes that came in** (`VerbatimPayload`). Six things are exceptions:
 
 | What | Where |
 |---|---|
@@ -197,6 +197,7 @@ What passes goes to `BrowserProxy.ForwardAsync`, in `BrowserProxy.Forwarding.cs`
 | An answer from a browser that turns out to run on another profile is refused, because it comes from other logins | `SessionErrors.BrowserRunsOnAnotherProfile` |
 | A line that reminds the agent of a visible window it left open | `VisibleWindowReminder` |
 | A line that says the answer belongs to an earlier, equal call | `CallAnswer` |
+| A line that says an action that ran out of time may have been done all the same | `UnfinishedAction` |
 
 ### Calls that take long
 

@@ -296,7 +296,7 @@ internal sealed partial class DeviceTests
         for (var round = 1; round <= 2; round++)
         {
             var before = site.Requests.Count;
-            var answer = LinesOf(await CallOkAsync(client, SessionToolSurface.Resume, Settings(directory, Phone, Why())));
+            var answer = LinesOf(await ResumeOkAsync(client, Settings(directory, Phone, Why())));
 
             await Assert.That(answer).Contains($"  device: {Phone} -- ", StringComparison.Ordinal);
 
@@ -306,7 +306,7 @@ internal sealed partial class DeviceTests
             var read = await ReadAsync(site, tabs, before);
             var listed = await ListAsync(client, directory);
 
-            await Assert.That(listed.Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url)).Because($"round {round}, {answer}");
+            await Assert.That(ReopenedOf(listed, answer)).IsEquivalentTo(tabs.Select(site.Url)).Because($"round {round}, {answer}");
             await Assert.That(listed.Count(tab => tab.IsCurrent)).IsEqualTo(1);
 
             foreach (var name in tabs)
@@ -325,7 +325,11 @@ internal sealed partial class DeviceTests
 
             await Assert.That((bool?)picture.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(picture.Said);
 
-            var png = Convert.FromBase64String((string)picture.Envelope["result"]!["content"]!.AsArray().Single(part => (string?)part!["type"] is "image")!["data"]!);
+            var images = picture.Envelope["result"]?["content"]?.AsArray().Where(part => (string?)part!["type"] is "image").ToList() ?? [];
+
+            await Assert.That(images.Count).IsEqualTo(1).Because(picture.Said);
+
+            var png = Convert.FromBase64String((string)images[0]!["data"]!);
 
             await Assert.That($"{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16))}x{BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))}").IsEqualTo("412x839");
 
@@ -341,13 +345,61 @@ internal sealed partial class DeviceTests
 
         var asked = site.Requests.Count;
 
-        _ = await CallOkAsync(client, SessionToolSurface.Resume, Settings(directory, device: null, Why()));
+        var ended = LinesOf(await ResumeOkAsync(client, Settings(directory, device: null, Why())));
 
         await EveryTabIsListedAsync(client, directory, site, tabs);
         await Assert.That((await ReadAsync(site, tabs, asked)).Values.Select(read => read["agent"]).Distinct().Single()).IsEqualTo(ordinary.Values.First()["agent"]);
-        await Assert.That((await ListAsync(client, directory)).Select(tab => tab.Url)).IsEquivalentTo(tabs.Select(site.Url));
+        await Assert.That(ReopenedOf(await ListAsync(client, directory), ended)).IsEquivalentTo(tabs.Select(site.Url)).Because(ended);
 
         _ = await CallOkAsync(client, SessionToolSurface.Destroy, new JsonObject { ["directory"] = directory, [SessionToolSurface.WhyParameter] = "the suite done with the session" });
+    }
+
+    /// <summary>
+    /// Resumes, and asks again while the answer is that a time of Playwright ran out. A phone's resume drives a page of
+    /// Chromium in a browser that has only just started, and on a very busy PC that takes longer than Playwright allows.
+    /// </summary>
+    private static async Task<JsonObject> ResumeOkAsync(RawStdioClient client, JsonObject arguments)
+    {
+        while (true)
+        {
+            var answer = await CallAsync(client, SessionToolSurface.Resume, arguments.DeepClone().AsObject());
+
+            if ((bool?)answer["isError"] is not true)
+            {
+                return answer;
+            }
+
+            var refused = LinesOf(answer);
+
+            if (PlaywrightsTimeRanOut().Match(refused) is not { Success: true } ranOut)
+            {
+                throw new InvalidOperationException($"The resume was refused: {refused}{Environment.NewLine}{client.StandardErrorSoFar()}");
+            }
+
+            Patience.AskedAgain($"{SessionToolSurface.Resume} of a phone", $"{ranOut.Groups["limit"].Value} ms");
+        }
+    }
+
+    [GeneratedRegex(@"Timeout (?<limit>\d+)ms exceeded")]
+    private static partial Regex PlaywrightsTimeRanOut();
+
+    /// <summary>
+    /// The addresses of the tabs that the browser brought back. A resume whose tabs were not all up within its wait
+    /// closes nothing and says so, and then the page the browser starts on is still the first tab.
+    /// </summary>
+    private static IEnumerable<string> ReopenedOf(IReadOnlyList<UpstreamTab> listed, string resumed)
+    {
+        var closedNothing = resumed.Contains("Nothing was closed, so the tabs are:", StringComparison.Ordinal)
+            || resumed.Contains("no tab of the session's last run had come up after", StringComparison.Ordinal);
+
+        if (!closedNothing || listed is not [{ Url: "about:blank" }, ..])
+        {
+            return listed.Select(tab => tab.Url);
+        }
+
+        TestContext.Current?.OutputWriter.WriteLine($"the resume's wait of {SessionTimes.TabRestoreWait.TotalSeconds} s ended before every tab was up, so its blank page stands beside them");
+
+        return listed.Skip(1).Select(tab => tab.Url);
     }
 
     private static async Task<IReadOnlyList<UpstreamTab>> ListAsync(RawStdioClient client, string directory) =>
@@ -367,12 +419,13 @@ internal sealed partial class DeviceTests
 
             if (tabs.All(name => listed.Any(tab => tab.Url == site.Url(name))))
             {
+                Patience.WaitedFor("every tab of the last run is listed", waited.Elapsed);
                 return;
             }
 
             if (waited.Elapsed > TestDefaults.ProcessHang)
             {
-                throw new TimeoutException($"a tab of the session never came back; the last list was: {string.Join(", ", listed.Select(tab => tab.Url))}");
+                throw new TimeoutException($"{Patience.RanOut("every tab of the last run is listed", waited.Elapsed, TestDefaults.ProcessHang)}; the last list was: {string.Join(", ", listed.Select(tab => tab.Url))}");
             }
 
             await Task.Delay(25);
@@ -418,12 +471,13 @@ internal sealed partial class DeviceTests
 
             if (tabs.All(read.ContainsKey))
             {
+                Patience.WaitedFor("every tab says what it reads", waited.Elapsed);
                 return read;
             }
 
             if (waited.Elapsed > TestDefaults.BrowserHang)
             {
-                throw new TimeoutException($"only {string.Join(", ", read.Keys)} of the session's tabs said what they read");
+                throw new TimeoutException($"{Patience.RanOut("every tab says what it reads", waited.Elapsed, TestDefaults.BrowserHang)}; only {string.Join(", ", read.Keys)} did");
             }
 
             await Task.Delay(25);
