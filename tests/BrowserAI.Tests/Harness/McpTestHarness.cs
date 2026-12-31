@@ -293,85 +293,63 @@ internal sealed class McpTestHarness : IAsyncDisposable
             return;
         }
 
-        // 1. Cancel the server's token. That ends the server task and closes nothing.
-        await _stopping.CancelAsync();
+        var ended = await RigEnd.RunAsync(
+            "The rig of a client, BrowserAI and its children",
+            _sessions?.Clock,
 
-        // 2. Close both ends of the caller's hop. The end of its input also ends the server task.
-        if (_callerHop is not null)
-        {
-            await _callerHop.CompleteWritersAsync();
-        }
+            // 1. Cancel the server's token. That ends the server task and closes nothing.
+            ("the cancelled token of the server", _stopping.CancelAsync),
 
-        // 3. Wait for the server task.
-        try
-        {
-            await _serverTask.WaitAsync(TestDefaults.InProcessHang);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-#pragma warning disable CA1031 // A server task that failed is reported by the check at the end.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-        }
+            // 2. Close both ends of the caller's hop. The end of its input also ends the server task.
+            ("the end of the caller's pipe", async () => await (_callerHop?.CompleteWritersAsync() ?? Task.CompletedTask)),
 
-        // Read before anything is disposed, because disposing the server ends its task too.
-        _serverTaskDoneBeforeDispose = _serverTask.IsCompleted;
+            // 3. The server task. Whether it ended is read before anything is disposed, because disposing the server
+            // ends its task too.
+            ("the end of the server's task, which waits for each call that runs", async () =>
+            {
+                await _serverTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                _serverTaskDoneBeforeDispose = true;
+            }),
 
-        // 4. The server, its transport, and then the host, which ends each session's child as when
-        // BrowserAI ends. The proxy comes after it: before it, it would let its sessions go as when
-        // a client leaves.
-        if (_server is not null)
-        {
-            await _server.DisposeAsync();
-        }
-
-        if (_serverTransport is not null)
-        {
-            await _serverTransport.DisposeAsync();
-        }
-
-        if (_host is not null)
-        {
-            await _host.DisposeAsync();
-        }
-
-        if (_proxy is not null)
-        {
-            await _proxy.DisposeAsync();
-        }
+            // 4. The server, its transport, and then the host, which ends each session's child as when
+            // BrowserAI ends. The proxy comes after it: before it, it would let its sessions go as when
+            // a client leaves.
+            ("the disposal of the server", () => EndAsync(_server)),
+            ("the disposal of the server's transport", () => EndAsync(_serverTransport)),
+            ("the disposal of the session host", () => EndAsync(_host)),
+            ("the disposal of the proxy", () => EndAsync(_proxy)));
 
         // After the host, whose disposal ends every session. This closes the pipes that their
-        // children were on.
-        if (_sessions is not null)
+        // children were on. It is outside the steps because it has steps and a limit of its own.
+        if (ended)
         {
-            await _sessions.DisposeAsync();
+            await EndAsync(_sessions);
         }
 
-        if (_childHop is not null)
-        {
-            await _childHop.CompleteWritersAsync();
-        }
-
-        if (_directChild is not null)
-        {
-            await _directChild.DisposeAsync();
-        }
-
-        await Client.DisposeAsync();
+        ended = ended && await RigEnd.RunAsync(
+            "The rig of a client, BrowserAI and its children",
+            _sessions?.Clock,
+            ("the end of the child's pipe", async () => await (_childHop?.CompleteWritersAsync() ?? Task.CompletedTask)),
+            ("the disposal of the fake child", () => EndAsync(_directChild)),
+            ("the disposal of the client", () => EndAsync(Client)));
 
         // 5. The log providers last, so that what is logged on the way down is still kept.
         _loggerFactory.Dispose();
         Logs.Dispose();
         _stopping.Dispose();
 
-        var faults = WhatIsStillLive();
-
-        if (faults.Count is not 0)
+        // A rig that did not come apart has said so, and everything in it is live.
+        if (ended && WhatIsStillLive() is { Count: > 0 } faults)
         {
-            throw new InvalidOperationException(
-                $"The rig left something live after teardown:{Environment.NewLine}{string.Join(Environment.NewLine, faults)}");
+            RigEnd.Report($"The rig left something live after teardown:{Environment.NewLine}{string.Join(Environment.NewLine, faults)}");
+        }
+    }
+
+    private static async Task EndAsync(IAsyncDisposable? part)
+    {
+        if (part is not null)
+        {
+            await part.DisposeAsync();
         }
     }
 

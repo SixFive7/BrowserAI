@@ -131,18 +131,29 @@ internal sealed class FakeChildHarnessTests
     public async Task TheFakeChildDelaysAResult()
     {
         var delay = TimeSpan.FromMilliseconds(150);
+        var clock = new ManualClock();
 
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
-            child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult, Delay = delay });
+            child.Tools["browser_navigate"] = new FakeToolBehaviour { RawResult = NavigateResult, Delay = delay, DelayClock = clock });
 
-        var stopwatch = Stopwatch.StartNew();
-        var call = await rig.Client.RoundTripAsync("tools/call", Call(rig, "browser_navigate"));
-        stopwatch.Stop();
+        var before = rig.Client.FramesReceived.Count;
+        var calling = rig.Client.RoundTripAsync("tools/call", Call(rig, "browser_navigate"));
 
-        // The two milliseconds of slack are there because .NET's timer and Stopwatch read different clocks, and a
-        // delay can be seen to end a fraction of a millisecond early.
-        await Assert.That(stopwatch.Elapsed).IsGreaterThanOrEqualTo(delay - TimeSpan.FromMilliseconds(2));
-        await Assert.That(TextOf(call)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
+        // On the test's own clock, because a slow round trip takes as long as the delay by itself. A child that does not
+        // wait answers and arms no timer.
+        await WaitUntilAsync(
+            () => clock.UntilTheNewestTimerFires() is not null || calling.IsCompleted,
+            "the fake child neither armed its delay nor answered");
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(delay);
+
+        // The whole delay but its last moment, and no answer was written.
+        clock.Advance(delay - TimeSpan.FromMilliseconds(1));
+        await Assert.That(clock.UntilTheNewestTimerFires()).IsEqualTo(TimeSpan.FromMilliseconds(1));
+        await Assert.That(rig.Client.FramesReceived.Count).IsEqualTo(before);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        await Assert.That(TextOf(await calling)).IsEqualTo("Page URL: data:text/html,<h1>ok</h1>");
     }
 
     /// <summary>
@@ -310,6 +321,8 @@ internal sealed class FakeChildHarnessTests
             "tests/BrowserAI.Tests/LosslessPassthroughTests.cs",
             "tests/BrowserAI.Tests/Harness/JsonSpan.cs",
             "tests/BrowserAI.Tests/Harness/McpTestHarness.cs",
+            "tests/BrowserAI.Tests/Harness/RigEnd.cs",
+            "tests/BrowserAI.Tests/Harness/Patience.cs",
             "tests/BrowserAI.Tests/Harness/FakePlaywrightChild.cs",
             "tests/BrowserAI.Tests/Harness/PipeClientTransport.cs",
             "tests/BrowserAI.Tests/Harness/PipeDuplex.cs",

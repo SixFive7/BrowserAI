@@ -449,15 +449,23 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
             return;
         }
 
-        foreach (var hop in _hops)
-        {
-            await hop.CompleteWritersAsync();
-        }
-
-        foreach (var child in _children)
-        {
-            await child.DisposeAsync();
-        }
+        _ = await RigEnd.RunAsync(
+            "The rig's sessions",
+            Clock,
+            ("the end of the pipes to the sessions' children", async () =>
+            {
+                foreach (var hop in _hops)
+                {
+                    await hop.CompleteWritersAsync();
+                }
+            }),
+            ("the disposal of the sessions' children", async () =>
+            {
+                foreach (var child in _children)
+                {
+                    await child.DisposeAsync();
+                }
+            }));
 
         foreach (var log in _logs)
         {

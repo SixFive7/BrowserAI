@@ -47,6 +47,9 @@ internal sealed record FakeToolBehaviour
     /// </summary>
     public TimeSpan Delay { get; init; }
 
+    /// <summary>The clock that <see cref="Delay"/> is counted on, for a test that says itself when it is over.</summary>
+    public TimeProvider DelayClock { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// Holds the call open while the child goes on reading. A test of a cancellation needs this: a
     /// child that waits inside its own dispatch never reads the <c>notifications/cancelled</c>.
@@ -634,7 +637,7 @@ internal sealed class FakePlaywrightChild : IAsyncDisposable
 
         if (behaviour.Delay > TimeSpan.Zero)
         {
-            await Task.Delay(behaviour.Delay, _stopping.Token);
+            await Task.Delay(behaviour.Delay, behaviour.DelayClock, _stopping.Token);
         }
 
         return await AnswerAsync(id, request, behaviour);

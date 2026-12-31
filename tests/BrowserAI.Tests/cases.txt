@@ -171,6 +171,7 @@ RestartManagerTests 1
 RestartRegistrationTests 2
 RestoredTabLanguageTests 2
 RevisionPruneTests 22
+RigEndTests 5
 RouteBodyFileTests 1
 RunOptionTests 21
 SafeModeKeyTests 1

@@ -91,7 +91,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
         var client = new RawPipeClient(hop);
 #pragma warning restore CA2000
 
-        var opened = new HostConnection(hop, transport, proxy, server, serving, client);
+        var opened = new HostConnection(hop, transport, proxy, server, serving, client, Sessions.Clock);
 
         lock (_connections)
         {
@@ -124,7 +124,7 @@ internal sealed class SessionHostRig : IAsyncDisposable
             await connection.EndAsync();
         }
 
-        await Host.DisposeAsync();
+        _ = await RigEnd.RunAsync("The rig of a session host", Sessions.Clock, ("the disposal of the session host", () => Host.DisposeAsync().AsTask()));
 
         _loggerFactory.Dispose();
         Logs.Dispose();
@@ -138,7 +138,8 @@ internal sealed class HostConnection(
     BrowserProxy proxy,
     McpServer server,
     Task serving,
-    RawPipeClient client)
+    RawPipeClient client,
+    ManualClock? clock)
 {
     private int _ended;
 
@@ -160,21 +161,16 @@ internal sealed class HostConnection(
             return;
         }
 
-        await hop.CompleteWritersAsync();
+        _ = await RigEnd.RunAsync(
+            "A client's connection to a session host",
+            clock,
+            ("the end of the caller's pipe", hop.CompleteWritersAsync),
 
-        try
-        {
-            await serving.WaitAsync(TestDefaults.InProcessHang);
-        }
-#pragma warning disable CA1031 // The server ends because its input closed; how is not the subject.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-        }
-
-        await server.DisposeAsync();
-        await transport.DisposeAsync();
-        await Proxy.DisposeAsync();
-        await Client.DisposeAsync();
+            // The server ends because its input closed. How it ended is not the subject.
+            ("the end of the server's task, which waits for each call that runs", async () => await serving.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing)),
+            ("the disposal of the server", () => server.DisposeAsync().AsTask()),
+            ("the disposal of the server's transport", () => transport.DisposeAsync().AsTask()),
+            ("the disposal of the proxy", () => Proxy.DisposeAsync().AsTask()),
+            ("the disposal of the client", () => Client.DisposeAsync().AsTask()));
     }
 }

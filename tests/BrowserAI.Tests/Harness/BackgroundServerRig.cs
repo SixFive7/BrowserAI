@@ -266,12 +266,11 @@ internal sealed class BackgroundServerRig : IAsyncDisposable
         // A connection held inside a verb would hold the server's disposal with it.
         Verbs.Release();
 
-        if (_server is { } server)
-        {
-            await server.DisposeAsync();
-        }
-
-        await Host.DisposeAsync();
+        _ = await RigEnd.RunAsync(
+            "The rig of a background",
+            Clock,
+            ("the disposal of the background's server", async () => await (_server?.DisposeAsync() ?? ValueTask.CompletedTask)),
+            ("the disposal of the session host", () => Host.DisposeAsync().AsTask()));
 
         if (_ownsSessions)
         {
@@ -512,6 +511,7 @@ internal sealed class BackgroundPipeClient : IDisposable
 
                     // The client owns it from here, and closes it on every path.
                     handle = null;
+                    Patience.WaitedFor("a free instance of a background's pipe", waited.Elapsed);
 
                     return new BackgroundPipeClient(owned);
                 }
@@ -525,7 +525,7 @@ internal sealed class BackgroundPipeClient : IDisposable
             // a busy name is soon free.
             if (error is not NamedPipes.ErrorPipeBusy || waited.Elapsed > TestDefaults.InProcessHang)
             {
-                throw new IOException($"No background serves '{pipeName}': Win32 error {error.ToString(CultureInfo.InvariantCulture)}.");
+                throw new IOException($"No background serves '{pipeName}': Win32 error {error.ToString(CultureInfo.InvariantCulture)}, after {Patience.Seconds(waited.Elapsed)}.");
             }
 
             await Task.Delay(ProcessBounds.PipeBusyRetry);
@@ -570,31 +570,51 @@ internal sealed class BackgroundPipeClient : IDisposable
         "{\"jsonrpc\":\"2.0\",\"method\":\"browserai/result-received\",\"params\":{\"requestId\":" + id + ",\"received\":" + (received ? "true" : "false") + "}}";
 
     /// <summary>Writes one frame, given without its newline.</summary>
-    public async Task SendAsync(string json)
+    public Task SendAsync(string json) =>
+        WithinTheHangLimitAsync($"room in the pipe for {json}", async hang =>
+        {
+            await _channel.WriteFrameAsync(json, hang);
+            return true;
+        });
+
+    /// <summary>
+    /// Bounds one read or write. A bare cancellation says neither what was awaited nor for how long, so it becomes a
+    /// sentence that does.
+    /// </summary>
+    private static async Task<T> WithinTheHangLimitAsync<T>(string what, Func<CancellationToken, Task<T>> exchange)
     {
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-        await _channel.WriteFrameAsync(json, hang.Token);
+        var waited = Stopwatch.StartNew();
+
+        try
+        {
+            return await exchange(hang.Token);
+        }
+        catch (OperationCanceledException) when (hang.IsCancellationRequested)
+        {
+            throw new TimeoutException($"{Patience.RanOut(what, waited.Elapsed, TestDefaults.InProcessHang)}.");
+        }
     }
 
     /// <summary>Writes part of a frame: the text as it is, with no newline.</summary>
-    public async Task SendPartAsync(string text)
-    {
-        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-        await _stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), hang.Token);
-        await _stream.FlushAsync(hang.Token);
-    }
+    public Task SendPartAsync(string text) =>
+        WithinTheHangLimitAsync($"room in the pipe for {text}", async hang =>
+        {
+            await _stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), hang);
+            await _stream.FlushAsync(hang);
+            return true;
+        });
 
     /// <summary>
     /// Reads the next frame, and throws when the background closed the connection. The announcement of a kept
     /// result is taken in here, and answered when the result has been read.
     /// </summary>
-    public async Task<WireFrame> NextAsync()
+    /// <param name="what">What the caller waits for, for the sentence of a read that found nothing in time.</param>
+    public async Task<WireFrame> NextAsync(string what = "the background's next message")
     {
-        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-
         while (true)
         {
-            var frame = await _channel.ReadFrameAsync(hang.Token) is { } read
+            var frame = await WithinTheHangLimitAsync(what, hang => _channel.ReadFrameAsync(hang)) is { } read
                 ? new WireFrame(read)
                 : throw new InvalidOperationException("The background closed this connection with no further frame.");
 
@@ -623,7 +643,7 @@ internal sealed class BackgroundPipeClient : IDisposable
 
         while (true)
         {
-            var frame = await NextAsync();
+            var frame = await NextAsync($"the background's answer to {id}");
 
             if (frame.Method is null && string.Equals(frame.IdText, id, StringComparison.Ordinal))
             {
@@ -690,11 +710,9 @@ internal sealed class BackgroundPipeClient : IDisposable
     /// </summary>
     public async Task<bool> ClosedAsync()
     {
-        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-
         try
         {
-            return await _channel.ReadFrameAsync(hang.Token) is null;
+            return await WithinTheHangLimitAsync("the end of a connection that the background closes", hang => _channel.ReadFrameAsync(hang)) is null;
         }
         catch (IOException)
         {
