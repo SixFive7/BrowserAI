@@ -116,15 +116,10 @@ internal sealed class JobContainmentTests
             await transient.WaitForExitAsync();
         }
 
-        // The pid is released when the last handle closes. A hang detector, not a budget.
-        var deadline = Stopwatch.StartNew();
-        int goneError;
+        // The pid is released when the last handle closes.
+        var goneError = 0;
 
-        while ((goneError = ProcessIdentity.OpenProcessErrorFor(gonePid)) is 0
-            && deadline.Elapsed < TestDefaults.ProcessHang)
-        {
-            await Task.Delay(25);
-        }
+        _ = await WaitForAsync(() => (goneError = ProcessIdentity.OpenProcessErrorFor(gonePid)) is not 0, TestDefaults.ProcessHang);
 
         await Assert.That(goneError)
             .IsEqualTo(ProcessQueryVerdict.InvalidParameter)
@@ -156,6 +151,53 @@ internal sealed class JobContainmentTests
                 .IsEqualTo(ProcessQueryVerdict.Verdict.Unreadable)
                 .Because($"{unrelated} is not a pid that vanished and nothing here may absorb it");
         }
+    }
+
+    /// <summary>
+    /// A process of somebody else whose parent's pid belongs to a member of this tree by now is not walked, also when it
+    /// ends between the snapshot and the look at its creation time. A live child outside the job still is.
+    /// </summary>
+    /// <remarks>
+    /// Neither job list has such a process, so the tests above and below would call it one that escaped. The pids and
+    /// times here are made up, because no test can bring about that order of a start and an end.
+    /// </remarks>
+    [Test]
+    public async Task AStrangerThatEndsBeforeItsAgeIsReadIsNotWalked()
+    {
+        const long Taken = 1_000;
+        const int Root = 100;
+        const int Escaped = 104;
+        const int Unreadable = 108;
+        const int Held = 112;
+        const int Gone = 200;
+        const int ChildOfTheGone = 204;
+        const int PidGivenAway = 208;
+        const int ChildOfTheGivenAway = 212;
+        const int Refused = 216;
+
+        (int ProcessId, int ParentProcessId)[] listed =
+        [
+            (Root, 4), (Escaped, Root), (Unreadable, Root), (Held, 900),
+            (Gone, Root), (ChildOfTheGone, Gone), (PidGivenAway, Root), (ChildOfTheGivenAway, PidGivenAway), (Refused, Root),
+        ];
+
+        var opened = new Dictionary<int, (long Created, int Error)>
+        {
+            [Root] = (500, 0),
+            [Escaped] = (600, 0),
+            [Unreadable] = (0, 1450), // ERROR_NO_SYSTEM_RESOURCES, which says nothing about the process.
+            [Gone] = (0, ProcessQueryVerdict.InvalidParameter),
+            [ChildOfTheGone] = (300, 0),
+            [PidGivenAway] = (Taken + 1, 0),
+            [ChildOfTheGivenAway] = (300, 0),
+            [Refused] = (0, ProcessQueryVerdict.AccessDenied),
+        };
+
+        // The held member is not opened, so it has no entry here and an open of it would throw.
+        var entries = JobProbe.ToWalk(listed, new Dictionary<int, long> { [Held] = 700 }, processId => opened[processId], Taken);
+        var walked = JobProbe.Walk(Root, [Held], entries).Select(static entry => entry.ProcessId);
+
+        await Assert.That(walked).IsEquivalentTo([Root, Held, Escaped, Unreadable]);
     }
 
     /// <summary>
@@ -338,7 +380,6 @@ internal sealed class JobContainmentTests
                 .. mode ?? ["job-launcher"],
                 scratch.Path,
                 readyFile,
-                // The launcher waits for the ready file as long as this test waits for the launcher.
                 ReportPatience.TotalSeconds.ToString(CultureInfo.InvariantCulture),
                 command,
                 .. arguments.Select(argument => argument.Replace("'{ready}'", Shells.Quoted(readyFile), StringComparison.Ordinal).Replace("{ready}", readyFile, StringComparison.Ordinal)),
@@ -348,7 +389,10 @@ internal sealed class JobContainmentTests
         // together are its identity from here on.
         var launcherCreated = ProcessIdentity.CreationTimeOf(launcher.Id);
 
-        await LauncherWait.ForDoneAsync(donePath, ReportPatience, scratch.Path, launcher.Id, launcherCreated);
+        // The launcher has that patience for each of its waits, and there are up to three: for the ready file, for the tree,
+        // and for the member that it ends. This wait is longer than all of them, so the launcher's own account of what it
+        // waited for comes first.
+        await LauncherWait.ForDoneAsync(donePath, (ReportPatience * 3) + TestDefaults.InProcessHang, scratch.Path, launcher.Id, launcherCreated);
 
         var report = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(reportPath))!;
         var walk = report["walk"]!.AsArray();
@@ -494,20 +538,17 @@ internal sealed class JobContainmentTests
 
     private static async Task<List<int>> WaitForNoneAliveAsync(List<(int ProcessId, long CreatedFileTime)> recorded, TimeSpan patience)
     {
-        var deadline = Stopwatch.StartNew();
         var survivors = new List<int>();
 
-        while (true)
-        {
-            survivors = [.. recorded.Where(entry => ProcessIdentity.IsAlive(entry.ProcessId, entry.CreatedFileTime)).Select(entry => entry.ProcessId)];
-
-            if (survivors.Count is 0 || deadline.Elapsed > patience)
+        _ = await WaitForAsync(
+            () =>
             {
-                return survivors;
-            }
+                survivors = [.. recorded.Where(entry => ProcessIdentity.IsAlive(entry.ProcessId, entry.CreatedFileTime)).Select(entry => entry.ProcessId)];
+                return survivors.Count is 0;
+            },
+            patience);
 
-            await Task.Delay(100);
-        }
+        return survivors;
     }
 
 }

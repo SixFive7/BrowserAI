@@ -143,7 +143,7 @@ internal static partial class JobProbe
         // the walk would read as missed.
         var jobBefore = job.ProcessIds();
         var held = members.Held();
-        var walk = Walk(process.Id, held);
+        var walk = Walk(process.Id, held.Keys, Snapshot(held));
         var jobAfter = job.ProcessIds();
 
         var jobProcessIds = jobAfter;
@@ -568,14 +568,16 @@ internal static partial class JobProbe
     /// Each seed's pid is pinned by an open handle, so the snapshot's entry under that pid is that process. A
     /// held member that has exited is in no snapshot and seeds nothing.
     /// </remarks>
-    private static List<ProcessEntry> Walk(int rootProcessId, Dictionary<int, HeldMember> held)
+    /// <param name="rootProcessId">The root child.</param>
+    /// <param name="held">The pids of the members that the launcher holds.</param>
+    /// <param name="all">The snapshot's entries, as <see cref="ToWalk"/> gives them.</param>
+    internal static List<ProcessEntry> Walk(int rootProcessId, IEnumerable<int> held, IReadOnlyList<ProcessEntry> all)
     {
-        var all = Snapshot(held);
         var byProcessId = all.ToDictionary(entry => entry.ProcessId);
         var children = all.GroupBy(entry => entry.ParentProcessId).ToDictionary(group => group.Key, group => group.ToList());
 
         var seeds = new List<int> { rootProcessId };
-        seeds.AddRange(held.Keys.Where(id => id != rootProcessId));
+        seeds.AddRange(held.Where(id => id != rootProcessId));
 
         var result = new List<ProcessEntry>();
         var seen = new HashSet<int>();
@@ -617,15 +619,10 @@ internal static partial class JobProbe
         return [.. result.OrderBy(entry => entry.Depth).ThenBy(entry => entry.ProcessId)];
     }
 
-    /// <summary>Every process that Windows does not refuse to this user, each with its parent and its creation time.</summary>
-    /// <remarks>
-    /// A held member's creation time comes from the launcher's own handle. Any other is read by opening its pid
-    /// after the snapshot, and can land on another process that has got the pid since. Such a process was created
-    /// after the snapshot, so its entry keeps 0, which means unreadable, and its query reads the process as gone.
-    /// </remarks>
+    /// <summary>Every process on the PC that a walk may follow, each with its parent and its creation time.</summary>
     private static List<ProcessEntry> Snapshot(Dictionary<int, HeldMember> held)
     {
-        var entries = new List<ProcessEntry>();
+        var listed = new List<(int ProcessId, int ParentProcessId)>();
 
         using var snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
 
@@ -647,33 +644,72 @@ internal static partial class JobProbe
 
         do
         {
-            var processId = (int)entry.ProcessId;
-            var (created, refused) = held.TryGetValue(processId, out var member) ? (member.CreatedFileTime, false) : CreationTimeOf(processId);
-
-            // What this tree starts is this user's, and Windows lets this user open it. One that it refuses is another
-            // account's. Its parent can be gone, and Windows can have given that pid to a member of this tree since:
-            // without a creation time the walk would take it for that member's child.
-            if (!refused)
-            {
-                entries.Add(new ProcessEntry(processId, (int)entry.ParentProcessId, created > taken ? 0 : created, 0, member is not null));
-            }
+            listed.Add(((int)entry.ProcessId, (int)entry.ParentProcessId));
         }
         while (Process32NextW(snapshot, ref entry));
+
+        return ToWalk(listed, held.ToDictionary(static member => member.Key, static member => member.Value.CreatedFileTime), CreationTimeOf, taken);
+    }
+
+    /// <summary>The processes of a snapshot that a walk may follow, each with its creation time.</summary>
+    /// <remarks>
+    /// <para>
+    /// A held member's creation time comes from the launcher's own handle. Any other is read by opening its pid
+    /// after the snapshot. A process that has gone by then is left out: its open is refused, or it lands on another
+    /// process that got the pid since and was created after the snapshot.
+    /// </para>
+    /// <para>
+    /// Such a process can be a stranger's. Its parent can be gone, and Windows can have given that pid to a member of this
+    /// tree since. Without a creation time the walk would take the stranger for that member's child, and the stranger's
+    /// own children for processes outside the job. One that Windows refuses to open is another account's, and is left out
+    /// for the same reason.
+    /// </para>
+    /// <para>
+    /// Nothing of this tree is lost by it, because the launcher holds its members and opens none of them here. A process
+    /// that cannot be read for another reason stays in with the time 0, and its query says why.
+    /// </para>
+    /// </remarks>
+    /// <param name="listed">The snapshot's pids, each with its parent's.</param>
+    /// <param name="held">The creation times of the members that the launcher holds, by pid.</param>
+    /// <param name="open">Reads the creation time of a pid, or says with which error its open failed.</param>
+    /// <param name="taken">When the snapshot was taken.</param>
+    internal static List<ProcessEntry> ToWalk(
+        IEnumerable<(int ProcessId, int ParentProcessId)> listed,
+        IReadOnlyDictionary<int, long> held,
+        Func<int, (long Created, int Error)> open,
+        long taken)
+    {
+        var entries = new List<ProcessEntry>();
+
+        foreach (var (processId, parentProcessId) in listed)
+        {
+            if (held.TryGetValue(processId, out var pinned))
+            {
+                entries.Add(new ProcessEntry(processId, parentProcessId, pinned, 0, Held: true));
+                continue;
+            }
+
+            var (created, error) = open(processId);
+
+            if (created > taken || (error is not 0 && ProcessQueryVerdict.ForFailedOpen(error) is ProcessQueryVerdict.Verdict.Exited))
+            {
+                continue;
+            }
+
+            entries.Add(new ProcessEntry(processId, parentProcessId, created, 0, Held: false));
+        }
 
         return entries;
     }
 
-    /// <summary>When a process was created, or 0 when that cannot be read, and whether Windows refused to open it.</summary>
-    private static (long Created, bool Refused) CreationTimeOf(int processId)
+    /// <summary>When a process was created, or 0 when that cannot be read, and the error of an open that failed.</summary>
+    private static (long Created, int Error) CreationTimeOf(int processId)
     {
         using var handle = OpenProcess(ProcessQueryLimitedInformation, bInheritHandle: false, (uint)processId);
 
-        if (handle.IsInvalid)
-        {
-            return (0, Marshal.GetLastPInvokeError() is ProcessQueryVerdict.AccessDenied);
-        }
-
-        return (GetProcessTimes(handle, out var creation, out _, out _, out _) ? creation : 0, false);
+        return handle.IsInvalid
+            ? (0, Marshal.GetLastPInvokeError())
+            : (GetProcessTimes(handle, out var creation, out _, out _, out _) ? creation : 0, 0);
     }
 
     /// <summary>
@@ -924,7 +960,7 @@ internal static partial class JobProbe
     /// read as the snapshot's, the depth counts from a seed, and <paramref name="Held"/> says that the launcher
     /// has held it since its join message.
     /// </summary>
-    private readonly record struct ProcessEntry(int ProcessId, int ParentProcessId, long CreatedFileTime, int Depth, bool Held);
+    internal readonly record struct ProcessEntry(int ProcessId, int ParentProcessId, long CreatedFileTime, int Depth, bool Held);
 
     /// <summary>The member that was ended on purpose, held open past its exit until the launcher ends.</summary>
     private sealed class EndedMember : WaitHandle

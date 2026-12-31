@@ -97,7 +97,7 @@ InstallerWordsTests 10
 InstanceDirectoryTests 8
 InteropLayoutTests 6
 IsolatedContextTracingTests 2
-JobContainmentTests 9
+JobContainmentTests 10
 JobObjectTests 9
 JsonLinesTransportTests 5
 KeptOnRedTests 4
