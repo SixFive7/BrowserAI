@@ -110,11 +110,14 @@ internal sealed class KeptOnRedTests
             });
         }
 
-        await Assert.That(tries).IsEqualTo(1);
+        // More than once when a virus scanner has the file after the test has let it go.
+        await Assert.That(tries).IsGreaterThan(0);
         await Assert.That(File.Exists(Path.Combine(moved, "browserai.data"))).IsTrue();
 
+        tries = 0;
+
         _ = await Assert.ThrowsAsync<DirectoryNotFoundException>(() => KeptOnRed.MoveOnceReleasedAsync(folder, moved, () => tries++));
-        await Assert.That(tries).IsEqualTo(1);
+        await Assert.That(tries).IsEqualTo(0);
     }
 
     /// <summary>

@@ -174,7 +174,15 @@ internal sealed class SessionPlaceTests
         var movedLater = $"{forgotten.FullPath}-moved";
 
         await KeptOnRed.MoveOnceOthersLetGoAsync(forgotten.FullPath, movedLater);
-        _ = await index.SweepAsync();
+
+        // A sweep leaves an entry that a virus scanner has open to the next one.
+        await WaitUntilAsync(
+            async () =>
+            {
+                _ = await index.SweepAsync();
+                return !index.Knows(forgotten);
+            },
+            "no sweep forgot the folder that is gone");
 
         await Assert.That(TextOf(await CallAsync(rig, SessionToolSurface.Resume, Resume(movedLater))))
             .StartsWith(SessionErrors.SessionFromElsewhereHeldBack(movedLater, forgotten.FullPath));

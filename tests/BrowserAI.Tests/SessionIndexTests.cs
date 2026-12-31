@@ -307,7 +307,9 @@ internal sealed class SessionIndexTests
         await lease.Acquired!.DisposeAsync();
 
         // What that instant leaves on disk, composed here and not raced for: neither file, and the temp
-        // file of the guard.
+        // file of the guard, which is moved once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(path.FullPath);
+
         var temp = Path.Combine(path.FullPath, $"{SessionLayout.LockFileName}.new-{Guid.NewGuid():N}");
         await DeleteAsync(path.DataFile);
         File.Move(path.LockFile, temp);
