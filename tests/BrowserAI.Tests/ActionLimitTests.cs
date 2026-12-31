@@ -43,16 +43,21 @@ internal sealed partial class ActionLimitTests
     [Arguments(ProvisionedBrowsers.Firefox)]
     public async Task AClickWaitsForAButtonThatNeedsLongerThanPlaywrightsFiveSeconds(string browser)
     {
+        // Two thirds of the limit, counted by the page from before the click is sent, so the click has the rest.
+        var needed = SessionTimes.ActionLimit / 1.5;
+
+        // With less than this no click below could be sent in time to show anything.
+        await Assert.That(needed).IsGreaterThan(PlaywrightsOwnLimit * 3);
+
         await using var open = await OpenAsync(browser, "late");
 
         var began = Stopwatch.StartNew();
 
         while (true)
         {
-            // Two thirds of the limit, counted by the page from before the click is sent, so the click has the rest.
             _ = await CallOkAsync(open.Client, "browser_evaluate", open.With(new JsonObject
             {
-                ["function"] = $"() => {{ setTimeout(() => {{ window.free = Date.now(); document.getElementById('late').disabled = false; }}, {(int)(SessionTimes.ActionLimit / 1.5).TotalMilliseconds}); return 'waits'; }}",
+                ["function"] = $"() => {{ setTimeout(() => {{ window.free = Date.now(); document.getElementById('late').disabled = false; }}, {(int)needed.TotalMilliseconds}); return 'waits'; }}",
             }));
 
             var sent = DateTimeOffset.UtcNow;
