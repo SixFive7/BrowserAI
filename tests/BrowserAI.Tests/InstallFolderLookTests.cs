@@ -474,7 +474,15 @@ internal sealed class InstallFolderLookTests
         await Assert.That(own.All(users.Contains)).IsTrue();
 
         // A virus scanner can still have one of the copied programs open, and then the look is right to name it.
-        await WaitUntilAsync(async () => await install.LookAsync() is null, "the look named a program although only BrowserAI's own have the folder");
+        await WaitUntilAsync(
+            async () =>
+            {
+                var named = await install.LookAsync();
+
+                await Assert.That(named?.Program).IsNotEqualTo(Probe).Because("the look named one of BrowserAI's own programs");
+                return named is null;
+            },
+            "the look named a program although only BrowserAI's own have the folder");
 
         var elsewhere = new InstallFolderLook(install.Root, Path.Combine(scratch.Path, "another-data-root"));
 
@@ -554,7 +562,8 @@ internal sealed class InstallFolderLookTests
             return false;
         }
 
-        await KeptOnRed.MoveOnceOthersLetGoAsync(aside, current);
+        // What the test itself has open let the first rename through, so it lets this one through too.
+        await KeptOnRed.MoveOnceReleasedAsync(aside, current);
         return true;
     }
 

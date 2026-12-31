@@ -394,7 +394,9 @@ internal sealed class DestroyBesideALookTests
             _ = Directory.CreateDirectory(path.FullPath);
             await (await SessionStore.OpenForWritingAsync(path.DataFile)).CloseAsync();
 
-            await using var refusing = new FileStream(path.DataFile, FileMode.Open, FileAccess.Read, FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous);
+            // A virus scanner can have the new file open.
+            await using var refusing = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(
+                () => new FileStream(path.DataFile, FileMode.Open, FileAccess.Read, FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous));
 
             var reading = SessionLock.ReadRecordAsync(path);
 

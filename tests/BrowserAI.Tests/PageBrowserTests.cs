@@ -265,26 +265,22 @@ internal sealed class PageBrowserTests
                 await Assert.That(await evaluateAsync("() => 'banner=' + (document.getElementById('banner').hidden ? 'hidden' : document.getElementById('banner').textContent)")).Contains("banner=hidden");
             }
 
-            // One more read, at a time of its own, asked for in the last copy and shown in each. What is shown now is
-            // read before the clock moves: a read of the loop that ends late has the new time already.
-            var before = await evaluateAsync(ReadAt);
-
+            // One more read, at a time of its own, asked for in the last copy and shown in each. The clock stands still
+            // after this move, so every read that is asked for from here on has this time.
             rig.Clock.Advance(TimeSpan.FromMinutes(5));
+
+            var readNow = $"at=Read at {PageWords.ClockToTheSecond(rig.Clock.GetUtcNow())}.";
 
             await Assert.That(await WaitForAsync(async () =>
             {
                 _ = await evaluateAsync("() => { document.querySelector('button[data-action=\"read-registration\"]')?.click(); return 'clicked'; }");
-                return await evaluateAsync(ReadAt) != before;
+                return (await evaluateAsync(ReadAt)).Contains(readNow, StringComparison.Ordinal);
             })).IsTrue();
-
-            var after = await evaluateAsync(ReadAt);
-
-            await Assert.That(after).Contains("at=Read at ");
 
             for (var copy = 0; copy < Copies; copy++)
             {
                 await SelectAsync(client, session, copy);
-                await Assert.That(await WaitForAsync(async () => await evaluateAsync(ReadAt) == after)).IsTrue().Because($"copy {copy} is sent what the last one asked for");
+                await Assert.That(await WaitForAsync(async () => (await evaluateAsync(ReadAt)).Contains(readNow, StringComparison.Ordinal))).IsTrue().Because($"copy {copy} is sent what the last one asked for");
             }
 
             _ = await CallAsync(client, "browser_tabs", new JsonObject

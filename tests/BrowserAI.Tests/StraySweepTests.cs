@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
@@ -867,8 +868,9 @@ internal sealed partial class StraySweepTests
         var profile = Path.Combine(session, SessionLayout.ProfileFolderName);
         var (pid, created) = await PublishAsync(scope, scratch, profile);
 
-        var waited = Stopwatch.StartNew();
-        int terminated;
+        var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
+        Stopwatch? sinceTheFirstRefusal = null;
+        JsonNode census;
 
         // A pass spares the candidate when another program has the session's lock file open for a moment, so
         // another one follows. Each of them has to be silent.
@@ -888,18 +890,17 @@ internal sealed partial class StraySweepTests
             await Assert.That(run.ExitCode).IsEqualTo(0);
             await Assert.That(run.StandardOutput).IsEmpty();
 
-            var census = await ProbeReport.ReadAsync(report, Patience);
+            census = await ProbeReport.ReadAsync(report, Patience);
 
             // The pass ran and found the candidate.
             await Assert.That((string?)census["outcome"]).IsEqualTo(nameof(StraySweepOutcome.Ran));
             await Assert.That((int)census["candidates"]!).IsGreaterThanOrEqualTo(1);
-
-            terminated = (int)census["terminated"]!;
         }
-        while (terminated is 0 && waited.Elapsed < RenameWindow.Budget);
+        while (census["spared"]!.AsArray().Any(entry => (int)entry!["pid"]! == pid && string.Equals((string?)entry["why"], refusedTheGuard, StringComparison.Ordinal))
+            && (sinceTheFirstRefusal ??= Stopwatch.StartNew()).Elapsed < RenameWindow.Budget);
 
         // The last pass ended it.
-        await Assert.That(terminated).IsGreaterThanOrEqualTo(1);
+        await Assert.That((int)census["terminated"]!).IsGreaterThanOrEqualTo(1);
         await WaitUntilGoneAsync(pid, created);
     }
 
@@ -1226,15 +1227,16 @@ internal sealed partial class StraySweepTests
     private static async Task<StraySweepResult> SweepFirefoxAsync(string firefox, SessionIndex index, int browser, string session)
     {
         var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
-        var waited = Stopwatch.StartNew();
+        Stopwatch? sinceTheFirstRefusal = null;
         var pause = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
         while (true)
         {
             var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
 
-            if (waited.Elapsed >= RenameWindow.Budget
-                || !swept.Spared.Any(entry => entry.ProcessId == browser && string.Equals(entry.Why, refusedTheGuard, StringComparison.Ordinal)))
+            // Counted from the first refusal, because a pass can wait long for the machine-wide gate.
+            if (!swept.Spared.Any(entry => entry.ProcessId == browser && string.Equals(entry.Why, refusedTheGuard, StringComparison.Ordinal))
+                || (sinceTheFirstRefusal ??= Stopwatch.StartNew()).Elapsed >= RenameWindow.Budget)
             {
                 return swept;
             }

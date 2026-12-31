@@ -707,6 +707,7 @@ internal sealed partial class PageRegistrationTests
         // It goes on in the call that lets it go, so the read ends inside the push.
         var held = new TaskCompletionSource();
         var shown = new ConcurrentQueue<bool>();
+        var pushes = 0;
         PageSetup? pushing = null;
 
         // The state that says what the switch did is sent right after the lock in which the change ended.
@@ -717,12 +718,14 @@ internal sealed partial class PageRegistrationTests
                 _ = held.TrySetResult();
                 shown.Enqueue(pushing.Last.Registration!.Settings!.Value.Settings!.IsSetUpIn(TestApps.Codex.Key));
             }
+
+            _ = Interlocked.Increment(ref pushes);
         });
 
         pushing = setup;
 
         await Assert.That(setup.StartRead()).IsTrue();
-        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were never read");
+        await WaitUntilAsync(() => Volatile.Read(ref pushes) > 0, "the apps were never read");
 
         registration.ReadHeld = held;
         await Assert.That(setup.StartRead()).IsTrue();
@@ -732,10 +735,9 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(setup.StartSettingChange(TestApps.Codex.Key, "false")).IsTrue();
 
         // Once for the change, and once for the read that follows it.
-        await WaitUntilAsync(() => shown.Count > 1, "the page never sent the state after the change");
+        await WaitUntilAsync(() => shown.Count > 1 && registration.Reads is 3, "the page never read the apps again after the change");
 
         await Assert.That(shown).DoesNotContain(true).Because("the switch turned back");
-        await Assert.That(registration.Reads).IsEqualTo(3);
     }
 
     /// <summary>A pass that changes an entry while the page's very first read is under way is followed by another read.</summary>

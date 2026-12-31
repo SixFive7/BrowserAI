@@ -110,7 +110,7 @@ internal sealed class TreeDeleteTests
         // The delete tries each file once.
         await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
 
-        await using (var _ = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(held, FileAccess.Read))
         {
             await TreeDelete.RemoveAsync(tree, failures);
         }
@@ -161,7 +161,7 @@ internal sealed class TreeDeleteTests
         // The delete tries each file once.
         await KeptOnRed.WaitUntilOthersLetGoAsync(tree);
 
-        await using (var _ = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous))
+        await using (await TestFiles.OpenAloneAsync(held, FileAccess.Read))
         {
             await TreeDelete.RemoveAsync(tree, failures);
         }

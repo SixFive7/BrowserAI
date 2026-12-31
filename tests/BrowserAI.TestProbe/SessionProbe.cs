@@ -369,6 +369,7 @@ internal static class SessionProbe
             ["summary"] = result.Summary,
             ["candidates"] = result.Candidates,
             ["terminated"] = result.Terminated.Count,
+            ["spared"] = new JsonArray([.. result.Spared.Select(spared => (JsonNode)new JsonObject { ["pid"] = spared.ProcessId, ["why"] = spared.Why })]),
             ["windows"] = result.WindowsWalked,
 
             // The titles and not only their count, so that a test can see that the guard refused a real one.
