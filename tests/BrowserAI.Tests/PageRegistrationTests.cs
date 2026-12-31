@@ -298,6 +298,109 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(FakeRegisterAi.Command(tool.Calls[^1])).IsEqualTo(server);
     }
 
+    /// <summary>
+    /// Only the button writes an entry of ours anew, and no start repeats that. So a set-up that failed says to look at
+    /// the card and to press again, and does not say that BrowserAI tries again.
+    /// </summary>
+    /// <param name="noAnswer">Whether RegisterAI gave no answer at all, and not the app.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ASetUpAgainThatFailedSaysToPressTheButtonAgain(bool noAnswer)
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-press-again");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-press-again-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi { Answer = noAnswer ? new ToolRun(null, string.Empty, string.Empty, TimedOut: true, null) : null };
+
+        tool.Register("codex", server);
+        _ = tool.Failing.Add("codex");
+
+        await using var following = FollowerFor(tool, image, data.Path);
+        await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, StateFor(install.Path, server, [ClientFor(TestApps.Codex, server, RegistrationOwnership.OursAndPresent)]), following));
+
+        var address = await rig.HandOutAsync(PageKind.Setup);
+
+        using var stream = await rig.StreamAsync(address, 1, "setup");
+
+        _ = await PageRig.GetAsync(address);
+        _ = await StateContainingAsync(stream, "Set up again for all my Codex projects");
+        await Assert.That((await rig.ActAsync("""{"action":"register","client":"codex"}""")).Status).IsEqualTo(204);
+
+        var html = await StateContainingAsync(stream, "BrowserAI could not set itself up in Codex.");
+
+        await Assert.That(html).Contains("press its button again if that is still needed");
+        await Assert.That(html).DoesNotContain("tries again by itself");
+    }
+
+    /// <summary>
+    /// The note of a click that failed can hold a command to run by hand. It goes from an open page once a later pass
+    /// shows that the app is as asked, and stays while none does.
+    /// </summary>
+    [Test]
+    [Arguments("a set-up")]
+    [Arguments("a set-up again")]
+    [Arguments("a switch turned off")]
+    public async Task AFailedClicksNoteGoesOnceALaterPassShowsTheAppAsAsked(string click)
+    {
+        using var install = await ScratchDirectory.CreateAsync("page-registration-note-goes");
+        using var data = await ScratchDirectory.CreateAsync("page-registration-note-goes-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var tool = new FakeRegisterAi();
+        var stands = click is not "a set-up";
+        var failed = click is "a switch turned off" ? "BrowserAI could not remove itself from Codex." : "BrowserAI could not set itself up in Codex.";
+
+        if (stands)
+        {
+            tool.Register("codex", server);
+        }
+
+        _ = tool.Failing.Add("codex");
+
+        await using var following = FollowerFor(tool, image, data.Path);
+
+        // What the page draws from, because a page that is loaded anew has no note in any case.
+        using var setup = new PageSetup(
+            RegistrarFor(tool, image, StateFor(install.Path, server, [ClientFor(TestApps.Codex, stands ? server : null, stands ? RegistrationOwnership.OursAndPresent : RegistrationOwnership.Absent)]), following),
+            TimeProvider.System,
+            static () => { });
+
+        _ = setup.StartRead();
+        await WaitUntilAsync(() => setup.Last.Registration is not null, "the apps were not read");
+
+        await Assert.That(click is "a switch turned off" ? setup.StartSettingChange("codex", "false") : setup.StartRegistration("codex")).IsTrue();
+        await WaitUntilAsync(() => setup.Last is { Registering: null, Note: not null }, "the click came to nothing");
+        await Assert.That(setup.Last.Note!.Sentence).Contains(failed);
+
+        if (!stands)
+        {
+            await Assert.That(setup.Last.Note!.Details).Contains("codex mcp add browserai");
+        }
+
+        // A pass that fails too proves nothing.
+        if (click is not "a set-up again")
+        {
+            _ = await following.FollowAsync(RegistrationIntent.Start);
+            await Assert.That(setup.Last.Note?.Sentence).IsEqualTo(failed);
+        }
+
+        tool.Failing.Clear();
+        _ = await following.FollowAsync(RegistrationIntent.Start);
+
+        if (click is "a set-up again")
+        {
+            await Assert.That(setup.Last.Note?.Sentence).IsEqualTo(failed).Because("a start keeps an entry of ours as it finds it, so it did not do what the button does");
+        }
+        else
+        {
+            await Assert.That(setup.Last.Note).IsNull();
+        }
+    }
+
     /// <summary>Words and markup of a setup in one project, which BrowserAI does not offer.</summary>
     private static readonly string[] SaidOfOneProject = ["in-project", "from-project", "from-a-project", ":pick?", "In one project", "in a project", "folder picker", ".mcp.json"];
 

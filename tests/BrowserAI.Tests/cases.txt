@@ -132,7 +132,7 @@ PageLinkTests 4
 PageListenerTests 5
 PagePatienceTests 20
 PagePermissionTests 1
-PageRegistrationTests 39
+PageRegistrationTests 44
 PageRouteFailureTests 1
 PageServiceTests 25
 PageToolTests 24

@@ -25,6 +25,12 @@ internal sealed class PageSetup : IDisposable
 
     private ImmutableDictionary<string, AppSaid> _setUps = [];
     private PageNote? _note;
+
+    /// <summary>
+    /// For a note about something that failed: the pass that was the last one by then, and whether a pass shows that it
+    /// is as asked after all.
+    /// </summary>
+    private (FollowOutcome? Before, Func<FollowOutcome, bool> IsDone)? _failed;
     private bool _over;
 
     /// <param name="registrar">What reads and changes how the apps are set up.</param>
@@ -61,6 +67,7 @@ internal sealed class PageSetup : IDisposable
         lock (_gate)
         {
             _note = _registering is null ? null : _note;
+            _failed = _registering is null ? null : _failed;
         }
     }
 
@@ -70,6 +77,7 @@ internal sealed class PageSetup : IDisposable
         lock (_gate)
         {
             _note = note;
+            _failed = null;
         }
     }
 
@@ -152,6 +160,7 @@ internal sealed class PageSetup : IDisposable
     public bool StartRegistration(string? key)
     {
         AiApp who;
+        bool stands;
 
         lock (_gate)
         {
@@ -163,6 +172,7 @@ internal sealed class PageSetup : IDisposable
             }
 
             who = found.Client;
+            stands = found.UserScope.Ownership is RegistrationOwnership.OursAndPresent;
 
             if (!TakesTurn($"Setting up BrowserAI in {who.DisplayName}.", ("register", key, true), out var sameRuns))
             {
@@ -171,7 +181,7 @@ internal sealed class PageSetup : IDisposable
         }
 
         _push();
-        _ = Task.Run(() => RegisterAsync(who), CancellationToken.None);
+        _ = Task.Run(() => RegisterAsync(who, stands), CancellationToken.None);
         return true;
     }
 
@@ -246,6 +256,7 @@ internal sealed class PageSetup : IDisposable
     private async Task ChangeSettingAsync(AiApp? who, bool on)
     {
         PageNote note;
+        Func<FollowOutcome, bool>? isDone = null;
 
         try
         {
@@ -254,6 +265,9 @@ internal sealed class PageSetup : IDisposable
                 : await _registrar.ChangeSettingsAsync(settings => settings.With(who.Key, on), CancellationToken.None).ConfigureAwait(false);
 
             note = who is null ? RegistrationNotes.ForApproval(outcome, on) : RegistrationNotes.ForSwitch(outcome, who, on);
+
+            // A change that was not saved is followed by no later pass.
+            isDone = (outcome.NotFollowed is null || outcome.TryAgain) && !isAsAsked(outcome) ? isAsAsked : null;
         }
 #pragma warning disable CA1031 // A change that threw is a sentence on the page; the background keeps running.
         catch (Exception failure)
@@ -262,7 +276,10 @@ internal sealed class PageSetup : IDisposable
             note = new PageNote("BrowserAI could not change its settings.", failure.Message);
         }
 
-        await SettingsChangedAsync(note).ConfigureAwait(false);
+        await SettingsChangedAsync(note, isDone).ConfigureAwait(false);
+
+        bool isAsAsked(FollowOutcome pass) => pass.NotFollowed is null
+            && (who is null ? RegistrationPass.IsAsAsked(pass.Clients, pass.Problem) : pass.For(who.Key)?.Report.IsWhatWasAskedFor is true);
     }
 
     /// <summary>
@@ -308,7 +325,9 @@ internal sealed class PageSetup : IDisposable
     }
 
     /// <summary>Shows what a change of the settings came to, with the settings as they are now, and reads the apps again.</summary>
-    private async Task SettingsChangedAsync(PageNote note)
+    /// <param name="note">The sentence.</param>
+    /// <param name="isDone">For a change that was saved and that an app does not follow yet: whether a later pass shows that it does.</param>
+    private async Task SettingsChangedAsync(PageNote note, Func<FollowOutcome, bool>? isDone = null)
     {
         // The settings are read again here, so that the sentence and the switch it speaks of reach the page
         // in one state. The apps' entries follow in the read below.
@@ -319,6 +338,7 @@ internal sealed class PageSetup : IDisposable
         {
             _registering = null;
             _note = note;
+            _failed = isDone is null ? null : (_registrar.LastFollow, isDone);
 
             if (_registration is { } shown)
             {
@@ -340,7 +360,8 @@ internal sealed class PageSetup : IDisposable
 
     /// <summary>
     /// A pass over the apps ended: the entries are read again when it changed one, also when the first read is still
-    /// running, because that read can have passed the app before the change.
+    /// running, because that read can have passed the app before the change. A note about something that failed goes
+    /// when this pass shows that it is as asked now, because its details can tell the person to do it by hand.
     /// </summary>
     private void OnFollowed()
     {
@@ -353,6 +374,12 @@ internal sealed class PageSetup : IDisposable
 
         lock (_gate)
         {
+            if (_registering is null && _failed is { } failed && _registrar.LastFollow is { } last && !ReferenceEquals(last, failed.Before) && failed.IsDone(last))
+            {
+                _note = null;
+                _failed = null;
+            }
+
             read = (_registration is not null || _reads.Runs) && _registrar.LastFollow is { Wrote: true };
         }
 
@@ -366,7 +393,9 @@ internal sealed class PageSetup : IDisposable
         }
     }
 
-    private async Task RegisterAsync(AiApp who)
+    /// <param name="who">The app.</param>
+    /// <param name="stands">Whether the app had an entry of ours at the click. Only the button writes that one anew, so a pass that finds it proves nothing.</param>
+    private async Task RegisterAsync(AiApp who, bool stands)
     {
         PageNote note;
         AppSaid? said = null;
@@ -397,6 +426,9 @@ internal sealed class PageSetup : IDisposable
             }
 
             _note = note;
+            _failed = said?.Report.IsWhatWasAskedFor is true
+                ? null
+                : (_registrar.LastFollow, later => later.For(who.Key)?.Report is { IsWhatWasAskedFor: true } report && (!stands || report.Status is RegistrationStatus.Registered));
         }
 
         _push();

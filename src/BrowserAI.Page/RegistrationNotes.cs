@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using BrowserAI.Registration;
 
@@ -13,6 +14,16 @@ namespace BrowserAI.Page;
 /// </summary>
 internal static class RegistrationNotes
 {
+    /// <summary>What the registrar says after a run that failed, which holds for every run but one.</summary>
+    private const string TriesAgain = "BrowserAI tries again by itself, at its next start at the latest.";
+
+    /// <summary>
+    /// What is said in its place after the button on an app's card. Only the button writes an entry of ours
+    /// anew, and no other run undoes what a person edited in one.
+    /// </summary>
+    private const string PressAgain = "BrowserAI's next start sets up an entry that is missing or out of date, but undoes no edit in one. Look at the app's card, and press its button again if that is still needed.";
+
+    /// <summary>The note after the button on an app's card, which nothing repeats.</summary>
     public static PageNote For(RegistrationPass pass, AiApp who)
     {
         ArgumentNullException.ThrowIfNull(pass);
@@ -22,16 +33,19 @@ internal static class RegistrationNotes
 
         if (pass.Clients.FirstOrDefault(client => string.Equals(client.Key, who.Key, StringComparison.Ordinal))?.Report is not { } report)
         {
-            return new PageNote($"BrowserAI could not set itself up in {app}.", pass.Problem);
+            return new PageNote($"BrowserAI could not set itself up in {app}.", OfTheButton(pass.Problem));
         }
 
         return report.Status switch
         {
             RegistrationStatus.Registered or RegistrationStatus.Updated => new PageNote($"BrowserAI is set up for all your {app} projects.{After(report, app)}", report.Detail),
             RegistrationStatus.AlreadyRegistered => new PageNote($"BrowserAI was already set up for all your {app} projects, so nothing changed.{After(report, app)}", report.Detail),
-            _ => NotDone(report, app, $"BrowserAI could not set itself up in {app}."),
+            _ => NotDone(report with { Detail = OfTheButton(report.Detail) }, app, $"BrowserAI could not set itself up in {app}."),
         };
     }
+
+    [return: NotNullIfNotNull(nameof(detail))]
+    private static string? OfTheButton(string? detail) => detail?.Replace(TriesAgain, PressAgain, StringComparison.Ordinal);
 
     /// <summary>The note after an app's switch was turned: what was done now, and what every start does from now on.</summary>
     public static PageNote ForSwitch(FollowOutcome outcome, AiApp who, bool on)
