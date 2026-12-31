@@ -1377,6 +1377,35 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
+    /// The relay can have answered a call itself by the time its warning comes, and its client then never reads that. Such
+    /// a warning was not given, so the same call is held back again.
+    /// </summary>
+    [Test]
+    public async Task AWarningThatDidNotReachTheClientIsGivenAgain()
+    {
+        await using var rig = await SlowRig.StartAsync();
+        using var relay = await rig.Background.ConnectARelayAsync();
+
+        var directory = await rig.OpenAsync(relay, "not-warned");
+
+        relay.ReceivesResults = false;
+        await relay.SendAsync(Request("dropped", Resume(directory)));
+        await Assert.That((await relay.AnswerToAsync("dropped")).Answer.ToolText).StartsWith(SettingsHoldBack.HeldBackOnce);
+        await relay.SendAsync(BackgroundPipeClient.ResultReceived("\"dropped\"", received: false));
+        _ = await FramesBeforeABarrierAsync(relay);
+
+        relay.ReceivesResults = true;
+
+        var again = await relay.RequestAsync("tools/call", Resume(directory));
+
+        await Assert.That(again.ToolText).StartsWith(SettingsHoldBack.HeldBackOnce).Because("a warning that no client read was taken for one that was given");
+
+        var through = await relay.RequestAsync("tools/call", Resume(directory));
+
+        await Assert.That(through.IsToolError).IsFalse().Because(through.ToolText);
+    }
+
+    /// <summary>
     /// After <c>still_running</c> the request has its answer, so a cancel of it has nothing left to end.
     /// </summary>
     [Test]

@@ -11,7 +11,7 @@ namespace BrowserAI.Sessions;
 internal sealed record ToolOutcome(string Text, bool IsError)
 {
     /// <summary>
-    /// Told in the moment before the answer goes out: <see cref="Proxy.CallAnswer.GoesOut"/>.
+    /// Told once the caller has the answer: <see cref="Proxy.CallAnswer.GoesOut"/>.
     /// </summary>
     public Action<CallerConnection>? GoesOut { get; init; }
 

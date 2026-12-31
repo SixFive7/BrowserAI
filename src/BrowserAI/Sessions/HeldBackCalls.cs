@@ -9,7 +9,7 @@ namespace BrowserAI.Sessions;
 /// The memory ends with the connection and has no time limit, and another call in between resets nothing.
 /// </para>
 /// <para>
-/// A repeat counts only when it came in after the answer went out. Of two equal calls sent side by side both
+/// A repeat counts only when it came in after the caller had the answer. Of two equal calls sent side by side both
 /// are held back, because neither caller had read anything yet. A hold-back is used up when the call has gone
 /// through and not when it was repeated, so a repeat that fails for another reason is not held back again.
 /// </para>
@@ -28,7 +28,7 @@ internal sealed class HeldBackCalls
         }
     }
 
-    /// <summary>Records that the answer that holds a call back goes out now.</summary>
+    /// <summary>Records that the caller now has the answer that holds a call back.</summary>
     public void Tell(HeldBackCall call, long moment)
     {
         lock (_gate)

@@ -98,12 +98,12 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     }
 
     /// <summary>
-    /// Tells the relay that the next answer to a request carries a result that is kept until the client has it. Set once,
+    /// Tells the relay that the next answer to a request counts only once the client has it. Set once,
     /// by the link this connection came on; <see langword="null"/> when nobody stands between this process and the client.
     /// </summary>
     public Func<RequestId, Task>? Announces { get; set; }
 
-    /// <summary>Announces that the next answer to a request carries a result that is kept until the client has it.</summary>
+    /// <summary>Announces that the next answer to a request counts only once the client has it: a result that is kept, or a warning that holds the call back.</summary>
     /// <param name="request">The request.</param>
     /// <param name="received">What to do once the client has it. It is done before anything the client sends after that is handled.</param>
     public async Task AnnounceAsync(RequestId request, Action received)
@@ -173,7 +173,7 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 
         _turns.End();
 
-        // Nobody will say what became of these, so their results stay where they are.
+        // Nobody will say what became of these, so their results stay where they are, and their warnings were not given.
         _announced.Clear();
 
         foreach (var call in _calls.Keys)

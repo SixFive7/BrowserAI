@@ -47,10 +47,10 @@ internal sealed record CallAnswer
     /// <summary>Whether it goes to a repeat that joined the call.</summary>
     public bool ForARepeat { get; init; }
 
-    /// <summary>Called when the caller is about to read the answer, with the connection it goes to, which is not the call's own when the result is fetched on another.</summary>
+    /// <summary>Called once the caller has the answer, with the connection it went to, which is not the call's own when the result is fetched on another.</summary>
     /// <remarks>
-    /// Just before the answer goes out and not after: the caller's next call can arrive before the send has returned. For a
-    /// result that is fetched, once its reader has it (<see cref="CallInHand.HandOverAsync"/>).
+    /// The relay says so before it passes on anything that the caller sends after it has read the answer
+    /// (<see cref="CallerConnection.AnnounceAsync"/>).
     /// </remarks>
     public Action<CallerConnection>? GoesOut { get; init; }
 

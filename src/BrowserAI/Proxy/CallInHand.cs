@@ -241,6 +241,10 @@ internal sealed class CallInHand
     }
 
     /// <summary>Takes the call's one answer: sends it while the request is open, keeps it after <c>still_running</c>, and drops it when the client has gone.</summary>
+    /// <remarks>
+    /// What an answer sets off, such as that a warning was given, counts once the client has it. The relay can have
+    /// answered the request itself by the time this answer comes to it, as in <see cref="HandOverAsync"/>.
+    /// </remarks>
     public async Task AnswerAsync(CallAnswer answer)
     {
         ArgumentNullException.ThrowIfNull(answer);
@@ -266,13 +270,16 @@ internal sealed class CallInHand
             }
         }
 
-        // An answer to a cancelled call is not sent, so it does not count as gone out.
-        if (!Work.IsCancellationRequested)
+        // An answer to a cancelled call is not sent, so nothing is announced for it.
+        if (answer.GoesOut is not { } goesOut || Work.IsCancellationRequested)
         {
-            answer.GoesOut?.Invoke(Connection);
+            await _caller.SendMessageAsync(answer.For(_id, Connection), Work).ConfigureAwait(false);
+            return;
         }
 
-        await _caller.SendMessageAsync(answer.For(_id, Connection), Work).ConfigureAwait(false);
+        // What is announced is sent as well: the relay goes by the next answer to this request.
+        await Connection.AnnounceAsync(_id, () => goesOut(Connection)).ConfigureAwait(false);
+        await _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>Hands another call's result to this request, when it is still open.</summary>
