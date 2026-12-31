@@ -733,6 +733,9 @@ internal sealed class GatedStream(Stream inner) : Stream
         }
     }
 
+    /// <summary>What a write waits for once its bytes have gone on, or <see langword="null"/>. The reader has them by then.</summary>
+    public Func<ReadOnlyMemory<byte>, Task>? AfterAWrite { get; set; }
+
     /// <summary>Closes the gate: a write waits until <see cref="Open"/>.</summary>
     public void Hold()
     {
@@ -790,6 +793,12 @@ internal sealed class GatedStream(Stream inner) : Stream
         }
 
         await inner.WriteAsync(buffer, cancellationToken);
+        await inner.FlushAsync(cancellationToken);
+
+        if (AfterAWrite is { } after)
+        {
+            await after(buffer);
+        }
     }
 
     /// <inheritdoc />

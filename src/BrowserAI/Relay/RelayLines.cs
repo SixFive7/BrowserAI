@@ -56,11 +56,25 @@ internal static class RelayLines
     }
 
     /// <summary>Writes one frame and its newline, and flushes.</summary>
-    public static async Task WriteAsync(Stream destination, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
+    /// <param name="destination">The stream.</param>
+    /// <param name="frame">The frame, without a newline.</param>
+    /// <param name="cancellationToken">Ends the wait for a reader that takes nothing.</param>
+    /// <param name="beforeItsEnd">
+    /// Done once all of the frame but its newline has left this process, or <see langword="null"/>. Until the newline comes
+    /// the reader has no frame, so what it sent before this was no answer to it.
+    /// </param>
+    public static async Task WriteAsync(Stream destination, ReadOnlyMemory<byte> frame, CancellationToken cancellationToken, Action? beforeItsEnd = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
 
         await destination.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
+
+        if (beforeItsEnd is not null)
+        {
+            await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+            beforeItsEnd();
+        }
+
         await destination.WriteAsync(Newline, cancellationToken).ConfigureAwait(false);
         await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
     }

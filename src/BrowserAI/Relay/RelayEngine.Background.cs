@@ -287,7 +287,7 @@ internal sealed partial class RelayEngine
 
             if (isKept)
             {
-                SayWhetherItWasReceived(id, received: false);
+                SayWhetherItWasReceived(id, wasAwaited: false, readBefore: 0);
             }
 
             return;
@@ -301,11 +301,13 @@ internal sealed partial class RelayEngine
             UpdateProbing();
         }
 
-        await AnswerClientAsync(id, frame).ConfigureAwait(false);
+        var readBefore = 0L;
+
+        await AnswerClientAsync(id, frame, isKept ? () => readBefore = Interlocked.Read(ref _lastRead) : null).ConfigureAwait(false);
 
         if (isKept)
         {
-            SayWhetherItWasReceived(id, received: isAwaited && !_clientGone && !_cancelsWaiting.ContainsKey(id));
+            SayWhetherItWasReceived(id, isAwaited && !_clientGone, readBefore);
         }
     }
 
@@ -314,13 +316,23 @@ internal sealed partial class RelayEngine
     /// before anything the client sends after it has read that answer.
     /// </summary>
     /// <remarks>
-    /// With it goes the number of the last message read from the client by now. A call up to that number can have been sent
-    /// before the client had the answer, while the answer was still being written, although it is passed on after this.
+    /// With it goes the number of the last message that was read before the client could have the whole answer. A call up to
+    /// that number was sent without it, although it is passed on after this. One that is read later can be the client's reply
+    /// to it, however long this process waits for its next turn on a busy PC.
     /// </remarks>
-    private void SayWhetherItWasReceived(RequestId id, bool received) =>
+    /// <param name="id">The request.</param>
+    /// <param name="wasAwaited">Whether the client still waited for the answer and could be written to.</param>
+    /// <param name="readBefore">That number.</param>
+    private void SayWhetherItWasReceived(RequestId id, bool wasAwaited, long readBefore)
+    {
+        // Asked after the number was taken. The reader notes a cancellation before it counts it, so one that is counted
+        // there is seen here.
+        var received = wasAwaited && !_cancelsWaiting.ContainsKey(id);
+
         _link?.Send(RelayWire.Notification(
             RelayProtocol.ResultReceived,
-            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["received"] = received, ["read"] = Interlocked.Read(ref _lastRead) }));
+            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["received"] = received, ["read"] = readBefore }));
+    }
 
     private async Task OnHelloAnsweredAsync(RelayFrame frame)
     {

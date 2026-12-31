@@ -161,12 +161,13 @@ internal sealed partial class RelayEngine
     /// </remarks>
     /// <param name="id">The request.</param>
     /// <param name="answer">The answer, as it is written at <c>2025-11-25</c>.</param>
+    /// <param name="beforeItsEnd">Done before the client can have all of it (<see cref="RelayLines.WriteAsync"/>).</param>
     /// <returns>A task that completes once it is written.</returns>
-    private async Task AnswerClientAsync(RequestId id, RelayFrame answer)
+    private async Task AnswerClientAsync(RequestId id, RelayFrame answer, Action? beforeItsEnd = null)
     {
         if (!_modern.Remove(id, out var request))
         {
-            await WriteToClientAsync(answer.Bytes).ConfigureAwait(false);
+            await WriteToClientAsync(answer.Bytes, beforeItsEnd).ConfigureAwait(false);
             return;
         }
 
@@ -176,7 +177,7 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        await WriteToClientAsync(ModernResult.Of(answer, request.IsToolList)).ConfigureAwait(false);
+        await WriteToClientAsync(ModernResult.Of(answer, request.IsToolList), beforeItsEnd).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -524,6 +524,86 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// An app can send the same call again as soon as it has a warning, and on a busy PC the relay can read that call before
+    /// it gets its next turn to say that the app has the warning. That call is a reply to it, and is not held back again.
+    /// </summary>
+    [Test]
+    public async Task ACallThatComesAtOnceAfterAnAnswerIsSaidToHaveComeAfterIt()
+    {
+        const string Result = """{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"a warning"}],"isError":true}}""";
+
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = RelayRig.Start(gated: true);
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("7"));
+        await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(RelayRig.CallFrame("7"));
+        _ = await rig.BarrierAsync();
+        await rig.SettledAsync();
+
+        rig.Gate!.AfterAWrite = written => written.Span[^1] is (byte)'\n' ? goOn.Task : Task.CompletedTask;
+
+        try
+        {
+            await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/kept-result","params":{"requestId":7}}""");
+            await background.SendAsync(Result);
+            await Assert.That((await rig.NextAsync()).Text).IsEqualTo(Result);
+
+            await rig.SendAsync(RelayRig.CallFrame("8"));
+            await rig.QueuedAsync(1);
+        }
+        finally
+        {
+            goOn.SetResult();
+        }
+
+        var said = await NextAboutCallsAsync(background);
+
+        await Assert.That(said.Method).IsEqualTo(RelayProtocol.ResultReceived);
+        await Assert.That((bool?)said.Params!["received"]).IsTrue();
+
+        var again = await NextAboutCallsAsync(background);
+
+        await Assert.That(again.Text).IsEqualTo(RelayRig.CallFrame("8"));
+        await Assert.That(again.Number!.Value).IsGreaterThan((long)said.Params!["read"]!);
+    }
+
+    /// <summary>
+    /// The task that reads the client notes a cancellation before it counts the message, and the word about an answer takes
+    /// the count before it looks at the cancellations. In another order a cancellation between two steps would count as
+    /// read and not be seen, and the client would be said to have an answer that it drops.
+    /// </summary>
+    /// <remarks>Read in the source: no test can stop the reader between two of its steps.</remarks>
+    [Test]
+    public async Task ACancellationIsNotedBeforeItIsCountedAndACallsTimeStartsBeforeItIsRead()
+    {
+        var reading = await stepsAsync("RelayEngine.cs", "private void OnRead(byte[] bytes)");
+        var telling = await stepsAsync("RelayEngine.Background.cs", "private async Task OnBackgroundResponseAsync(");
+
+        await Assert.That(inOrder(reading, "= Now;", "RelayFrame.Read(", "_cancelsWaiting.TryAdd(", "ref _lastRead", "Post(")).IsTrue().Because(reading);
+        await Assert.That(inOrder(telling, "ref _lastRead", "SayWhetherItWasReceived(id, isAwaited")).IsTrue().Because(telling);
+        await Assert.That(await stepsAsync("RelayEngine.Background.cs", "private void SayWhetherItWasReceived(")).Contains("_cancelsWaiting.ContainsKey(id)");
+
+        static async Task<string> stepsAsync(string file, string method)
+        {
+            var code = await RepositoryLayout.ReadCodeAsync(new FileInfo(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI", "Relay", file)));
+            var from = code.IndexOf(method, StringComparison.Ordinal);
+
+            await Assert.That(from).IsGreaterThan(-1).Because(method);
+            return code[from..code.IndexOf("\n    }", from, StringComparison.Ordinal)];
+        }
+
+        static bool inOrder(string code, params string[] steps)
+        {
+            var places = steps.Select(step => code.IndexOf(step, StringComparison.Ordinal)).ToList();
+
+            return places.TrueForAll(static place => place >= 0) && places.SequenceEqual(places.Order());
+        }
+    }
+
+    /// <summary>
     /// What a relay still had to tell the background when its client went goes out before the pipe closes, or the
     /// background would keep a result that the client has. A background that reads nothing any more does not hold the
     /// relay for longer than <see cref="RelayConstants.LastWordsBound"/>.

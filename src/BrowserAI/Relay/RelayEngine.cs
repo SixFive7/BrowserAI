@@ -409,16 +409,23 @@ internal sealed partial class RelayEngine
             }
         });
 
+    /// <remarks>
+    /// The time first, because a call's time counts from here. The number is counted last, so that a cancellation that is
+    /// counted is also noted (<see cref="SayWhetherItWasReceived"/>).
+    /// </remarks>
     private void OnRead(byte[] bytes)
     {
-        var frame = RelayFrame.Read(bytes, Interlocked.Increment(ref _lastRead));
+        var at = Now;
+        var number = _lastRead + 1;
+        var frame = RelayFrame.Read(bytes, number);
 
         if (CancelledBy(frame) is { } id)
         {
             _ = _cancelsWaiting.TryAdd(id, 0);
         }
 
-        Post(new ClientFrameArrived(frame, Now));
+        _ = Interlocked.Exchange(ref _lastRead, number);
+        Post(new ClientFrameArrived(frame, at));
     }
 
     /// <summary>Stops the timers, closes the pipe and refuses every event that arrives after.</summary>

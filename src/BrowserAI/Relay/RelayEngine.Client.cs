@@ -632,7 +632,9 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Writes one frame to the client. A client whose output cannot be written has gone, so the relay ends.</summary>
-    private async Task WriteToClientAsync(ReadOnlyMemory<byte> frame)
+    /// <param name="frame">The frame.</param>
+    /// <param name="beforeItsEnd">Done before the client can have all of it (<see cref="RelayLines.WriteAsync"/>).</param>
+    private async Task WriteToClientAsync(ReadOnlyMemory<byte> frame, Action? beforeItsEnd = null)
     {
         if (_clientGone)
         {
@@ -641,7 +643,7 @@ internal sealed partial class RelayEngine
 
         try
         {
-            await RelayLines.WriteAsync(_clientOutput, frame, CancellationToken.None).ConfigureAwait(false);
+            await RelayLines.WriteAsync(_clientOutput, frame, CancellationToken.None, beforeItsEnd).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is IOException or ObjectDisposedException or NotSupportedException)
         {
