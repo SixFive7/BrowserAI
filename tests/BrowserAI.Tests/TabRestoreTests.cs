@@ -135,14 +135,17 @@ internal sealed partial class TabRestoreTests
     /// that started at once, or in less time than the next tab needs, is not waited for that long.
     /// </summary>
     /// <param name="start">How long the browser needed to start, as a part of <see cref="SessionTimes.TabRestoreQuiet"/>.</param>
-    /// <param name="waited">Whether the tab that comes up after three times that wait is waited for.</param>
+    /// <param name="waited">
+    /// Whether the last tab is waited for. One that is comes so late that nearly the whole start is needed for it, and one
+    /// that is not comes after three times that wait.
+    /// </param>
     [Test]
     [Arguments(6, true)]
     [Arguments(1.5, false)]
     [Arguments(0, false)]
     public async Task ATabThatComesUpLateIsWaitedForAsLongAsTheBrowserNeededToStart(double start, bool waited)
     {
-        var late = SessionTimes.TabRestoreQuiet * 3;
+        var late = SessionTimes.TabRestoreQuiet * (waited ? 5 : 3);
         var tabs = new FakeFirefoxTabs([Reopened, Unreachable], listsBeforeTheLastTab: (int)(late / SessionTimes.TabRestorePoll));
         var text = await ResumedByTheClockAsync(tabs, $"restore-late-{waited}", start: start > 0 ? SessionTimes.TabRestoreQuiet * start : null);
 
