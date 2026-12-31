@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using BrowserAI.Background;
 using BrowserAI.Page;
@@ -272,6 +274,11 @@ internal sealed class PageBoardTests
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
         await Assert.That(await StateContainingAsync(storage, $"Measured at {PageWords.ClockToTheSecond(at)}")).IsNotNull();
+
+        // The page can still be measuring once more, and what that finds would take the place of the agent's measurement.
+        // The word for a measurement that a person asked for stays until none waits any more.
+        await Assert.That((await rig.ActAsync("""{"action":"measure-sessions"}""")).Status).IsEqualTo(204);
+        await WaitUntilAsync(() => !rig.Page.View(PageKind.Storage).Measuring, "the page's own measurements never ended");
 
         var measured = rig.Folders.Measured;
 
@@ -642,6 +649,8 @@ internal sealed class PageBoardTests
     [Test]
     public async Task ANewNameOfAnIdleConversationReachesAnOpenPage()
     {
+        const string Name = "Round the total once";
+
         await using var rig = await PageRig.CreateAsync();
 
         rig.Sessions.Snapshot = Busy();
@@ -656,17 +665,36 @@ internal sealed class PageBoardTests
 
         rig.Sessions.Snapshot = rig.Sessions.Snapshot with
         {
-            Connections = [.. rig.Sessions.Snapshot.Connections.Select(connection => connection.ProcessId is 301 ? connection with { Conversation = new ConversationName("Round the total once", IsTitle: true) } : connection)],
+            Connections = [.. rig.Sessions.Snapshot.Connections.Select(connection => connection.ProcessId is 301 ? connection with { Conversation = new ConversationName(Name, IsTitle: true) } : connection)],
         };
 
         rig.Clock.Advance(PageService.HoldsWatchPeriod);
 
         await Assert.That(rig.Sessions.Reads).IsEqualTo(reads).Because("the names are read from the apps' own records, which is too much for every second");
 
-        rig.Clock.Advance(ProcessBounds.PageNamesInterval);
+        var states = new List<string>();
+
+        // Each step sends new figures, and the tab reads them before the next one. A minute in one step sends about as
+        // many as may wait for a tab, and the tab would be let go when the page's sender gets no turn meanwhile.
+        for (var passed = TimeSpan.Zero; passed < ProcessBounds.PageNamesInterval; passed += PageService.UsageInterval)
+        {
+            rig.Clock.Advance(PageService.UsageInterval);
+
+            RawEvent? sent;
+
+            while ((sent = await conversations.NextAsync()) is { Name: not PageEvents.Usage })
+            {
+                if (sent.Name is PageEvents.State)
+                {
+                    states.Add(sent.Member("html"));
+                }
+            }
+
+            await Assert.That(sent).IsNotNull().Because($"no figures came {(passed + PageService.UsageInterval).TotalSeconds} s after the new name");
+        }
 
         await Assert.That(rig.Sessions.Reads).IsEqualTo(reads + 1);
-        await Assert.That(await StateContainingAsync(conversations, "Round the total once")).IsNotNull();
+        await Assert.That(states.Find(static html => html.Contains(Name, StringComparison.Ordinal)) ?? await StateContainingAsync(conversations, Name)).IsNotNull();
     }
 
     /// <summary>
@@ -991,20 +1019,39 @@ internal sealed class PageBoardTests
     private static string WithoutLiveFigures(string html) =>
         Regex.Replace(html, @"(?<open><(?<tag>[a-z]+)\b[^>]*\bdata-usage(?:-chart)?=""[^""]*""[^>]*>)(?s:.*?)(?<close></\k<tag>>)", "${open}${close}");
 
-    /// <summary>Reads states off a stream until one carries the text.</summary>
-    internal static async Task<string?> StateContainingAsync(RawEventStream stream, string text)
+    /// <summary>
+    /// Reads states off a stream until one carries the text. When none does, it throws with the last one, so that a
+    /// failure says what the page showed in its place.
+    /// </summary>
+    /// <param name="stream">The tab's stream.</param>
+    /// <param name="text">The text, as a person reads it or as the markup has it.</param>
+    /// <param name="file">The file that waits.</param>
+    /// <param name="line">Its line.</param>
+    internal static async Task<string> StateContainingAsync(RawEventStream stream, string text, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
+        var what = $"a state of the page with '{text}'";
+        var began = Stopwatch.GetTimestamp();
+        var states = 0;
+        string? last = null;
+
         while (await stream.NextNamedAsync(PageEvents.State) is { } state)
         {
-            var html = state.Member("html");
+            last = state.Member("html");
+            states++;
 
-            if (html.Contains(text, StringComparison.Ordinal) || html.Contains(PageContent.Text(text), StringComparison.Ordinal))
+            if (last.Contains(text, StringComparison.Ordinal) || last.Contains(PageContent.Text(text), StringComparison.Ordinal))
             {
-                return html;
+                Patience.WaitedFor(what, Stopwatch.GetElapsedTime(began), file, line);
+                return last;
             }
         }
 
-        return null;
+        var waited = Stopwatch.GetElapsedTime(began);
+        var why = stream.HasEnded
+            ? $"the tab's stream ended after {Patience.Seconds(waited)}, with {stream.Farewell?.ToString() ?? "no goodbye"}"
+            : $"{Patience.RanOut(what, waited, TestDefaults.InProcessHang, file, line)} for each event";
+
+        throw new TimeoutException($"{what} never came: {why}. {states} states came before that, and the last was: {last ?? "none"}");
     }
 
     /// <summary>What holds the update, as the test sets it.</summary>

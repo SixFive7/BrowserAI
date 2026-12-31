@@ -32,12 +32,14 @@ internal sealed class RawEventStream : IDisposable
     private readonly Socket _socket;
     private readonly byte[] _buffer = new byte[16 * 1024];
     private WebSocket? _webSocket;
-    private bool _ended;
 
     private RawEventStream(Socket socket) => _socket = socket;
 
     /// <summary>The answer's status code: 101 for an open stream.</summary>
     public int Status { get; private set; }
+
+    /// <summary>Whether the stream is over. An open one that sent nothing in time is not.</summary>
+    public bool HasEnded { get; private set; }
 
     /// <summary>What BrowserAI closed the stream with, or <see langword="null"/> while it is open or when the connection just went.</summary>
     public WebSocketCloseStatus? Farewell => _webSocket?.CloseStatus;
@@ -119,7 +121,7 @@ internal sealed class RawEventStream : IDisposable
     /// <summary>The next event, or <see langword="null"/> when the stream ended or nothing came in time.</summary>
     public async Task<RawEvent?> NextAsync()
     {
-        if (_ended || _webSocket is not { } socket)
+        if (HasEnded || _webSocket is not { } socket)
         {
             return null;
         }
@@ -136,7 +138,7 @@ internal sealed class RawEventStream : IDisposable
                 if (read.MessageType is WebSocketMessageType.Close)
                 {
                     // Answered, as a browser does.
-                    _ended = true;
+                    HasEnded = true;
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, bound.Token);
                     return null;
                 }
@@ -152,7 +154,7 @@ internal sealed class RawEventStream : IDisposable
         catch (WebSocketException)
         {
             // The connection went without a close.
-            _ended = true;
+            HasEnded = true;
             return null;
         }
         catch (OperationCanceledException)
@@ -187,7 +189,7 @@ internal sealed class RawEventStream : IDisposable
         {
         }
 
-        return _ended;
+        return HasEnded;
     }
 
     /// <summary>Closes the connection, as a closing tab does.</summary>

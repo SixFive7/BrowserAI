@@ -3,12 +3,14 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using BrowserAI.Interop;
 using BrowserAI.Page;
 using BrowserAI.Page.Start;
 using BrowserAI.Registration;
 using BrowserAI.Relay;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -232,6 +234,7 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(await StateContainingAsync(stream, "BrowserAI is no longer set up in Claude Code, and no start of BrowserAI sets it up again.")).IsNotNull();
         await Assert.That(tool.UserEntry("claude-code")).IsNull();
         await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        await UntilNothingHasItOpenAsync(following.Settings.Where);
         await Assert.That((await following.Settings.ReadAsync()).Settings!.IsSetUpIn("claude-code")).IsFalse();
 
         tool.Failing.Add("codex");
@@ -546,6 +549,7 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(FakeRegisterAi.Option(taken[0], ApprovalWords.Option)).IsEqualTo(ApprovalWords.Unset);
         await Assert.That(tool.Approvals.ContainsKey("codex")).IsFalse();
         await Assert.That(tool.Claude.Allows).IsFalse();
+        await UntilNothingHasItOpenAsync(following.Settings.Where);
         await Assert.That(await File.ReadAllTextAsync(following.Settings.Where)).Contains("\"toolsWithoutAsking\": \"off\"");
 
         // Switched on: asked for again where the entry differs.
@@ -561,6 +565,7 @@ internal sealed partial class PageRegistrationTests
         await Assert.That((await rig.ActAsync("""{"action":"set-up-in","client":"codex","on":"false"}""")).Status).IsEqualTo(204);
         await Assert.That(await StateContainingAsync(stream, "BrowserAI is no longer set up in Codex, and no start of BrowserAI sets it up again.")).IsNotNull();
         await Assert.That(tool.UserEntry("codex")).IsNull();
+        await UntilNothingHasItOpenAsync(following.Settings.Where);
 
         var changes = Changes(tool).Count;
         var start = await following.FollowAsync(RegistrationIntent.Start);
@@ -698,7 +703,17 @@ internal sealed partial class PageRegistrationTests
     /// switch would turn back until the next read.
     /// </summary>
     [Test]
-    public async Task AReadThatEndsRightAfterASwitchWasTurnedDoesNotTurnItBack()
+    public async Task AReadThatEndsRightAfterASwitchWasTurnedDoesNotTurnItBack() =>
+        // Such a read counts as begun just before it waits. One that the push finds there ends later and shows nothing,
+        // so there is another round until one ended in time.
+        await WaitUntilAsync(AReadEndedInThePushOfAChangeAsync, "no read of the apps ended inside the push of a change");
+
+    /// <summary>
+    /// Turns a switch during a read, which is let go when the page says what the switch did. The switch has to stay as it
+    /// was turned in every state from there on.
+    /// </summary>
+    /// <returns>Whether BrowserAI was done with that read before it asked for anything more.</returns>
+    private static async Task<bool> AReadEndedInThePushOfAChangeAsync()
     {
         const string Root = @"C:\double";
 
@@ -708,6 +723,7 @@ internal sealed partial class PageRegistrationTests
         var held = new TaskCompletionSource();
         var shown = new ConcurrentQueue<bool>();
         var pushes = 0;
+        var endedInThePush = false;
         PageSetup? pushing = null;
 
         // The state that says what the switch did is sent right after the lock in which the change ended.
@@ -715,7 +731,14 @@ internal sealed partial class PageRegistrationTests
         {
             if (pushing?.Last.Note is not null)
             {
-                _ = held.TrySetResult();
+                var before = Volatile.Read(ref pushes);
+
+                // BrowserAI sends what a read found, so another push within this one is that of the read.
+                if (held.TrySetResult())
+                {
+                    endedInThePush = Volatile.Read(ref pushes) > before;
+                }
+
                 shown.Enqueue(pushing.Last.Registration!.Settings!.Value.Settings!.IsSetUpIn(TestApps.Codex.Key));
             }
 
@@ -738,6 +761,8 @@ internal sealed partial class PageRegistrationTests
         await WaitUntilAsync(() => shown.Count > 1 && registration.Reads is 3, "the page never read the apps again after the change");
 
         await Assert.That(shown).DoesNotContain(true).Because("the switch turned back");
+
+        return endedInThePush;
     }
 
     /// <summary>A pass that changes an entry while the page's very first read is under way is followed by another read.</summary>
@@ -1397,6 +1422,7 @@ internal sealed partial class PageRegistrationTests
         await using var following = FollowerFor(tool, image, data.Path);
 
         await File.WriteAllTextAsync(following.Settings.Where, broken);
+        await UntilNothingHasItOpenAsync(following.Settings.Where);
 
         await using var rig = await PageRig.CreateAsync(registration: RegistrarFor(tool, image, state, following));
 
@@ -1419,6 +1445,7 @@ internal sealed partial class PageRegistrationTests
 
         await Assert.That(kept.Length).IsEqualTo(1);
         await Assert.That(KeptName().IsMatch(Path.GetFileName(kept[0]))).IsTrue().Because(kept[0]);
+        await UntilNothingHasItOpenAsync(kept[0]);
         await Assert.That(await File.ReadAllTextAsync(kept[0])).IsEqualTo(broken);
         await Assert.That(html!).Contains(PageContent.Text($"The file it could not read is kept as {kept[0]}."));
 
@@ -1467,6 +1494,7 @@ internal sealed partial class PageRegistrationTests
         var settings = following.Settings;
 
         await File.WriteAllTextAsync(settings.Where, Broken);
+        await UntilNothingHasItOpenAsync(settings.Where);
 
         var reads = 0;
 
@@ -1503,6 +1531,7 @@ internal sealed partial class PageRegistrationTests
 
         // Put right by hand, with the page still showing the read before that.
         await settings.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+        await UntilNothingHasItOpenAsync(settings.Where);
 
         await Assert.That((await rig.ActAsync("""{"action":"reset-settings"}""")).Status).IsEqualTo(204);
 
@@ -1895,9 +1924,10 @@ internal sealed partial class PageRegistrationTests
         await Assert.That(string.Join(" ", AfterTheCommand(Changes(tool)[^1]))).IsEqualTo("--mcp");
 
         // The saved definition names a data root, and the set-up keeps it.
-        await File.WriteAllTextAsync(
-            Path.Combine(install.Path, SignInTask.SavedDefinitionFileName),
-            SignInTask.DefinitionFor(server, NamedPipes.CurrentUserSid(), install.Path, SignInTask.ArgumentsFor(root, null)));
+        var saved = Path.Combine(install.Path, SignInTask.SavedDefinitionFileName);
+
+        await File.WriteAllTextAsync(saved, SignInTask.DefinitionFor(server, NamedPipes.CurrentUserSid(), install.Path, SignInTask.ArgumentsFor(root, null)));
+        await UntilNothingHasItOpenAsync(saved);
 
         await Assert.That((await rig.ActAsync("""{"action":"register","client":"claude-code"}""")).Status).IsEqualTo(204);
         await Assert.That(await StateContainingAsync(stream, "BrowserAI is set up for all your Claude Code projects.")).IsNotNull();
@@ -2015,20 +2045,22 @@ internal sealed partial class PageRegistrationTests
     private static List<string> Lines(ClientState client, RegistrationSettings? settings, AppSaid? last, DateTimeOffset now) =>
         [.. SetupContent.Said(client, settings, last, now).Select(line => line.Command is null ? $"{line.Icon} {line.Text}" : $"{line.Icon} {line.Text} {line.Command}")];
 
-    /// <summary>Reads states off a stream until one carries the text.</summary>
-    private static async Task<string?> StateContainingAsync(RawEventStream stream, string text)
+    /// <inheritdoc cref="PageBoardTests.StateContainingAsync"/>
+    private static Task<string> StateContainingAsync(RawEventStream stream, string text, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        PageBoardTests.StateContainingAsync(stream, text, file, line);
+
+    /// <summary>
+    /// Waits until nothing has a file open. A virus scanner can keep one that was just written, and BrowserAI gives up on
+    /// it after <see cref="SessionTimes.TextRecordPatience"/>.
+    /// </summary>
+    /// <remarks>
+    /// The page reads its settings again after each change of them, in this process, so its own handle is waited for too.
+    /// The file is there and closed again within the patience that BrowserAI has for it.
+    /// </remarks>
+    private static async Task UntilNothingHasItOpenAsync(string path)
     {
-        while (await stream.NextNamedAsync(PageEvents.State) is { } state)
-        {
-            var html = state.Member("html");
-
-            if (html.Contains(PageContent.Text(text), StringComparison.Ordinal) || html.Contains(text, StringComparison.Ordinal))
-            {
-                return html;
-            }
-        }
-
-        return null;
+        await using var alone = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() =>
+            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 0, FileOptions.Asynchronous));
     }
 
     /// <summary>The name a reset keeps the old file under.</summary>

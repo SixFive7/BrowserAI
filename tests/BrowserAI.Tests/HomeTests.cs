@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Text.Json;
 using BrowserAI.Background;
 using BrowserAI.Page;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
+using TUnit.Assertions.Exceptions;
 
 namespace BrowserAI.Tests;
 
@@ -339,16 +342,7 @@ internal sealed class HomeTests
     [Test]
     public async Task ABackgroundThatStopsAtOnceKeepsTheNoticeThatNobodyHasSeen()
     {
-        using var scratch = await ScratchDirectory.CreateAsync("notice-at-a-stop");
-
-        var record = Path.Combine(scratch.Path, UpdateNoticeFile.FileName);
-
-        await File.WriteAllTextAsync(record, "8.0.0 seen\n");
-
-        await using var updated = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
-        var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
-
-        try
+        using var scratch = await WhileTheRecordIsReadAsync("notice-at-a-stop", async (updated, record, reader) =>
         {
             var prepared = updated.Page.PrepareAsync();
 
@@ -367,11 +361,7 @@ internal sealed class HomeTests
             await stopped;
 
             await Assert.That((await File.ReadAllTextAsync(record)).Trim()).IsEqualTo("9.0.0 waiting");
-        }
-        finally
-        {
-            await reader.DisposeAsync();
-        }
+        });
 
         await using var next = await PageRig.CreateAsync(facts: facts => facts with { DataRoot = scratch.Path });
 
@@ -387,16 +377,7 @@ internal sealed class HomeTests
     [Arguments(true)]
     public async Task ABackgroundThatStopsAtOnceKeepsThatTheNoticeWasSeen(bool opensWhatIsNew)
     {
-        using var scratch = await ScratchDirectory.CreateAsync("notice-seen-at-a-stop");
-
-        var record = Path.Combine(scratch.Path, UpdateNoticeFile.FileName);
-
-        await File.WriteAllTextAsync(record, "8.0.0 seen\n");
-
-        await using var updated = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
-        var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
-
-        try
+        using var scratch = await WhileTheRecordIsReadAsync("notice-seen-at-a-stop", async (updated, record, reader) =>
         {
             var address = await pastThePatienceAsync(updated.HandOutAsync(opensWhatIsNew ? PageKind.Changelog : PageKind.Status));
             var page = await pastThePatienceAsync(PageRig.GetAsync(address));
@@ -416,25 +397,62 @@ internal sealed class HomeTests
             await stopped;
 
             await Assert.That((await File.ReadAllTextAsync(record)).Trim()).IsEqualTo("9.0.0 seen");
-        }
-        finally
-        {
-            await reader.DisposeAsync();
-        }
+
+            async Task<T> pastThePatienceAsync<T>(Task<T> asked)
+            {
+                await Assert.That(await WaitForAsync(() =>
+                {
+                    updated.Clock.Advance(asked.IsCompleted ? TimeSpan.Zero : ProcessBounds.PageReadPatience);
+                    return asked.IsCompleted;
+                })).IsTrue();
+
+                return await asked;
+            }
+        });
 
         await using var next = await PageRig.CreateAsync(facts: facts => facts with { DataRoot = scratch.Path });
 
         await Assert.That((await PageRig.GetAsync(await next.HandOutAsync())).Body).DoesNotContain("Updated to BrowserAI");
+    }
 
-        async Task<T> pastThePatienceAsync<T>(Task<T> asked)
+    /// <summary>
+    /// Runs a test against a background that starts after an update while a reader has the old record open, and answers
+    /// the data root with what that background left there.
+    /// </summary>
+    /// <remarks>
+    /// BrowserAI waits for a reader no longer than <see cref="SessionTimes.RenameBudget"/>, by a clock that no test sets.
+    /// When the test's own reader was there for longer, the PC stood still, and a notice that was not written says
+    /// nothing. So the test then runs once more, from the start.
+    /// </remarks>
+    private static async Task<ScratchDirectory> WhileTheRecordIsReadAsync(string label, Func<PageRig, string, FileStream, Task> act)
+    {
+        for (var again = false; ; again = true)
         {
-            await Assert.That(await WaitForAsync(() =>
-            {
-                updated.Clock.Advance(asked.IsCompleted ? TimeSpan.Zero : ProcessBounds.PageReadPatience);
-                return asked.IsCompleted;
-            })).IsTrue();
+            var scratch = await ScratchDirectory.CreateAsync(label);
+            var record = Path.Combine(scratch.Path, UpdateNoticeFile.FileName);
 
-            return await asked;
+            await File.WriteAllTextAsync(record, "8.0.0 seen\n");
+
+            var read = Stopwatch.StartNew();
+
+            try
+            {
+                await using var updated = await PageRig.CreateAsync(occasion: Occasion.AfterUpdate, facts: facts => facts with { DataRoot = scratch.Path }, prepared: false);
+                await using var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
+
+                await act(updated, record, reader);
+                return scratch;
+            }
+            catch (AssertionException) when (!again && read.Elapsed > SessionTimes.RenameBudget)
+            {
+                Patience.AskedAgain("a notice whose record the test itself was reading", SessionTimes.RenameBudget);
+                scratch.Dispose();
+            }
+            catch
+            {
+                scratch.Dispose();
+                throw;
+            }
         }
     }
 
