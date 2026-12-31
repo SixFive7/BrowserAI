@@ -22,6 +22,9 @@ namespace BrowserAI.Tests;
 /// </remarks>
 internal sealed class ScreenshotLimitTests
 {
+    /// <summary>The end chunk of a PNG, which holds no data.</summary>
+    private static readonly byte[] PngEnd = [0, 0, 0, 0, (byte)'I', (byte)'E', (byte)'N', (byte)'D', 0xAE, 0x42, 0x60, 0x82];
+
     /// <summary>
     /// The head of a PNG whose header says it is <paramref name="width"/> by
     /// <paramref name="height"/>: the signature and the IHDR chunk, which is all the size is read from.
@@ -64,6 +67,75 @@ internal sealed class ScreenshotLimitTests
         bytes.AddRange([0xFF, 0xC0, 0x00, 0x11, 0x08, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]);
 
         return [.. bytes];
+    }
+
+    /// <summary>
+    /// What is wrong with a screenshot that should be a whole PNG, or <see langword="null"/>. Every part of a whole one is
+    /// complete, up to its end, and its image can be read down to the last row.
+    /// </summary>
+    public static async Task<string?> WhatIsWrongWithAsync(byte[] png)
+    {
+        ArgumentNullException.ThrowIfNull(png);
+
+        if (ScreenshotLimit.SizeOf(png) is null || !png.AsSpan(1, 3).SequenceEqual("PNG"u8))
+        {
+            return $"its {png.Length} bytes do not start as a PNG that names its size";
+        }
+
+        var ended = false;
+
+        for (var at = 8; !ended;)
+        {
+            // The length, the type and the checksum stand around the data.
+            if (png.Length - at < 12)
+            {
+                return $"it stops at byte {png.Length}, before its end chunk";
+            }
+
+            var length = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(at, 4));
+
+            if (length > png.Length - at - 12)
+            {
+                return $"it stops at byte {png.Length}, inside a chunk of {length} bytes that starts at byte {at}";
+            }
+
+            ended = png.AsSpan(at + 4, 4).SequenceEqual("IEND"u8);
+            at += (int)length + 12;
+        }
+
+        try
+        {
+            _ = await FirstAndLastRowAsync(png);
+            return null;
+        }
+        catch (Exception cut) when (cut is EndOfStreamException or InvalidDataException)
+        {
+            return $"its image cannot be read down to the last row: {cut.Message}";
+        }
+    }
+
+    /// <summary>
+    /// The check that the tests of a real Firefox make on a screenshot takes a whole PNG, and none of three that are not:
+    /// the signature with nothing behind it, a file cut inside its image, and one whose parts are complete and whose
+    /// image stops halfway.
+    /// </summary>
+    [Test]
+    public async Task OnlyAWholePngPassesForAScreenshot()
+    {
+        var whole = await File.ReadAllBytesAsync(Path.Combine(RepositoryLayout.Root.FullName, "assets", "icon-128.png"));
+        var image = whole.AsSpan().IndexOf("IDAT"u8) + 4;
+        var length = BinaryPrimitives.ReadInt32BigEndian(whole.AsSpan(image - 8, 4));
+        var half = new byte[4];
+
+        BinaryPrimitives.WriteInt32BigEndian(half, length / 2);
+
+        // The checksum of the shortened chunk is any four bytes, because nothing reads it.
+        byte[] halfAnImage = [.. whole[..(image - 8)], .. half, .. whole[(image - 4)..(image + (length / 2) + 4)], .. PngEnd];
+
+        await Assert.That(await WhatIsWrongWithAsync(whole)).IsNull();
+        await Assert.That(await WhatIsWrongWithAsync(whole[..9])).IsNotNull();
+        await Assert.That(await WhatIsWrongWithAsync(whole[..(image + (length / 2))])).IsNotNull();
+        await Assert.That(await WhatIsWrongWithAsync(halfAnImage)).IsNotNull().And.Contains("last row");
     }
 
     [Test]

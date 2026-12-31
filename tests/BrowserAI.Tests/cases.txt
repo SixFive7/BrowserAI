@@ -177,7 +177,7 @@ SafeModeWatchTests 4
 SandboxFlagTests 3
 SaturationTests 3
 ScratchReclaimTests 2
-ScreenshotLimitTests 7
+ScreenshotLimitTests 8
 ScriptShellTests 4
 SdkErrorShapeTests 1
 SdkStdioClientTransportTests 1

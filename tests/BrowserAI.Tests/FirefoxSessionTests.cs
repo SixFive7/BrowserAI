@@ -34,9 +34,6 @@ internal sealed partial class FirefoxSessionTests
 {
     private static readonly string[] RequiredOnReinstall = ["browser"];
 
-    /// <summary>A PNG's eight-byte signature, so a truncated screenshot cannot pass for one.</summary>
-    private static readonly byte[] PngSignature = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
-
     /// <summary>
     /// How long a profile that Firefox is done with gets to become deletable. A hang detector: how
     /// long it really takes does not matter.
@@ -178,11 +175,8 @@ internal sealed partial class FirefoxSessionTests
         await Assert.That(artifact.StartsWith(session, StringComparison.OrdinalIgnoreCase)).IsTrue();
         await Assert.That(File.Exists(artifact)).IsTrue();
 
-        // A PNG and not only a file: an empty or cut screenshot exists as well.
-        var bytes = await File.ReadAllBytesAsync(artifact);
-
-        await Assert.That(bytes.Length).IsGreaterThan(8);
-        await Assert.That(bytes[..8]).IsEquivalentTo(PngSignature);
+        // A whole PNG and not only a file: an empty or cut screenshot exists as well.
+        await Assert.That(await ScreenshotLimitTests.WhatIsWrongWithAsync(await File.ReadAllBytesAsync(artifact))).IsNull();
 
         var destroyed = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
         {
@@ -300,10 +294,7 @@ internal sealed partial class FirefoxSessionTests
 
         await Assert.That(File.Exists(artifact)).IsTrue();
 
-        var bytes = await File.ReadAllBytesAsync(artifact);
-
-        await Assert.That(bytes.Length).IsGreaterThan(8);
-        await Assert.That(bytes[..8]).IsEquivalentTo(PngSignature);
+        await Assert.That(await ScreenshotLimitTests.WhatIsWrongWithAsync(await File.ReadAllBytesAsync(artifact))).IsNull();
 
         var destroyed = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
         {
