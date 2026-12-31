@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using BrowserAI.Background;
 using BrowserAI.Interop;
@@ -314,17 +315,35 @@ internal sealed class BackgroundRecordTests
         await TestFiles.WaitUntilOthersLetGoAsync(path);
 
         Task<bool> ending;
+        var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+        // Nothing else says that the first read has met the program: the background waits it out without a word.
+        void onFirstChance(object? sender, FirstChanceExceptionEventArgs thrown)
         {
-            // With more time than the program's own bound, because the test itself can be late to let the record go.
-            ending = Task.Run(() => BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.SessionEnding, StartedAt.AddHours(1), TestDefaults.InProcessHang));
-
-            await Task.Delay(BackgroundRecord.WriteBound / 10);
-            await Assert.That(ending.IsCompleted).IsFalse().Because("a background that could not read its record gave it up at once");
+            if (thrown.Exception is IOException && thrown.Exception.Message.Contains(path, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = refused.TrySetResult();
+            }
         }
 
-        await Assert.That(await ending.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
+        AppDomain.CurrentDomain.FirstChanceException += onFirstChance;
+
+        try
+        {
+            await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1, FileOptions.Asynchronous))
+            {
+                // With more time than the program's own bound, because the test itself can be late to let the record go.
+                ending = Task.Run(() => BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.SessionEnding, StartedAt.AddHours(1), TestDefaults.InProcessHang));
+
+                await refused.Task.WaitAsync(TestDefaults.InProcessHang);
+            }
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= onFirstChance;
+        }
+
+        await Assert.That(await ending.WaitAsync(TestDefaults.InProcessHang)).IsTrue().Because("a background that could not read its record at once gave it up");
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
     }
 
