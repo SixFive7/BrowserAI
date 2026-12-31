@@ -44,10 +44,11 @@ internal sealed class SessionDestroyTests
         await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, heldRecordPatience: TestDefaults.InProcessHang);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
-        for (var attempt = 0; attempt < Attempts; attempt++)
+        for (var attempt = 1; attempt <= Attempts; attempt++)
         {
             if (await APeerIsKeptOutOfBothPassesAsync(rig, SessionPath.For(Path.Combine(sessions.Root, $"destroyed-while-a-peer-asks-{attempt.ToString(CultureInfo.InvariantCulture)}"))))
             {
+                await OutputLine.SayAsync($"The destroy was held at the end of its first pass at try {attempt.ToString(CultureInfo.InvariantCulture)} of {Attempts.ToString(CultureInfo.InvariantCulture)}.");
                 return;
             }
         }

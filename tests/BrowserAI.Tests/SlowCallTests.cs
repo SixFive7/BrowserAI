@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -454,6 +455,7 @@ internal sealed partial class SlowCallTests
         _ = await rig.GoSlowAsync(relay, "slow-2", directory, Navigate);
         await relay.SendAsync(Repeat("again", directory));
         await rig.WaitIsArmedAsync();
+        await HeldFiles.WaitUntilOthersLetGoAsync(directory);
 
         await relay.SendAsync(Request("destroy", new JsonObject
         {
@@ -569,7 +571,11 @@ internal sealed partial class SlowCallTests
 
         if (destroyed)
         {
-            await Assert.That((await relay.RequestAsync("tools/call", Destroy(directory))).IsToolError).IsFalse();
+            await HeldFiles.WaitUntilOthersLetGoAsync(directory);
+
+            var gone = await relay.RequestAsync("tools/call", Destroy(directory));
+
+            await Assert.That(gone.IsToolError).IsFalse().Because(gone.ToolText);
         }
         else
         {
@@ -640,6 +646,7 @@ internal sealed partial class SlowCallTests
         });
 
         await Assert.That(rig.Host.SlowCalls.IsReady(late.Value!)).IsTrue();
+        await HeldFiles.WaitUntilOthersLetGoAsync(rig.Session!);
 
         var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(rig.Session!));
 
@@ -661,6 +668,9 @@ internal sealed partial class SlowCallTests
         var stays = await rig.OpenAsync(relay, "stays");
         var gone = await lookedAtAsync("destroyed");
         var kept = await lookedAtAsync("stays");
+
+        await HeldFiles.WaitUntilOthersLetGoAsync(destroyed);
+
         var answer = await relay.RequestAsync("tools/call", Destroy(destroyed));
 
         await Assert.That(answer.IsToolError).IsFalse().Because(answer.ToolText);
@@ -669,8 +679,16 @@ internal sealed partial class SlowCallTests
 
         async Task<string> lookedAtAsync(string name)
         {
-            for (var look = 1; ; look++)
+            var waited = Stopwatch.StartNew();
+            var look = 0;
+
+            while (waited.Elapsed < TestDefaults.InProcessHang)
             {
+                if (look++ > 0)
+                {
+                    Patience.AskedAgain("a look that was done before anybody said that it was late", "one look");
+                }
+
                 var id = $"{name}-{look}";
 
                 await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "browserai/waited", ["params"] = new JsonObject { ["requestId"] = id, ["milliseconds"] = 45_000 } }.ToJsonString());
@@ -687,10 +705,13 @@ internal sealed partial class SlowCallTests
                 {
                     var value = ValueIn(said);
 
+                    await OutputLine.SayAsync($"Look {look.ToString(CultureInfo.InvariantCulture)} at '{name}' was the first one that was late.");
                     await rig.IsReadyAsync(value);
                     return value;
                 }
             }
+
+            throw new TimeoutException($"{look.ToString(CultureInfo.InvariantCulture)} looks at '{name}' were all done before anybody came to say that they were late.");
         }
     }
 
@@ -730,6 +751,9 @@ internal sealed partial class SlowCallTests
             CancellationToken.None);
 
         var late = await read.Task.WaitAsync(TestDefaults.InProcessHang);
+
+        await HeldFiles.WaitUntilOthersLetGoAsync(rig.Session!);
+
         var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(rig.Session!));
 
         await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
@@ -798,6 +822,7 @@ internal sealed partial class SlowCallTests
             var again = await rig.Client.BeginAsync("tools/call", Init(directory, headed: false));
 
             await WaitUntilAsync(() => rig.Host.SlowCalls.Waiting is 1, "the same call sent again never joined the first one");
+            await HeldFiles.WaitUntilOthersLetGoAsync(directory);
 
             var destroying = await rig.Client.BeginAsync("tools/call", Destroy(directory));
 
@@ -1021,6 +1046,9 @@ internal sealed partial class SlowCallTests
         await rig.IsReadyAsync(other);
 
         var running = await rig.GoSlowAsync(relay, "slow-3", destroyed, Snapshot);
+
+        await HeldFiles.WaitUntilOthersLetGoAsync(destroyed);
+
         var gone = await relay.RequestAsync("tools/call", new JsonObject
         {
             ["name"] = SessionToolSurface.Destroy,
@@ -1793,23 +1821,11 @@ internal sealed partial class SlowCallTests
         /// <summary>Waits until a tool's row in the session's record says how it ended.</summary>
         public static async Task SettledAsync(string directory, string tool, string outcome)
         {
-            var waited = System.Diagnostics.Stopwatch.StartNew();
+            var says = string.Empty;
 
-            while (true)
+            if (!await WaitForAsync(async () => (says = (await RecordedSession.LogOfAsync(directory)).Last(entry => entry.Tool == tool).Outcome) == outcome))
             {
-                var row = (await RecordedSession.LogOfAsync(directory)).Last(entry => entry.Tool == tool);
-
-                if (row.Outcome == outcome)
-                {
-                    return;
-                }
-
-                if (waited.Elapsed > TestDefaults.InProcessHang)
-                {
-                    throw new TimeoutException($"The row of '{tool}' says '{row.Outcome}' and not '{outcome}'.");
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(20));
+                throw new TimeoutException($"The row of '{tool}' says '{says}' and not '{outcome}'.");
             }
         }
 

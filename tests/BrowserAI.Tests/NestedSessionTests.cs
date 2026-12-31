@@ -119,7 +119,7 @@ internal sealed class NestedSessionTests
         var unlisted = await SessionFolders.PlantAsync(Path.Combine(folder.FullPath, "a", "unlisted"));
         var listed = await SessionFolders.PlantAsync(Path.Combine(folder.FullPath, "b", "c", "listed"));
 
-        await index.RecordAsync(listed);
+        await index.RecordUntilKnownAsync(listed);
 
         var whole = await NestedSessions.OfAsync(folder, index, isEmpty: false);
 
@@ -322,7 +322,9 @@ internal sealed class NestedSessionTests
             await Assert.That(File.Exists(outer.DataFile)).IsTrue();
         }
 
-        // What the answer says to do.
+        // What the answer says to do. That call has the short wait of the first one, so whoever else has the record open has
+        // to be gone.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(outer.FullPath);
         _ = await ThroughAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
 
         await Assert.That(Directory.Exists(outer.FullPath)).IsFalse();
@@ -372,7 +374,7 @@ internal sealed class NestedSessionTests
 
                 destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
 
-                await WaitUntilAsync(async () => !await SessionFolders.GuardIsThereAsync(outer), "the destroy never came to its last pass");
+                await UntilItsLastPassAsync(outer, destroying);
 
                 // The record stays without anybody having it open, so that Windows lets the folder be moved.
                 denials.Add(DirectoryDenial.Apply(outer.FullPath, FileSystemRights.Delete, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly));
@@ -383,7 +385,7 @@ internal sealed class NestedSessionTests
 
             if (aFolder)
             {
-                Directory.Move(ready, outer.FullPath);
+                await KeptOnRed.MoveOnceOthersLetGoAsync(ready, outer.FullPath);
             }
 
             var answer = await destroying.WaitAsync(TestDefaults.InProcessHang);
@@ -555,7 +557,12 @@ internal sealed class NestedSessionTests
 
         if (whereAnotherFolderWas)
         {
-            await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(inner).FullName, SessionLayout.DataFileName), []);
+            var empty = Path.Combine(Directory.CreateDirectory(inner).FullName, SessionLayout.DataFileName);
+
+            await File.WriteAllBytesAsync(empty, []);
+
+            // A record that cannot be read just now counts as a session, and then the destroy is refused before it begins.
+            await (await TestFiles.OpenAloneAsync(empty, FileAccess.Read)).DisposeAsync();
         }
 
         await using (var look = await SessionStore.OpenForReadingAsync(outer.DataFile))
@@ -565,11 +572,14 @@ internal sealed class NestedSessionTests
             destroying = CallAsync(rig, SessionToolSurface.Destroy, Destroy(outer.FullPath));
 
             // The last pass deletes the guard behind the record, which this reader keeps.
-            await WaitUntilAsync(async () => !await SessionFolders.GuardIsThereAsync(outer), "the destroy never came to its last pass");
+            await UntilItsLastPassAsync(outer, destroying);
 
             // With the folder around it in one step, because a pass deletes that folder while it is empty. On the thread of
-            // the passes: one that has listed the folders already ends first, while this reader still keeps the record.
-            await FileSystemThread.MoveDirectoryAsync(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
+            // the passes: one that has listed the folders already ends first, while this reader still keeps the record. The
+            // passes go on for as long as it does, so a move that another program's open file stops is made again.
+            await WaitUntilAsync(
+                () => IsMovedByThePassesAsync(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!),
+                "the session could never be moved in");
         }
 
         var stopped = await destroying.WaitAsync(TestDefaults.InProcessHang);
@@ -612,7 +622,7 @@ internal sealed class NestedSessionTests
 
             await WaitUntilAsync(() => !File.Exists(outer.DataFile), "the destroy never deleted the record");
 
-            Directory.Move(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
+            await KeptOnRed.MoveOnceOthersLetGoAsync(Path.GetDirectoryName(ready.FullPath)!, Path.GetDirectoryName(inner)!);
 
             _ = await destroying.WaitAsync(TestDefaults.InProcessHang);
         }
@@ -673,7 +683,7 @@ internal sealed class NestedSessionTests
 
                 // The first look is over once the record is read, which leaves this file beside it.
                 await WaitUntilAsync(() => File.Exists($"{outer.DataFile}-shm"), "the destroy never read the record");
-                Directory.Move(ready.FullPath, inner);
+                await KeptOnRed.MoveOnceOthersLetGoAsync(ready.FullPath, inner);
             }
             finally
             {
@@ -720,7 +730,7 @@ internal sealed class NestedSessionTests
 
                 // The first look comes before the browser server is ended, and the folder is taken after it.
                 await WaitUntilAsync(() => sessions.SessionChildren.Single().HasStopped, "the destroy never ended the session's browser server");
-                Directory.Move(ready.FullPath, inner);
+                await KeptOnRed.MoveOnceOthersLetGoAsync(ready.FullPath, inner);
             }
             finally
             {
@@ -745,6 +755,34 @@ internal sealed class NestedSessionTests
 
         await Assert.That((row.Tool, row.Outcome, row.Failure)).IsEqualTo((SessionToolSurface.Destroy, SessionStore.Failed, TextOf(refused)));
         await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.SessionsInTheWayOfADestroy(outer.FullPath, [inner]));
+    }
+
+    /// <summary>
+    /// Waits until the last pass of a destroy has deleted the guard behind the record, which a reader keeps. A destroy that
+    /// has answered by then never comes to that pass, and its answer says why.
+    /// </summary>
+    private static async Task UntilItsLastPassAsync(SessionPath session, Task<JsonObject> destroying)
+    {
+        await WaitUntilAsync(async () => destroying.IsCompleted || !await SessionFolders.GuardIsThereAsync(session), "the destroy never came to its last pass");
+
+        if (destroying.IsCompleted)
+        {
+            Assert.Fail($"The destroy answered before the record was let go: {TextOf(await destroying)}");
+        }
+    }
+
+    /// <summary>Moves a folder on the thread of the passes. It is refused while a program has a file in it open, and while there is a folder with the new name.</summary>
+    private static async Task<bool> IsMovedByThePassesAsync(string from, string to)
+    {
+        try
+        {
+            await FileSystemThread.MoveDirectoryAsync(from, to);
+            return true;
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Moves a folder, which Windows refuses while a program has a file in it open.</summary>
@@ -789,6 +827,11 @@ internal sealed class NestedSessionTests
 
     private static async Task<JsonObject> ThroughAsync(McpTestHarness rig, string tool, JsonObject arguments)
     {
+        if (tool is SessionToolSurface.Destroy)
+        {
+            await HeldFiles.WaitUntilOthersLetGoAsync((string)arguments["directory"]!);
+        }
+
         var answer = await CallAsync(rig, tool, arguments);
 
         await Assert.That((bool?)answer["isError"]).IsNotEqualTo(true).Because(TextOf(answer));

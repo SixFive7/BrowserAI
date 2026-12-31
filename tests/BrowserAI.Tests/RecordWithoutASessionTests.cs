@@ -153,6 +153,9 @@ internal sealed class RecordWithoutASessionTests
             await Assert.That(TextOf(heldUp)).Contains("The session is NOT destroyed yet: its record, 'browserai.data', is still there").Because(name);
             await Assert.That(TextOf(heldUp)).Contains("'browserai.lock' was left with it").Because(name);
 
+            // The next call has the same short wait, so whoever else has one of the files open has to be gone.
+            await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+
             var finished = await CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, directory));
 
             await Assert.That((bool?)finished["isError"]).IsNotEqualTo(true).Because($"{name}: {TextOf(finished)}");
@@ -316,7 +319,7 @@ internal sealed class RecordWithoutASessionTests
         {
             var path = SessionPath.For(await FolderAsync(sessions, name, write));
 
-            await index.RecordAsync(path);
+            await index.RecordUntilKnownAsync(path);
             expected.Add($"{path.FullPath}\n  its record could not be read: '{path.DataFile}' is there and nothing is recorded in it, so another BrowserAI is making this session right now, or was stopped while it did");
         }
 
@@ -324,7 +327,7 @@ internal sealed class RecordWithoutASessionTests
         {
             var path = SessionPath.For(await FolderAsync(sessions, name, write));
 
-            await index.RecordAsync(path);
+            await index.RecordUntilKnownAsync(path);
             expected.Add($"{path.FullPath}\n  its record could not be read: '{path.DataFile}' is there and BrowserAI could not read it: ");
         }
 

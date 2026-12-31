@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
 using BrowserAI.Sessions;
@@ -140,7 +141,9 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(told).DoesNotContain("Do NOT call").Because(told);
         await Assert.That(TextOf(await ListAsync(destroyer, sessions.Root))).Contains(Name);
 
-        // The call it asked for does what it says.
+        // The call it asked for does what it says. It has the short wait of the first one, so whoever else has the record
+        // open has to be gone.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
         await AssertAllOfItWentAsync(await DestroyAsync(destroyer, directory), directory);
         await Assert.That(TextOf(await ListAsync(destroyer, sessions.Root))).DoesNotContain(Name);
     }
@@ -343,14 +346,22 @@ internal sealed class DestroyBesideALookTests
 
         var wrong = new List<string>();
         var answered = 0;
+        var made = 0;
+        var refusedLate = 0;
         var waited = Stopwatch.StartNew();
 
         for (var round = 0; round < rounds || (untilALookIsInTime && answered is 0 && waited.Elapsed < TestDefaults.InProcessHang); round++)
         {
+            if (round >= rounds)
+            {
+                Patience.AskedAgain("looks beside a destroy, because none was in time to be told about the session", $"{rounds} rounds");
+            }
+
             var directory = await ClosedSessionAsync(rig, sessions, $"destroyed-beside-looks-{round}");
 
             // A saved login is the one file a look opens beside the record.
             await File.WriteAllTextAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(directory, SessionLayout.OutputFolderName)).FullName, "login.json"), SavedLogin);
+            await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
 
             var looks = lookers.Select(looker => LooksAsync(looker, directory, LooksEach)).ToArray();
             var destroyed = await DestroyAsync(destroyer, directory);
@@ -362,14 +373,25 @@ internal sealed class DestroyBesideALookTests
                 wrong.Add($"round {round}, the destroy: {TextOf(destroyed)}");
             }
 
-            answered += answers.Count(answer => (bool?)answer["isError"] is not true);
+            made += answers.Count;
+            answered += answers.Count(look => (bool?)look.Answer["isError"] is not true);
+
+            // A look that meets the deletion at each of its tries says that it could not read the record, once its time for
+            // that is over. On a busy PC two tries can be that far apart. One that says so sooner did not wait.
+            var late = answers.Where(static look => look.Took >= SessionTimes.RecordReopenPatience && TextOf(look.Answer).Contains(CouldNotRead, StringComparison.Ordinal)).ToList();
+
+            refusedLate += late.Count;
             wrong.AddRange(answers
-                .Select(answer => (Refused: (bool?)answer["isError"] is true, Text: TextOf(answer)))
-                .Where(answer => answer.Refused != answer.Text.Contains(NothingThere, StringComparison.Ordinal)
-                    || answer.Text.Contains("UNKNOWN, not empty", StringComparison.Ordinal))
-                .Select(answer => $"round {round}, a look: {answer.Text}"));
+                .Except(late)
+                .Select(static look => (Refused: (bool?)look.Answer["isError"] is true, look.Took, Text: TextOf(look.Answer)))
+                .Where(look => look.Refused != look.Text.Contains(NothingThere, StringComparison.Ordinal)
+                    || look.Text.Contains("UNKNOWN, not empty", StringComparison.Ordinal))
+                .Select(look => $"round {round}, a look of {look.Took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms: {look.Text}"));
         }
 
+        await OutputLine.SayAsync(
+            $"{answered.ToString(CultureInfo.InvariantCulture)} of {made.ToString(CultureInfo.InvariantCulture)} looks were in time to be told about the session"
+            + $", and {refusedLate.ToString(CultureInfo.InvariantCulture)} met the deletion at every try until their time was over.");
         await Assert.That(string.Join(Environment.NewLine, wrong)).IsEmpty();
 
         return answered;
@@ -383,12 +405,18 @@ internal sealed class DestroyBesideALookTests
     [Test]
     public async Task ARecordThatGoesWhileItIsBeingOpenedIsNoRecord()
     {
-        const int Attempts = 20;
-
         using var scratch = await ScratchDirectory.CreateAsync("record-goes-while-opened");
 
-        for (var attempt = 0; attempt < Attempts; attempt++)
+        var attempt = 0;
+        var waited = Stopwatch.StartNew();
+
+        while (waited.Elapsed < TestDefaults.InProcessHang)
         {
+            if (attempt++ > 0)
+            {
+                Patience.AskedAgain("a record that is deleted while a reader has it half open", "one attempt");
+            }
+
             var path = SessionPath.For(Path.Combine(scratch.Path, $"session-{attempt}"));
 
             _ = Directory.CreateDirectory(path.FullPath);
@@ -421,6 +449,7 @@ internal sealed class DestroyBesideALookTests
                     continue;
                 }
 
+                await OutputLine.SayAsync($"The reader had the record half open when it was deleted at attempt {attempt.ToString(CultureInfo.InvariantCulture)}.");
                 await Assert.That(read).IsNull();
                 return;
             }
@@ -429,7 +458,7 @@ internal sealed class DestroyBesideALookTests
             _ = await Assert.That(async () => await reading).Throws<SessionRecordException>();
         }
 
-        Assert.Fail($"In {Attempts} attempts the reader never had the record half open when it was deleted, so nothing was tested.");
+        Assert.Fail($"In {attempt} attempts the reader never had the record half open when it was deleted, so nothing was tested.");
     }
 
     /// <summary>
@@ -604,17 +633,23 @@ internal sealed class DestroyBesideALookTests
         await Assert.That(Directory.Exists(directory)).IsFalse().Because(told);
     }
 
-    private static async Task<List<JsonObject>> LooksAsync(HostConnection looker, string directory, int times)
+    /// <summary>What a look says of a record that is there and that SQLite could not open or read.</summary>
+    private const string CouldNotRead = "is there and BrowserAI could not read it: ";
+
+    private static async Task<List<(JsonObject Answer, TimeSpan Took)>> LooksAsync(HostConnection looker, string directory, int times)
     {
-        var answers = new List<JsonObject>();
+        var answers = new List<(JsonObject, TimeSpan)>();
 
         for (var look = 0; look < times; look++)
         {
-            answers.Add(await looker.CallAsync(SessionToolSurface.CatchUp, new JsonObject
+            var asked = Stopwatch.StartNew();
+            var answer = await looker.CallAsync(SessionToolSurface.CatchUp, new JsonObject
             {
                 ["session"] = directory,
                 ["why"] = $"look {look} beside a destroy",
-            }));
+            });
+
+            answers.Add((answer, asked.Elapsed));
         }
 
         return answers;

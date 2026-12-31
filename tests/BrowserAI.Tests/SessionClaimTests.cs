@@ -126,6 +126,9 @@ internal sealed class SessionClaimTests
         var second = (await SessionLock.ReadRecordAsync(ready))!;
         var asked = await GiveTheLookSomethingToAskAsync(sessions, path);
 
+        await KeptOnRed.WaitUntilOthersLetGoAsync(path.FullPath);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(ready.FullPath);
+
         Task<JsonObject> asking;
 
         // The index waits for an entry that it may not read just now.
@@ -134,7 +137,7 @@ internal sealed class SessionClaimTests
             asking = CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, path.FullPath));
 
             await WaitUntilAsync(() => File.Exists($"{asked}-shm"), "the destroy never looked through the folder");
-            await WaitUntilAsync(() => IsMoved(path.FullPath, Path.Combine(sessions.Root, "moved-away")), "the folder could never be moved away");
+            await MoveAwayDuringTheLookAsync(path.FullPath, Path.Combine(sessions.Root, "moved-away"));
             await KeptOnRed.MoveOnceOthersLetGoAsync(ready.FullPath, path.FullPath);
         }
 
@@ -154,7 +157,8 @@ internal sealed class SessionClaimTests
     [Test]
     public async Task ADestroyThatLookedThroughTheFolderLeavesAnotherSessionOpenThere()
     {
-        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools["browser_navigate"] = new FakeToolBehaviour(), opensDefaultSession: false);
+        // On a clock of its own neither answer turns into `still_running`, however long the two calls take on a busy PC.
+        await using var sessions = await RigSessionEnvironment.CreateAsync(child => child.Tools["browser_navigate"] = new FakeToolBehaviour(), opensDefaultSession: false, clock: new ManualClock());
         await using var rig = await SessionHostRig.StartAsync(sessions);
 
         // The second session was made here too, so that its resume meets no folder that was moved.
@@ -168,6 +172,9 @@ internal sealed class SessionClaimTests
         var asked = await GiveTheLookSomethingToAskAsync(sessions, path);
         var client = await rig.ConnectAsync("the client that destroys the one and opens the other");
 
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(ready);
+
         int destroying;
         int resuming;
         LiveSession opened;
@@ -178,7 +185,7 @@ internal sealed class SessionClaimTests
             destroying = await BeginAsync(client, SessionToolSurface.Destroy, directory);
 
             await WaitUntilAsync(() => File.Exists($"{asked}-shm"), "the destroy never looked through the folder");
-            await WaitUntilAsync(() => IsMoved(directory, Path.Combine(sessions.Root, "moved-away")), "the folder could never be moved away");
+            await MoveAwayDuringTheLookAsync(directory, Path.Combine(sessions.Root, "moved-away"));
             await KeptOnRed.MoveOnceOthersLetGoAsync(ready, directory);
 
             resuming = await BeginAsync(client, SessionToolSurface.Resume, directory);
@@ -254,8 +261,10 @@ internal sealed class SessionClaimTests
         var path = SessionPath.For(Path.Combine(sessions.Root, "destroyed-and-taken"));
         var index = new SessionIndex(sessions.Environment.Paths, NullLogger.Instance);
 
-        await Assert.That((bool?)(await CallAsync(rig, SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, path.FullPath)))["isError"]).IsNotEqualTo(true);
-        await Assert.That(index.Knows(path)).IsTrue();
+        _ = await CallOkAsync(rig, SessionToolSurface.Init, ArgumentsOf(SessionToolSurface.Init, path.FullPath));
+
+        // An init gives its entry up when another program has the new file open for half a second.
+        await index.RecordUntilKnownAsync(path);
 
         var destroying = CallAsync(rig, SessionToolSurface.Destroy, ArgumentsOf(SessionToolSurface.Destroy, path.FullPath));
         bool? stillInTheIndex = null;
@@ -282,7 +291,9 @@ internal sealed class SessionClaimTests
             }
         }
 
-        await Assert.That((bool?)(await destroying)["isError"]).IsNotEqualTo(true);
+        var destroyed = await destroying;
+
+        await Assert.That((bool?)destroyed["isError"]).IsNotEqualTo(true).Because(TextOf(destroyed));
         await Assert.That(stillInTheIndex).IsFalse();
     }
 
@@ -475,7 +486,7 @@ internal sealed class SessionClaimTests
             another.Execute("CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, url TEXT);");
         }
 
-        await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordAsync(await PlantAsync(Path.Combine(sessions.Root, "listed"), "a session in the index"));
+        await new SessionIndex(sessions.Environment.Paths, NullLogger.Instance).RecordUntilKnownAsync(await PlantAsync(Path.Combine(sessions.Root, "listed"), "a session in the index"));
 
         return asked;
     }
@@ -483,6 +494,22 @@ internal sealed class SessionClaimTests
     /// <summary>Sends a call and does not wait for its answer.</summary>
     private static Task<int> BeginAsync(HostConnection client, string tool, string directory) =>
         client.Client.BeginAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = ArgumentsOf(tool, directory) });
+
+    /// <summary>
+    /// Moves the session away that a destroy has looked through, while its look waits for the index. That wait has an end, and
+    /// a destroy that goes on after it deletes the session where it stands.
+    /// </summary>
+    private static async Task MoveAwayDuringTheLookAsync(string from, string to)
+    {
+        var moved = false;
+
+        await WaitUntilAsync(() => (moved = IsMoved(from, to)) || !Directory.Exists(from), "the folder could never be moved away");
+
+        if (!moved)
+        {
+            Assert.Fail($"The destroy deleted the first session before it could be moved away: its look waits for the index for {RenameWindow.Budget.TotalSeconds} s only, and this PC needed longer.");
+        }
+    }
 
     /// <summary>Moves a folder, which Windows refuses while a program has a file in it open.</summary>
     private static bool IsMoved(string from, string to)
