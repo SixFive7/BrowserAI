@@ -398,7 +398,17 @@ internal sealed class RegisterAiTests
 
         await using var holder = await OutputHolder.InAsync(scratch.Path, """{"tool":"registerai","version":"1.0.0","schema":1,"verb":"status","exitCode":0,"error":null,"results":[]}""");
 
-        var run = await new RegisterAiTool(OutputHolder.Program).RunAsync(holder.Arguments, TestDefaults.ProcessHang).WaitAsync(TestDefaults.ProcessHang);
+        // The clock stands until the document has been read, however long this process waits for its turn. The output is
+        // still held open then, so it is the clock that ends the run.
+        var clock = new ManualClock();
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = new RegisterAiTool(OutputHolder.Program) { Clock = clock, WhenRead = () => read.TrySetResult() }.RunAsync(holder.Arguments, TestDefaults.ProcessHang);
+
+        _ = await Task.WhenAny(read.Task, running).WaitAsync(TestDefaults.ProcessHang);
+        await WaitUntilAsync(() => clock.UntilTheNewestTimerFires() is not null || running.IsCompleted, "the run neither ended nor began its drain", TestDefaults.ProcessHang);
+        clock.Advance(ProcessBounds.RegisterAiOutputDrain);
+
+        var run = await running.WaitAsync(TestDefaults.ProcessHang);
 
         await Assert.That(await holder.HoldsAsync()).IsTrue();
         await Assert.That(run.TimedOut).IsFalse();

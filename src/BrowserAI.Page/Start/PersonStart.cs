@@ -48,6 +48,12 @@ internal sealed record PersonStartSettings
     public TimeSpan HungBound { get; init; } = PersonStart.DefaultHungBound;
 
     /// <summary>
+    /// How long a background that the task started has to answer, or <see langword="null"/> for <see cref="HungBound"/>.
+    /// The suite sets it where a hung background never answers and the new one has to.
+    /// </summary>
+    public TimeSpan? NewOneBound { get; init; }
+
+    /// <summary>
     /// Shows the person a box with a title and a text, and completes once it is closed, or
     /// <see langword="null"/> for a start that nobody watches. It is called at most twice: after
     /// <see cref="HandOutBound"/>, to say that BrowserAI has not answered yet, and to say why no page came. Only
@@ -395,10 +401,11 @@ internal static partial class PersonStart
         }
 
         var deadline = Environment.TickCount64 + (long)settings.StartBound.TotalMilliseconds;
+        var toTheNewOne = settings with { HungBound = settings.NewOneBound ?? settings.HungBound };
 
         while (Environment.TickCount64 < deadline)
         {
-            var answer = await AskForThePageAsync(settings, parameters, box, endsAHungOne: false).ConfigureAwait(false);
+            var answer = await AskForThePageAsync(toTheNewOne, parameters, box, endsAHungOne: false).ConfigureAwait(false);
 
             switch (answer.Outcome)
             {

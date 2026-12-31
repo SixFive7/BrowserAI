@@ -458,8 +458,8 @@ internal sealed class PersonStartTests
     /// </summary>
     /// <remarks>
     /// The hung background is the suite's probe, copied into the scratch install, because it has to be
-    /// a process of its own whose image lies there. One bound covers both the question it never
-    /// answers and the one the new background answers, so that bound is ten seconds and no shorter.
+    /// a process of its own whose image lies there. The question it never answers is short. The new
+    /// background shares this process with every other test, so its answer may take as long as it needs.
     /// </remarks>
     [Test]
     public async Task AHungBackgroundTheRecordNamesIsEndedItsRecordClearedAndANewOneStarted()
@@ -497,8 +497,10 @@ internal sealed class PersonStartTests
             var told = new ConcurrentQueue<string>();
             var settings = scratch.Settings(tasks) with
             {
-                HandOutBound = PersonStart.LookInterval,
-                HungBound = Background.PageStart.HandOutBound,
+                // The box comes before the question. After any longer time a busy PC could judge the background hung first.
+                HandOutBound = TimeSpan.Zero,
+                HungBound = PersonStart.LookInterval,
+                NewOneBound = TestDefaults.InProcessHang,
                 TellThePerson = (title, message) =>
                 {
                     told.Enqueue($"{title}: {message}");
@@ -671,8 +673,9 @@ internal sealed class PersonStartTests
                         return Task.CompletedTask;
                     },
 
-                    // For both questions: the one that the hung one never answers, and the one to the new one.
-                    HungBound = Background.PageStart.HandOutBound,
+                    // The hung one never answers, and the new one may take as long as it needs.
+                    HungBound = PersonStart.LookInterval,
+                    NewOneBound = TestDefaults.InProcessHang,
                     EndProcess = (_, at, _) =>
                     {
                         ended.Enqueue(at);
@@ -907,7 +910,7 @@ internal sealed class PersonStartTests
     /// </summary>
     /// <remarks>
     /// A background's own refusal, another account's pipe and a page that Windows does not open have a test of
-    /// their own. No case waits long enough for the box that says that BrowserAI has not answered yet.
+    /// their own. The box that says that BrowserAI has not answered yet comes in none of them.
     /// </remarks>
     [Test]
     public async Task EveryStartThatGivesNoPageSaysWhatIsTheMatterAndWhatToDo()
@@ -1299,6 +1302,10 @@ internal sealed class PersonStartTests
             Definition = static () => throw new InvalidOperationException("The suite's start asked for a definition it was not given."),
             Tasks = tasks,
             ReadTask = static _ => Task.FromResult(new ScheduledTaskReading(ScheduledTaskState.Unknown, null)),
+
+            // The box about a background that is slow comes only where a test asks for it. The backgrounds here share this
+            // process with every other test, so one can take longer to answer than the program's own time before that box.
+            HandOutBound = TestDefaults.InProcessHang,
 
             // Nobody is told anything unless a test says how: a box would be on the person's screen.
             TellThePerson = null,

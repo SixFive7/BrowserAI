@@ -219,7 +219,9 @@ internal sealed class StandardErrorClassifierTests
             WorkingDirectory = options.WorkingDirectory,
             Environment = options.Environment,
             Arguments = [.. options.Arguments, .. extra],
-            ShutdownTimeout = options.ShutdownTimeout,
+
+            // The child ends by itself, and a test asks for its exit code. One that its job ended has another.
+            ShutdownTimeout = TestDefaults.ProcessHang,
             TreeEndTimeout = options.TreeEndTimeout,
             StandardErrorLines = options.StandardErrorLines,
             Name = options.Name,

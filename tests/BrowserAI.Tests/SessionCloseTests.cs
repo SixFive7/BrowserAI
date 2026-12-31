@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Proxy;
 using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
@@ -1241,7 +1242,10 @@ internal sealed class SessionCloseTests
 
         using var site = LoopbackSite.Start();
 
-        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, realSessionChildren: true);
+        // Firefox's tabs are waited for by the resume itself, for a time that a Firefox on a busy PC can pass.
+        var clock = BrowserConfiguration.IsFirefox(browser) ? new ManualClock() : null;
+
+        await using var sessions = await RigSessionEnvironment.CreateAsync(opensDefaultSession: false, clock: clock, realSessionChildren: true);
         await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions);
 
         var directory = Path.Combine(sessions.Root, $"restore-{browser}");
@@ -1288,15 +1292,7 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true);
 
-        var resumed = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
-        {
-            ["directory"] = directory,
-            ["why"] = "the suite resuming so the browser restores its tabs",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var resumed = await ResumeWithTabsAsync(sessions, rig, clock, directory, "the suite resuming so the browser restores its tabs", [site.Url("first"), site.Url("second")]);
 
         await Assert.That((bool?)resumed["isError"]).IsNotEqualTo(true);
 
@@ -1332,15 +1328,7 @@ internal sealed class SessionCloseTests
 
         await Assert.That((bool?)closedAgain["isError"]).IsNotEqualTo(true).Because(TextOf(closedAgain));
 
-        var resumedAgain = await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
-        {
-            ["directory"] = directory,
-            ["why"] = "the suite resuming a second time to see the tabs do not grow",
-            ["headed"] = false,
-            ["transcript"] = false,
-            ["captureNetwork"] = false,
-            ["idleMinutes"] = 10,
-        });
+        var resumedAgain = await ResumeWithTabsAsync(sessions, rig, clock, directory, "the suite resuming a second time to see the tabs do not grow", [site.Url("first"), site.Url("second")]);
 
         await Assert.That((bool?)resumedAgain["isError"]).IsNotEqualTo(true).Because(TextOf(resumedAgain));
 
@@ -1619,6 +1607,67 @@ internal sealed class SessionCloseTests
             ["why"] = "the suite opening a page the restore has to bring back",
             ["url"] = url,
         });
+
+    /// <summary>
+    /// Resumes a session whose browser has these tabs to reopen. The clock of the session, where the test has one, stands
+    /// until the browser lists them and nothing else.
+    /// </summary>
+    private static async Task<JsonObject> ResumeWithTabsAsync(RigSessionEnvironment sessions, McpTestHarness rig, ManualClock? clock, string directory, string why, IReadOnlyList<string> tabs)
+    {
+        var resuming = CallAsync(rig, SessionToolSurface.Resume, new JsonObject
+        {
+            ["directory"] = directory,
+            ["why"] = why,
+            ["headed"] = false,
+            ["transcript"] = false,
+            ["captureNetwork"] = false,
+            ["idleMinutes"] = 10,
+        });
+
+        if (clock is null)
+        {
+            return await resuming;
+        }
+
+        var theBrowserIsUp = false;
+
+        await WaitUntilAsync(
+            async () =>
+            {
+                if (resuming.IsCompleted)
+                {
+                    return true;
+                }
+
+                // The resume pauses between two looks only after the browser's first answer. A list before that would start
+                // the browser.
+                theBrowserIsUp |= clock.UntilTheNewestTimerFires() <= SessionTimes.TabRestorePoll;
+                clock.FireEarly(SessionTimes.TabRestorePoll);
+
+                return theBrowserIsUp && (await ListedByTheChildAsync(sessions.RealSessionChildren[^1])).Order(StringComparer.Ordinal).SequenceEqual(tabs.Order(StringComparer.Ordinal));
+            },
+            "the resumed browser never listed the tabs it had and nothing else",
+            TestDefaults.BrowserHang);
+
+        await clock.AdvanceUntilAsync(resuming, SessionTimes.TabRestorePoll);
+
+        return await resuming;
+    }
+
+    /// <summary>The addresses of the tabs that a session's child lists, asked beside BrowserAI.</summary>
+    private static async Task<IEnumerable<string>> ListedByTheChildAsync(ChildConnection child)
+    {
+        var answer = await child.AskAsync(
+            "tools/call",
+            new JsonObject
+            {
+                ["name"] = "browser_tabs",
+                ["arguments"] = new JsonObject { ["action"] = "list" },
+            },
+            CancellationToken.None);
+
+        return answer.Response?.Result is JsonObject listed ? UpstreamTab.ParseList(TextOf(listed)).Select(static tab => tab.Url) : [];
+    }
 
     private static Task<JsonObject> TabsAsync(McpTestHarness rig, string directory) =>
         CallAsync(rig, "browser_tabs", new JsonObject

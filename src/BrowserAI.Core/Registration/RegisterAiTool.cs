@@ -58,6 +58,9 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
     /// <summary>For the test suite: gets an ended run's wait for its turn to leave the list.</summary>
     internal Action<Task>? WhenLeaving { get; init; }
 
+    /// <summary>For the test suite: runs after each part of a run's output that was read and kept.</summary>
+    internal Action? WhenRead { get; init; }
+
     /// <summary>
     /// What measures how much of a run's budget is left for reading its output. The test suite gives a
     /// clock that it moves itself.
@@ -177,7 +180,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
 
             // Each pipe's text is kept as it arrives. A process that inherited a pipe and outlives RegisterAI
             // holds it open, so a read to the end may never end.
-            var output = new PipeText(process.StandardOutput);
+            var output = new PipeText(process.StandardOutput, WhenRead);
             var error = new PipeText(process.StandardError);
             var timedOut = false;
 
@@ -282,7 +285,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
         private readonly Task _reading;
 
         /// <summary>Starts reading a pipe, which has to be overlapped at this end.</summary>
-        public PipeText(Stream pipe) => _reading = DrainAsync(pipe);
+        public PipeText(Stream pipe, Action? whenRead = null) => _reading = DrainAsync(pipe, whenRead);
 
         /// <summary>
         /// The text read by the time the token is cancelled, or all of it when the pipe ended first. A read
@@ -305,7 +308,7 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
             }
         }
 
-        private async Task DrainAsync(Stream pipe)
+        private async Task DrainAsync(Stream pipe, Action? whenRead)
         {
             var decoder = Utf8.GetDecoder();
             var bytes = new byte[4096];
@@ -323,6 +326,8 @@ internal sealed class RegisterAiTool(string executable, IReadOnlyDictionary<stri
                     {
                         _ = _text.Append(characters, 0, decoded);
                     }
+
+                    whenRead?.Invoke();
                 }
             }
 #pragma warning disable CA1031 // A pipe disposed under its reader ends the read, and nothing may escape from here.

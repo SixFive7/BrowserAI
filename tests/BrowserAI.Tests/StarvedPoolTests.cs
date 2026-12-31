@@ -72,6 +72,10 @@ internal sealed class StarvedPoolTests
         var finished = await starved.WaitForExitAsync(TestDefaults.ProcessHang);
         var said = await scope.SaidByAsync(starved.Id);
 
+        // Its last line is in the pipe once it has ended, and this process may need long to get to it. A path that failed is
+        // judged by its exit code, whatever was read by then.
+        _ = await WaitForAsync(async () => starved.TryReadExitCode() is not 0 || (said = await scope.SaidByAsync(starved.Id)).Contains("ok: ", StringComparison.Ordinal));
+
         await Assert.That(finished).IsTrue()
             .Because($"the '{scenario}' path had not finished {TestDefaults.ProcessHang.TotalMinutes:F0} minutes after it started on a pool of one worker, which is a path that holds its thread while it waits. It said: {said}");
 

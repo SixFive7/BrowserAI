@@ -114,6 +114,7 @@ internal sealed class SessionRecordTests
     {
         using var scratch = await ScratchDirectory.CreateAsync("record-dates");
         var path = NewSession(scratch, "dates");
+        var before = DateTimeOffset.Now;
 
         var opened = await SessionLock.TryAcquireAsync(path, Request("a session with dates"), NullLogger.Instance);
         var held = opened.Acquired!;
@@ -122,8 +123,8 @@ internal sealed class SessionRecordTests
         await Assert.That(atOpen.Created).IsLessThanOrEqualTo(atOpen.LastUsed);
 
         // The store keeps the time as text, so one that is written and read in two ways sorts wrongly and
-        // raises no error.
-        await Assert.That(atOpen.Created.Year).IsEqualTo(DateTimeOffset.Now.Year);
+        // raises no error. Two years, because a year can end between the opening and here.
+        await Assert.That(atOpen.Created.Year).IsGreaterThanOrEqualTo(before.Year).And.IsLessThanOrEqualTo(DateTimeOffset.Now.Year);
 
         try
         {
