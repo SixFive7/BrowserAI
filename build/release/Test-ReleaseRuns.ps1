@@ -79,10 +79,12 @@ if (-not $package) {
 # Every line once: a run that was written down twice is one run.
 $lines = @(if (Test-Path -LiteralPath $Record -PathType Leaf) { Get-Content -LiteralPath $Record | Sort-Object -Unique -CaseSensitive })
 $short = [System.Collections.Generic.List[string]]::new()
+$ended = [System.Collections.Generic.List[string]]::new()
 
 foreach ($shell in 'PowerShell', 'GitBash') {
     $runs = @($lines | Where-Object { $_ -cmatch "^$Commit $shell \S+ \S+Z total \d+ failed 0 skipped 0 package $package$" })
     $runs | Write-Output
+    $runs | ForEach-Object { $ended.Add($_.Split(' ')[3]) }
     if ($runs.Count -lt 3) { $short.Add("$($runs.Count) of 3 from $shell") }
 }
 
@@ -94,7 +96,7 @@ if ($short.Count -gt 0) {
 # A comparison that fails holds no release up: it is for reading.
 try {
     $version = $packages | ForEach-Object { if ($_ -cmatch '-(\d+\.\d+\.\d+.*)-full\.nupkg$') { $Matches[1] } } | Select-Object -First 1
-    & (Join-Path $PSScriptRoot 'Compare-ReleaseTimes.ps1') -Commit $Commit -Version $version `
+    & (Join-Path $PSScriptRoot 'Compare-ReleaseTimes.ps1') -Commit $Commit -Version $version -Ended $ended `
         -Times (Join-Path (Split-Path -Path $Record) 'times') -Archive (Join-Path $Releases 'archive')
 }
 catch { Write-Output "The times of this release were not compared: $($_.Exception.Message)" }
