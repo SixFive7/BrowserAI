@@ -84,6 +84,9 @@ internal sealed class BackgroundUpdatesTests
         // Three minutes on, the background goes down and a new one starts.
         rig.Clock.Advance(TimeSpan.FromMinutes(3));
         first.Dispose();
+
+        // A record that a virus scanner holds counts as unreadable after two seconds, and then a check runs at once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(scratch.Path);
         _ = await rig.StartAsync();
 
         await Assert.That(rig.Client.Checks)
@@ -110,7 +113,7 @@ internal sealed class BackgroundUpdatesTests
         var record = Path.Combine(scratch.Path, UpdateCheckStampFile.FileName);
 
         // Unreadable.
-        await File.WriteAllTextAsync(record, "not a time\n");
+        await recordedAsync("not a time\n");
 
         using (var rig = new BackgroundUpdateRig { Stamp = UpdateCheckStampFile.In(scratch.Path) })
         {
@@ -126,7 +129,7 @@ internal sealed class BackgroundUpdatesTests
         using (var rig = new BackgroundUpdateRig { Stamp = UpdateCheckStampFile.In(scratch.Path) })
         {
             var old = rig.Clock.GetUtcNow() - BackgroundUpdates.CheckInterval - TimeSpan.FromMinutes(1);
-            await File.WriteAllTextAsync(record, old.ToString("O", CultureInfo.InvariantCulture));
+            await recordedAsync(old.ToString("O", CultureInfo.InvariantCulture));
 
             _ = await rig.StartAsync();
 
@@ -139,7 +142,7 @@ internal sealed class BackgroundUpdatesTests
         using (var rig = new BackgroundUpdateRig { Stamp = UpdateCheckStampFile.In(scratch.Path) })
         {
             var ahead = rig.Clock.GetUtcNow() + TimeSpan.FromHours(1);
-            await File.WriteAllTextAsync(record, ahead.ToString("O", CultureInfo.InvariantCulture));
+            await recordedAsync(ahead.ToString("O", CultureInfo.InvariantCulture));
 
             _ = await rig.StartAsync();
 
@@ -152,11 +155,19 @@ internal sealed class BackgroundUpdatesTests
         using (var rig = new BackgroundUpdateRig { Stamp = UpdateCheckStampFile.In(scratch.Path) })
         {
             var recent = rig.Clock.GetUtcNow() - TimeSpan.FromMinutes(1);
-            await File.WriteAllTextAsync(record, recent.ToString("O", CultureInfo.InvariantCulture));
+            await recordedAsync(recent.ToString("O", CultureInfo.InvariantCulture));
 
             _ = await rig.StartAsync();
 
             await Assert.That(rig.Client.Checks).IsEqualTo(0);
+        }
+
+        // A virus scanner can hold a file that was just written: before the next write of it, and before it is read.
+        async Task recordedAsync(string text)
+        {
+            await KeptOnRed.WaitUntilOthersLetGoAsync(scratch.Path);
+            await File.WriteAllTextAsync(record, text);
+            await KeptOnRed.WaitUntilOthersLetGoAsync(scratch.Path);
         }
     }
 

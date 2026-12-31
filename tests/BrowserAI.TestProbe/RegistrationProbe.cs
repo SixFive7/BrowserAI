@@ -28,6 +28,9 @@ internal static class RegistrationProbe
     /// <summary>Who this process is to <see cref="SharedRegisterAi"/>.</summary>
     public const string Who = "background";
 
+    /// <summary>How long the pass waits for a hook: longer than any hook that the tests hold up.</summary>
+    private static readonly TimeSpan Patient = TimeSpan.FromMinutes(10);
+
     /// <summary>Where the pass logs, inside the folder the two processes share.</summary>
     public static string LogIn(string shared) => Path.Combine(shared, "background.log");
 
@@ -39,7 +42,7 @@ internal static class RegistrationProbe
     {
         var logger = new FileLogger(LogIn(shared));
 
-        await using var follower = new SettingsFollower(imagePath, new SharedRegisterAi(shared, Who), dataRoot, "BrowserAI.app.scratch", "9.9.9", logger, new TimersAtOnce());
+        await using var follower = new SettingsFollower(imagePath, new SharedRegisterAi(shared, Who), dataRoot, "BrowserAI.app.scratch", "9.9.9", logger, new TimersAtOnce(), passWait: Patient);
 
         var outcome = what is CodexOff
             ? await follower.ChangeAsync(settings => settings.With(SharedRegisterAi.Codex, on: false))

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using BrowserAI.Sessions;
 using Microsoft.Win32.SafeHandles;
 
@@ -48,11 +47,14 @@ internal static class PeSubsystem
     /// How long a file that Windows refuses is tried again, for a caller whose wrong answer would last. By default it is
     /// tried once.
     /// </param>
-    public static async Task<int?> OfAsync(string path, TimeSpan patience = default)
+    /// <param name="clock">What that is counted on, or <see langword="null"/> for the PC's clock.</param>
+    public static async Task<int?> OfAsync(string path, TimeSpan patience = default, TimeProvider? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var began = Stopwatch.GetTimestamp();
+        clock ??= TimeProvider.System;
+
+        var began = clock.GetTimestamp();
         var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
         while (true)
@@ -67,13 +69,13 @@ internal static class PeSubsystem
             {
                 // A file that is not there, or that ends too early, is no refusal.
                 if (failure is NotSupportedException or ArgumentException or FileNotFoundException or DirectoryNotFoundException or EndOfStreamException
-                    || Stopwatch.GetElapsedTime(began) >= patience)
+                    || clock.GetElapsedTime(began) >= patience)
                 {
                     return null;
                 }
             }
 
-            await Task.Delay(delay).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(delay), clock).ConfigureAwait(false);
             delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
         }
     }

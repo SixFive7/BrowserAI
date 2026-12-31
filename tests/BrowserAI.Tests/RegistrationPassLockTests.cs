@@ -93,7 +93,8 @@ internal sealed partial class RegistrationPassLockTests
 
         await WaitUntilAsync(() => File.Exists(SharedRegisterAi.BegunBy(shared.Path, RegistrationProbe.Who)) || background.HasExited, "the background's pass never began to register");
 
-        var hook = HookAsync(RegistrationIntent.Uninstall, image, new SharedRegisterAi(shared.Path, "hook"), data.Path);
+        // With more time than Velopack gives a hook, because the test itself can be late to let the background go on.
+        var hook = HookAsync(RegistrationIntent.Uninstall, image, new SharedRegisterAi(shared.Path, "hook"), data.Path, passWait: TestDefaults.ProcessHang);
 
         await UntilAsync(async () => hook.IsCompleted || (await ProbeProcess.ReadProcessLogAsync(data.Path)).Contains(WaitingLine, StringComparison.Ordinal), "the hook neither waited for the background's pass nor ended");
 
@@ -169,9 +170,9 @@ internal sealed partial class RegistrationPassLockTests
 
         await using (await HeldByAnotherAsync(install.Path, data.Path))
         {
-            _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path, passWait: TimeSpan.Zero);
+            var withoutTheLock = await HookAsync(RegistrationIntent.Install, image, tool, data.Path, passWait: TimeSpan.Zero);
 
-            await Assert.That(tool.UserEntry("codex")).IsNull();
+            await Assert.That(tool.UserEntry("codex")).IsNull().Because(withoutTheLock.For("codex").Detail);
             await Assert.That(string.Join(" ", (await file.ReadAsync()).Settings!.ToTakeOut)).IsEqualTo("codex");
 
             // An entry that the settings do not name as one to remove stays too, because that would have to be written first.
@@ -184,10 +185,12 @@ internal sealed partial class RegistrationPassLockTests
             await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
         }
 
-        // With the lock it is written down.
-        _ = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
+        // With the lock it is written down. The hook tries that once, and a virus scanner can have the file.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(data.Path);
 
-        await Assert.That(tool.UserEntry("codex")).IsNull();
+        var withTheLock = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
+
+        await Assert.That(tool.UserEntry("codex")).IsNull().Because(withTheLock.For("codex").Detail);
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
         await Assert.That((await file.ReadAsync()).Settings!.IsSetUpIn("codex")).IsFalse();
     }
@@ -310,7 +313,7 @@ internal sealed partial class RegistrationPassLockTests
         var tool = new FakeRegisterAi();
         var clock = new ManualClock();
 
-        await using var follower = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, log.CreateLogger("follower"), clock);
+        await using var follower = new SettingsFollower(image, tool, data.Path, ScratchLogonTasks.AppId, Version, log.CreateLogger("follower"), clock, passWait: TestDefaults.InProcessHang);
         await using var other = await HeldByAnotherAsync(install.Path, data.Path);
 
         var pass = follower.FollowAsync(RegistrationIntent.Start);
@@ -530,7 +533,7 @@ internal sealed partial class RegistrationPassLockTests
         }
     }
 
-    /// <summary>Runs one hook the way Velopack does, against a scratch install, PATH and scheduler.</summary>
+    /// <summary>Runs one hook the way Velopack does, against a scratch install, PATH and scheduler, and with all the time it needs.</summary>
     private static Task<HookOutcome> HookAsync(
         RegistrationIntent intent,
         string image,
@@ -548,5 +551,6 @@ internal sealed partial class RegistrationPassLockTests
             userPath ?? new ScratchUserPath(),
             tasks ?? new ScratchLogonTasks(),
             ScratchLogonTasks.AppId,
-            passWait: passWait);
+            passWait: passWait,
+            clock: new StandingClock());
 }

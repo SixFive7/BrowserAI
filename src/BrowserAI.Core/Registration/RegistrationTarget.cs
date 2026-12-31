@@ -70,8 +70,9 @@ internal sealed record RegistrationTarget
     /// The path of the binary being asked about, normally <see cref="Environment.ProcessPath"/>
     /// inside a Velopack hook.
     /// </param>
+    /// <param name="clock">What a wait for a program that has the file open is counted on, or <see langword="null"/> for the PC's clock.</param>
     /// <returns>The target, or why a client may not be pointed at this path.</returns>
-    public static async Task<RegistrationResolution> ResolveAsync(string? imagePath)
+    public static async Task<RegistrationResolution> ResolveAsync(string? imagePath, TimeProvider? clock = null)
     {
         if (imagePath is not { Length: > 0 })
         {
@@ -115,7 +116,7 @@ internal sealed record RegistrationTarget
         }
 
         // A wrong answer lasts for minutes or longer: an app without its entry, or a page that shows no command.
-        var subsystem = await Runtime.PeSubsystem.OfAsync(server, ProcessBounds.ProgramReadPatience).ConfigureAwait(false);
+        var subsystem = await Runtime.PeSubsystem.OfAsync(server, ProcessBounds.ProgramReadPatience, clock).ConfigureAwait(false);
 
         if (subsystem is not Runtime.PeSubsystem.WindowsGui)
         {

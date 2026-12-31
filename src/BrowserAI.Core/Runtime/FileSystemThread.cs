@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.IO.Enumeration;
 using BrowserAI.Sessions;
 
@@ -58,22 +57,25 @@ internal static class FileSystemThread
     /// <param name="from">The file written beside the one it replaces.</param>
     /// <param name="to">The file it replaces.</param>
     /// <param name="budget">How long a holder is waited out, or <see langword="null"/> for <see cref="SessionTimes.RenameBudget"/>.</param>
+    /// <param name="clock">What that is counted on, or <see langword="null"/> for the PC's clock.</param>
     /// <exception cref="UnauthorizedAccessException">The destination was still held when the budget ran out.</exception>
     /// <exception cref="IOException">The move failed for another reason, or a sharing violation outlasted the budget.</exception>
-    public static Task ReplaceFileAsync(string from, string to, TimeSpan? budget = null) =>
-        WaitOutABusyDestinationAsync(() => MoveFileAsync(from, to, overwrite: true), budget);
+    public static Task ReplaceFileAsync(string from, string to, TimeSpan? budget = null, TimeProvider? clock = null) =>
+        WaitOutABusyDestinationAsync(() => MoveFileAsync(from, to, overwrite: true), budget, clock);
 
     /// <summary>
     /// Makes a move, and makes it again after each refusal that a held file gives, until it goes
     /// through or the budget runs out: <see cref="SessionTimes.RenameBudget"/> when
     /// <paramref name="budget"/> is <see langword="null"/>.
     /// </summary>
-    internal static async Task WaitOutABusyDestinationAsync(Func<Task> move, TimeSpan? budget = null)
+    internal static async Task WaitOutABusyDestinationAsync(Func<Task> move, TimeSpan? budget = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(move);
 
+        clock ??= TimeProvider.System;
+
         var patience = budget ?? SessionTimes.RenameBudget;
-        var clock = Stopwatch.StartNew();
+        var began = clock.GetTimestamp();
         var delay = SessionTimes.RenameRetryFirstDelayMilliseconds;
 
         while (true)
@@ -83,14 +85,14 @@ internal static class FileSystemThread
                 await move().ConfigureAwait(false);
                 return;
             }
-            catch (UnauthorizedAccessException) when (clock.Elapsed < patience)
+            catch (UnauthorizedAccessException) when (clock.GetElapsedTime(began) < patience)
             {
             }
-            catch (IOException failure) when (failure.IsSharingViolation && clock.Elapsed < patience)
+            catch (IOException failure) when (failure.IsSharingViolation && clock.GetElapsedTime(began) < patience)
             {
             }
 
-            await Task.Delay(delay).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(delay), clock).ConfigureAwait(false);
             delay = Math.Min(delay * 2, SessionTimes.RenameRetryLongestDelayMilliseconds);
         }
     }

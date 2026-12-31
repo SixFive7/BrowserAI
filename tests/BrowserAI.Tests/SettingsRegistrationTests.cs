@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using BrowserAI.Hosting;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
-using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1307,9 +1305,12 @@ internal sealed class SettingsRegistrationTests
         // takes the mark away.
         tool.Register("codex", server);
 
+        // The hook tries once to note a removal, and a virus scanner can have the file that was just written.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(data.Path);
+
         var again = await HookAsync(RegistrationIntent.Install, image, tool, data.Path);
 
-        await Assert.That(tool.UserEntry("codex")).IsNull();
+        await Assert.That(tool.UserEntry("codex")).IsNull().Because(again.For("codex").Detail);
         await Assert.That(again.For("codex").Status).IsEqualTo(RegistrationStatus.Unregistered);
 
         await Assert.That(SettingsRegistration.UninstallUnderWayIn(install.Path)).IsFalse();
@@ -1336,21 +1337,23 @@ internal sealed class SettingsRegistrationTests
 
         await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
 
-        var began = Stopwatch.GetTimestamp();
-        TimeSpan took;
+        var clock = new StandingClock();
 
         await using (OpenForReading(file.Where))
         {
-            _ = await SlowInstallHookAsync(image, tool, () => tool.Verbs, data.Path, root => schemes.Add(File.Exists(beside) ? "after the settings" : root));
+            var hook = SlowInstallHookAsync(image, tool, () => tool.Verbs, data.Path, root => schemes.Add(File.Exists(beside) ? "after the settings" : root), clock);
 
-            took = Stopwatch.GetElapsedTime(began);
+            // How long the hook's own writes take says nothing: a disk can be slow. That it waits for the program does.
+            await WaitUntilAsync(() => hook.IsCompleted || clock.Waits > 0, "the hook neither ended nor waited for the program");
+            await Assert.That(clock.Waits).IsEqualTo(0).Because("a hook whose time is used up waited for a program that has the settings open");
+
+            _ = await hook;
         }
 
         await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register unregister");
         await Assert.That(schemes).IsEquivalentTo([install.Path]);
         await Assert.That(File.Exists(beside)).IsTrue();
         await Assert.That(File.Exists(HookEnd.In(install.Path))).IsTrue();
-        await Assert.That(took).IsLessThan(SessionTimes.RenameBudget);
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEquivalentTo(["codex"]);
 
         _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
@@ -1407,6 +1410,44 @@ internal sealed class SettingsRegistrationTests
         };
     }
 
+    /// <summary>
+    /// The runs of one install hook share its time. A removal that there is no time for any more stays noted in the
+    /// settings, says so, and is made by the next start.
+    /// </summary>
+    [Test]
+    public async Task ARemovalThatTheInstallHookHasNoTimeForIsMadeByTheNextStart()
+    {
+        using var install = await ScratchDirectory.CreateAsync("follow-no-time");
+        using var data = await ScratchDirectory.CreateAsync("follow-no-time-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var server = InstalledLayout.ServerIn(install.Path);
+        var file = RegistrationSettingsFile.In(data.Path);
+        var clock = new ManualClock();
+        var tool = new FakeRegisterAi();
+
+        tool.Register("codex", server);
+        await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
+
+        var slow = new BeforeEachRun(tool, verb =>
+        {
+            clock.Advance(verb is "register" ? RegistrationBudget.Install.Wait : TimeSpan.Zero);
+            return Task.CompletedTask;
+        });
+
+        var outcome = await InstallHookAsync(image, slow, data.Path, static () => TimeSpan.Zero, clock: clock);
+
+        await Assert.That(string.Join(" ", tool.Verbs)).IsEqualTo("describe register");
+        await Assert.That(tool.UserEntry("codex")).IsEqualTo(server);
+        await Assert.That(outcome.For("codex").Detail).Contains("ran out of time");
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEquivalentTo(["codex"]);
+
+        _ = await FollowAsync(RegistrationIntent.Start, image, tool, data.Path);
+
+        await Assert.That(tool.UserEntry("codex")).IsNull();
+        await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
+    }
+
     /// <summary>The hook waits for a program that has the settings open as long as it has time left.</summary>
     [Test]
     public async Task TheInstallHookWaitsForAProgramThatHasTheSettingsOpen()
@@ -1419,29 +1460,21 @@ internal sealed class SettingsRegistrationTests
 
         await file.WriteAsync(RegistrationSettings.Defaults.With("codex", on: false));
 
-        var program = OpenForReading(file.Where);
-        var letsGo = Task.CompletedTask;
+        var clock = new StandingClock();
+        Task<HookOutcome> hook;
 
-        var tool = new BeforeEachRun(new FakeRegisterAi(), verb =>
+        await using (OpenForReading(file.Where))
         {
-            // At the last run before the settings are written, so the first try finds them open.
-            letsGo = verb is "unregister" ? letGoLaterAsync() : letsGo;
-            return Task.CompletedTask;
-        });
+            hook = InstallHookAsync(image, new FakeRegisterAi(), data.Path, static () => TimeSpan.Zero, clock: clock);
 
-        await using (program)
-        {
-            _ = await InstallHookAsync(image, tool, data.Path, static () => TimeSpan.Zero);
-            await letsGo;
+            // The hook waits once Windows has refused it the file, so the program lets go after that and never before.
+            await WaitUntilAsync(() => hook.IsCompleted || clock.Waits > 0, "the hook neither ended nor waited for the program");
+            await Assert.That(hook.IsCompleted).IsFalse().Because("a hook with time left gave the settings up at the first refusal");
         }
+
+        _ = await hook.WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
-
-        async Task letGoLaterAsync()
-        {
-            await Task.Delay(TimeSpan.FromSeconds(1));
-            await program.DisposeAsync();
-        }
     }
 
     /// <summary>
@@ -1480,17 +1513,27 @@ internal sealed class SettingsRegistrationTests
             }
         });
 
-        if (byTheHook)
+        // The hook tries once to note a removal, and a virus scanner can have the file that was just written.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(data.Path);
+
+        string said;
+
+        try
         {
-            _ = await SlowInstallHookAsync(image, watched, () => tool.Verbs, data.Path);
+            said = byTheHook
+                ? (await SlowInstallHookAsync(image, watched, () => tool.Verbs, data.Path)).For("claude-code").Detail
+                : (await FollowAsync(RegistrationIntent.Start, image, watched, data.Path)).For("claude-code")!.Report.Detail;
         }
-        else
+        finally
         {
-            _ = await FollowAsync(RegistrationIntent.Start, image, watched, data.Path);
+            // Whatever went wrong, or the data folder cannot be removed.
+            foreach (var program in programs)
+            {
+                await program.DisposeAsync();
+            }
         }
 
-        await Assert.That(programs).Count().IsEqualTo(1);
-        await programs[0].DisposeAsync();
+        await Assert.That(programs).Count().IsEqualTo(1).Because(said);
 
         await Assert.That(noted).IsEquivalentTo(["claude-code"]);
         await Assert.That(tool.UserEntry("claude-code")).IsNull();
@@ -1871,7 +1914,10 @@ internal sealed class SettingsRegistrationTests
     private static Task<FollowOutcome> FollowAsync(RegistrationIntent intent, string image, IRegisterAi tool, string dataRoot, ILogger? logger = null) =>
         SettingsRegistration.FollowAsync(intent, image, tool, dataRoot, ScratchLogonTasks.AppId, Version, logger ?? NullLogger.Instance);
 
-    /// <summary>Runs one hook the way Velopack does, against a scratch install, a scratch PATH and a scratch scheduler.</summary>
+    /// <summary>
+    /// Runs one hook the way Velopack does, against a scratch install, a scratch PATH and a scratch scheduler, and with all
+    /// the time it needs.
+    /// </summary>
     private static Task<HookOutcome> HookAsync(RegistrationIntent intent, string image, IRegisterAi tool, string dataRoot) =>
         HookRegistration.RunAsync(
             intent,
@@ -1881,10 +1927,11 @@ internal sealed class SettingsRegistrationTests
             new LocalAppDataPaths(dataRoot),
             new ScratchUserPath(),
             new ScratchLogonTasks(),
-            ScratchLogonTasks.AppId);
+            ScratchLogonTasks.AppId,
+            clock: new StandingClock()).WaitAsync(TestDefaults.InProcessHang);
 
     /// <summary>The install hook, with something that happens on the PC at its folder links.</summary>
-    private static Task<HookOutcome> InstallHookAsync(string image, IRegisterAi tool, string dataRoot, Func<TimeSpan> elapsed, Action<string>? atTheFolderLinks = null) =>
+    private static Task<HookOutcome> InstallHookAsync(string image, IRegisterAi tool, string dataRoot, Func<TimeSpan> elapsed, Action<string>? atTheFolderLinks = null, TimeProvider? clock = null) =>
         HookRegistration.RunAsync(
             RegistrationIntent.Install,
             Version,
@@ -1899,16 +1946,18 @@ internal sealed class SettingsRegistrationTests
                 atTheFolderLinks?.Invoke(root);
                 return "made";
             },
-            elapsed: elapsed);
+            elapsed: elapsed,
+            clock: clock ?? new StandingClock()).WaitAsync(TestDefaults.InProcessHang);
 
     /// <summary>The install hook whose registering took all of its time, so that it waits for nothing any more.</summary>
-    private static Task<HookOutcome> SlowInstallHookAsync(string image, IRegisterAi tool, Func<List<string>> verbs, string dataRoot, Action<string>? atTheFolderLinks = null) =>
+    private static Task<HookOutcome> SlowInstallHookAsync(string image, IRegisterAi tool, Func<List<string>> verbs, string dataRoot, Action<string>? atTheFolderLinks = null, TimeProvider? clock = null) =>
         InstallHookAsync(
             image,
             tool,
             dataRoot,
             () => verbs().Contains("register") ? ProcessBounds.VelopackInstallHookLimit - ProcessBounds.HookMargin : TimeSpan.Zero,
-            atTheFolderLinks);
+            atTheFolderLinks,
+            clock);
 
     /// <summary>A program that reads a file and keeps others from replacing it meanwhile.</summary>
     private static FileStream OpenForReading(string path) =>

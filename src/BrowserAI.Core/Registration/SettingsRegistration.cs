@@ -178,7 +178,7 @@ internal static class SettingsRegistration
     /// <param name="patience">How long a program that has the file open is waited out, or <see langword="null"/> for the ordinary time.</param>
     /// <returns>Whether the settings say it now.</returns>
     internal static Task<bool> NoteAsync(string dataRoot, IReadOnlyList<string> apps, ILogger logger, TimeSpan? patience = null) =>
-        WriteAsync(dataRoot, apps.ToDictionary(static app => app, static _ => true, StringComparer.Ordinal), logger, patience);
+        WriteAsync(dataRoot, apps.ToDictionary(static app => app, static _ => true, StringComparer.Ordinal), logger, patience, clock: null);
 
     /// <summary>
     /// Writes into the settings which apps BrowserAI still has to be taken out of, where a pass has
@@ -194,17 +194,18 @@ internal static class SettingsRegistration
     /// <param name="pass">What the pass did.</param>
     /// <param name="logger">Where a failure is said.</param>
     /// <param name="patience">How long a program that has the file open is waited out, or <see langword="null"/> for the ordinary time.</param>
-    internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger, TimeSpan? patience = null)
+    /// <param name="clock">What that is counted on, or <see langword="null"/> for the PC's clock.</param>
+    internal static async Task SettleAsync(string dataRoot, RegistrationPass pass, ILogger logger, TimeSpan? patience = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(pass);
 
         if (pass.Removals is { Count: > 0 } removals)
         {
-            _ = await WriteAsync(dataRoot, removals, logger, patience).ConfigureAwait(false);
+            _ = await WriteAsync(dataRoot, removals, logger, patience, clock).ConfigureAwait(false);
         }
     }
 
-    private static async Task<bool> WriteAsync(string dataRoot, IReadOnlyDictionary<string, bool> removals, ILogger logger, TimeSpan? patience)
+    private static async Task<bool> WriteAsync(string dataRoot, IReadOnlyDictionary<string, bool> removals, ILogger logger, TimeSpan? patience, TimeProvider? clock)
     {
         var file = RegistrationSettingsFile.In(dataRoot);
 
@@ -219,7 +220,7 @@ internal static class SettingsRegistration
 
             if (!after.Equals(settings))
             {
-                await file.WriteAsync(after, patience).ConfigureAwait(false);
+                await file.WriteAsync(after, patience, clock).ConfigureAwait(false);
             }
 
             return true;

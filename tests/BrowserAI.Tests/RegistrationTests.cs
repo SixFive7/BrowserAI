@@ -122,15 +122,18 @@ internal sealed class RegistrationTests
         using var install = await ScratchDirectory.CreateAsync("target-held");
 
         var image = await InstalledLayout.CreateAsync(install.Path);
+        var clock = new StandingClock();
         Task<RegistrationResolution> asked;
 
-        // The first try is made before the call returns, so it meets the holder.
         await using (await TestFiles.OpenAloneAsync(image, FileAccess.Read))
         {
-            asked = RegistrationTarget.ResolveAsync(image);
+            asked = RegistrationTarget.ResolveAsync(image, clock);
+
+            // The holder lets go only once the first try has met it, however long this test stands still.
+            await WaitUntilAsync(() => clock.Waits > 0 || asked.IsCompleted, "the program was neither read nor waited for");
         }
 
-        await Assert.That((await asked).Refusal).IsEmpty();
+        await Assert.That((await asked.WaitAsync(TestDefaults.InProcessHang)).Refusal).IsEmpty();
     }
 
     /// <summary>
@@ -824,6 +827,7 @@ internal sealed class RegistrationTests
 
         _ = await PlantADataRootAsync(paths);
         _ = await MovedSession.LayDownAsync(Path.Combine(paths.BrowsersDirectory, "mine"));
+        await KeptOnRed.WaitUntilOthersLetGoAsync(paths.RootAppDir);
 
         await Assert.That(DataRootDisposal.Question(paths.RootAppDir, "1 KB", TimeSpan.FromSeconds(30))).Contains("A session you made inside this folder is deleted with it, its logins included.");
 
@@ -1057,6 +1061,9 @@ internal sealed class RegistrationTests
         _ = Directory.CreateDirectory(Path.GetDirectoryName(planted)!);
         await File.WriteAllTextAsync(planted, "not really a browser, but it is 768 MB in spirit");
 
+        // A deletion tries each part of the folder once, and a virus scanner can have a file that was just written.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(paths.RootAppDir);
+
         return planted;
     }
 
@@ -1127,7 +1134,12 @@ internal sealed class RegistrationTests
         // A first start: one run that names no app.
         await eachIsAsync(await followedAsync(RegistrationSettings.Defaults, RegistrationIntent.Install), RegistrationStatus.Registered, "the first start");
 
-        foreach (var app in (await RegistrationReader.ReadAsync(tool, install.Path, server)).Clients.Where(app => here.Contains(app.Client.Key)))
+        var registered = await RegistrationReader.ReadAsync(tool, install.Path, server);
+
+        await Assert.That(registered.Unanswered).IsNull();
+        await Assert.That(registered.Clients.Select(static app => app.Client.Key)).IsEquivalentTo(before.Clients.Select(static app => app.Client.Key));
+
+        foreach (var app in registered.Clients.Where(app => here.Contains(app.Client.Key)))
         {
             await Assert.That(app.UserScope.Ownership).IsEqualTo(RegistrationOwnership.OursAndPresent).Because(app.Client.DisplayName);
             await Assert.That(app.UserScope.Command).IsEqualTo(server);

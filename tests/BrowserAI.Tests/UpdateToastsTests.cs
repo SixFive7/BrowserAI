@@ -595,7 +595,7 @@ internal sealed class UpdateToastsTests
         await Assert.That(await memory.WaitedForAsync()).IsEqualTo("1.2.0");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(scratch.Path, "data", UpdateToastMemoryFile.FileName))).IsEqualTo("1.2.0");
 
-        await memory.ForgetAsync();
+        await forgottenAsync();
         await memory.ForgetAsync();
 
         await Assert.That(await memory.WaitedForAsync()).IsNull();
@@ -607,10 +607,17 @@ internal sealed class UpdateToastsTests
         await Assert.That(Joined(await memory.EndedForAsync("1.2.0") ?? [])).IsEqualTo(Joined([RelayReconnect.McpReconnect, RelayReconnect.NewConversation, RelayReconnect.None, RelayReconnect.Unknown]));
         await Assert.That(await memory.EndedForAsync("1.3.0")).IsNull();
 
-        await memory.ForgetAsync();
+        await forgottenAsync();
 
         await Assert.That(await memory.EndedForAsync("1.2.0")).IsNull();
         await Assert.That(File.Exists(Path.Combine(scratch.Path, "data", UpdateToastMemoryFile.EndedFileName))).IsFalse();
+
+        // One try, and a virus scanner can have a file that was just written.
+        async Task forgottenAsync()
+        {
+            await KeptOnRed.WaitUntilOthersLetGoAsync(Path.Combine(scratch.Path, "data"));
+            await memory.ForgetAsync();
+        }
     }
 
     /// <summary>

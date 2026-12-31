@@ -173,6 +173,10 @@ internal static class HookRegistration
     /// <param name="elapsed">
     /// How much of Velopack's limit the hook has used, or <see langword="null"/> to count from this call.
     /// </param>
+    /// <param name="clock">
+    /// What the runs of RegisterAI and a wait for a program that has the settings open are counted on, and this call when
+    /// <paramref name="elapsed"/> is not given. <see langword="null"/> for the PC's clock.
+    /// </param>
     /// <returns>What happened.</returns>
     public static async Task<HookOutcome> RunAsync(
         RegistrationIntent intent,
@@ -191,7 +195,8 @@ internal static class HookRegistration
         Func<RegistrationIntent, string, string>? linkScheme = null,
         TimeSpan? passWait = null,
         Func<string, Task>? tell = null,
-        Func<TimeSpan>? elapsed = null)
+        Func<TimeSpan>? elapsed = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(paths);
@@ -200,8 +205,9 @@ internal static class HookRegistration
 
         // Counts what the hook has spent of Velopack's limit; the run of RegisterAI and an uninstall's question get
         // the rest.
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        elapsed ??= () => System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        var time = clock ?? TimeProvider.System;
+        var started = time.GetTimestamp();
+        elapsed ??= () => time.GetElapsedTime(started);
 
         var steps = new HookSteps(elapsed);
 
@@ -330,7 +336,7 @@ internal static class HookRegistration
                 {
                     // The settings are read after the wait for the other pass, so that what a person switched meanwhile
                     // counts.
-                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, elapsed, locked: held?.NotHeld is null, logger).ConfigureAwait(false);
+                    pass = await RegisterFollowingTheSettingsAsync(imagePath, tool, paths.RootAppDir, installed, elapsed, time, locked: held?.NotHeld is null, logger).ConfigureAwait(false);
 
                     if (pass.FoundNoApp)
                     {
@@ -367,7 +373,7 @@ internal static class HookRegistration
                 // entry that is gone.
                 if (intent is RegistrationIntent.Install && held?.NotHeld is null)
                 {
-                    await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger, RegistrationBudget.InstallFilePatienceAfter(elapsed())).ConfigureAwait(false);
+                    await SettingsRegistration.SettleAsync(paths.RootAppDir, pass, logger, RegistrationBudget.InstallFilePatienceAfter(elapsed()), time).ConfigureAwait(false);
                     steps.Ended("settings");
                 }
 
@@ -576,6 +582,7 @@ internal static class HookRegistration
         string dataRoot,
         InstallerSettings installed,
         Func<TimeSpan> elapsed,
+        TimeProvider clock,
         bool locked,
         ILogger logger)
     {
@@ -592,7 +599,7 @@ internal static class HookRegistration
         // Asked after the read, which waits for a program that has the file open.
         var budget = RegistrationBudget.ForInstallAfter(elapsed());
 
-        return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget, note: noteAsync).ConfigureAwait(false);
+        return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget, clock: clock, note: noteAsync).ConfigureAwait(false);
 
         // One try, because the time is RegisterAI's, and the next start makes a removal that was not noted.
         // Without the lock none: the pass that has it can be a switch that a person flips.
