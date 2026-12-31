@@ -54,8 +54,8 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await PassedOnAfterWaitingAsync(background, first, RelayConstants.LookWhileHolding);
-        await PassedOnAfterWaitingAsync(background, second, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, background, first, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, background, second, RelayConstants.LookWhileHolding);
 
         await background.SendAsync("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""");
         await background.SendAsync("""{"jsonrpc":"2.0","id":"two","result":{"content":[]}}""");
@@ -114,7 +114,7 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await PassedOnAfterWaitingAsync(background, second, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, background, second, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>A held call the client cancels is dropped, and is never answered or passed on.</summary>
@@ -139,7 +139,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await background.GreetAsync();
 
-        await PassedOnAfterWaitingAsync(background, kept, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, background, kept, RelayConstants.LookWhileHolding);
 
         await background.SendAsync("""{"jsonrpc":"2.0","id":2,"result":{"content":[]}}""");
         await Assert.That((await rig.NextAsync()).IdText).IsEqualTo("2");
@@ -536,7 +536,7 @@ internal sealed partial class RelayTests
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
         // One look, and not the hour the clock went back.
-        await PassedOnAfterWaitingAsync(background, held, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, background, held, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>
@@ -1001,7 +1001,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await accepting.GreetAsync();
 
-        await PassedOnAfterWaitingAsync(accepting, third, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, accepting, third, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>
@@ -1054,7 +1054,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await next.GreetAsync();
 
-        await PassedOnAfterWaitingAsync(next, call, RelayConstants.LookWhileHolding * 2);
+        await PassedOnAfterWaitingAsync(rig, next, call, RelayConstants.LookWhileHolding * 2);
 
         var logged = string.Join(Environment.NewLine, rig.Logs.Select(record => record.Message));
 

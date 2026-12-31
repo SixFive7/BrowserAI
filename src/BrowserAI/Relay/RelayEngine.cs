@@ -155,6 +155,10 @@ internal sealed partial class RelayEngine
     /// <summary>When this engine was made, by the PC's clock: what <see cref="Now"/> counts from.</summary>
     private DateTimeOffset MadeAt { get; }
 
+    /// <summary>A moment of <see cref="Now"/> as the background reads it: in milliseconds on the clock of the PC's time awake, which is one clock for every process.</summary>
+    private long AwakeAt(DateTimeOffset moment) =>
+        (_madeAtTimestamp + (moment - MadeAt).Ticks) / TimeSpan.TicksPerMillisecond;
+
     /// <summary>The PC's clock: for the activity countdown, which the background compares with its own reading of it, and for a time that is written down.</summary>
     private DateTimeOffset WallNow => _clock.GetUtcNow();
 

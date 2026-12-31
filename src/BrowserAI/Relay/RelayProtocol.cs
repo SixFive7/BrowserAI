@@ -42,19 +42,21 @@ internal static class RelayProtocol
     /// <summary>The relay's client sent something after the relay agreed to end, so the update is off; a notification.</summary>
     public const string Withdraw = MethodPrefix + "withdraw";
 
-    /// <summary>How long a call had already waited in the relay, a notification sent just before that call.</summary>
+    /// <summary>When a call reached the relay, a notification sent just before every call.</summary>
     /// <remarks>
-    /// <c>{"requestId":&lt;the call's id, as the client wrote it&gt;,"milliseconds":&lt;whole number&gt;}</c>.
+    /// <c>{"requestId":&lt;the call's id, as the client wrote it&gt;,"at":&lt;whole milliseconds&gt;}</c>, on the
+    /// clock of <see cref="Runtime.AwakeClock.OfThisPc"/>, which every process of the PC reads the same.
     /// The clock of <see cref="RelayConstants.AnswerWithin"/> starts when the call reaches the relay, and
-    /// only the relay knows when that was. It is sent only for a call that was held or waited for an
-    /// update's agreement.
+    /// only the relay knows when that was. The background works out how long the call has waited when it begins
+    /// with it, so that the time in the relay's queue and in the pipe counts too.
     /// </remarks>
-    public const string Waited = MethodPrefix + "waited";
+    public const string Arrived = MethodPrefix + "arrived";
 
-    /// <summary>The background's next answer to a call carries a result that it keeps until the relay says what became of it; a notification sent just before that answer.</summary>
+    /// <summary>The background's next answer to a call counts only once the client has it, and the relay is asked to say so; a notification sent just before that answer.</summary>
     /// <remarks>
-    /// <c>{"requestId":&lt;the call's id&gt;}</c>. A result can be fetched once, and only the relay knows whether
-    /// its client still waited for the answer: a call that the relay answered itself gets no second one.
+    /// <c>{"requestId":&lt;the call's id&gt;}</c>. It is sent before a result that is kept, because that can be fetched
+    /// once, and before a warning that holds a call back, because the same call then goes through. Only the relay knows
+    /// whether its client still waited for the answer: a call that the relay answered itself gets no second one.
     /// </remarks>
     public const string KeptResult = MethodPrefix + "kept-result";
 

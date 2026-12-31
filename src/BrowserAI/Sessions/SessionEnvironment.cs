@@ -108,6 +108,9 @@ internal sealed record SessionEnvironment
     /// </remarks>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <summary>The clock on which a relay says when a call reached it: the PC's time awake, the same in every process. A seam for tests.</summary>
+    public AwakeClock RelaysClock { get; init; } = AwakeClock.OfThisPc;
+
     /// <summary>
     /// The one check of the person's input in visible windows, or <c>null</c> for the product's
     /// own. Tests hand in a desktop of their own, because the real one belongs to the developer.

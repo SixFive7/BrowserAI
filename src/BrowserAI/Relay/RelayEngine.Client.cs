@@ -102,7 +102,7 @@ internal sealed partial class RelayEngine
         switch (frame.Kind)
         {
             case FrameKind.Request:
-                await OnClientRequestAsync(frame, at, hadWaited: held).ConfigureAwait(false);
+                await OnClientRequestAsync(frame, at).ConfigureAwait(false);
                 break;
 
             case FrameKind.Notification:
@@ -120,7 +120,7 @@ internal sealed partial class RelayEngine
         }
     }
 
-    private async Task OnClientRequestAsync(RelayFrame frame, DateTimeOffset at, bool hadWaited)
+    private async Task OnClientRequestAsync(RelayFrame frame, DateTimeOffset at)
     {
         if (frame.Id is not { } id)
         {
@@ -140,7 +140,7 @@ internal sealed partial class RelayEngine
                 break;
 
             case RequestMethods.ToolsCall:
-                await OnToolsCallAsync(frame, id, at, hadWaited).ConfigureAwait(false);
+                await OnToolsCallAsync(frame, id, at).ConfigureAwait(false);
                 break;
 
             case RequestMethods.SubscriptionsListen when _modern.ContainsKey(id):
@@ -324,9 +324,8 @@ internal sealed partial class RelayEngine
     /// <param name="frame">The call, as the client wrote it.</param>
     /// <param name="id">Its id.</param>
     /// <param name="at">When it arrived.</param>
-    /// <param name="hadWaited">Whether an update agreement held it until now.</param>
     /// <returns>A task that completes once it is handled.</returns>
-    private async Task OnToolsCallAsync(RelayFrame frame, RequestId id, DateTimeOffset at, bool hadWaited)
+    private async Task OnToolsCallAsync(RelayFrame frame, RequestId id, DateTimeOffset at)
     {
         // Read leniently: here the name only labels a sentence, and the background refuses one that is
         // not a string.
@@ -355,7 +354,7 @@ internal sealed partial class RelayEngine
         switch (_phase)
         {
             case LinkPhase.Ready:
-                PassOn(frame, id, tool, at, hadWaited);
+                PassOn(frame, id, tool, at);
                 break;
 
             case LinkPhase.Greeting or LinkPhase.Replaying:

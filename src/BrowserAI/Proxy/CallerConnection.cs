@@ -22,7 +22,7 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     private readonly Lock _gate = new();
     private readonly Dictionary<string, DateTimeOffset> _created = [with(StringComparer.Ordinal)];
     private readonly ConcurrentDictionary<CallInHand, byte> _calls = new();
-    private readonly ConcurrentDictionary<RequestId, TimeSpan> _waited = new();
+    private readonly ConcurrentDictionary<RequestId, long> _reachedTheRelay = new();
     private readonly ConcurrentDictionary<RequestId, CallArrival> _arrivals = new();
     private readonly ConcurrentDictionary<RequestId, Action> _announced = new();
     private readonly List<CallInHand> _unfetched = [];
@@ -235,10 +235,11 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     /// <summary>The work of a call that had answered <c>still_running</c> is done. <see cref="Ended"/> comes right after it, and tells.</summary>
     public void LateCallEnded() => _ = Interlocked.Decrement(ref _late);
 
-    public void WaitedInTheRelay(RequestId request, TimeSpan waited) => _waited[request] = waited;
+    /// <summary>The relay said when the call that comes next reached it (<see cref="Relay.RelayProtocol.Arrived"/>).</summary>
+    public void ReachedTheRelay(RequestId request, long at) => _reachedTheRelay[request] = at;
 
-    /// <summary>How long the relay had held a request before it passed it on. Read once; zero for one it passed on at once.</summary>
-    public TimeSpan TakeWaited(RequestId request) => _waited.TryRemove(request, out var waited) ? waited : TimeSpan.Zero;
+    /// <summary>When a request reached the relay, or <see langword="null"/> when no relay said so. Read once.</summary>
+    public long? TakeReachedTheRelay(RequestId request) => _reachedTheRelay.TryRemove(request, out var at) ? at : null;
 
     /// <summary>Settles what depends on the order of the calls: which call this one repeats, and its turn at its session's browser. The pump calls this in the order of the wire.</summary>
     /// <remarks>

@@ -65,7 +65,7 @@ There is no setting that lifts these.
 | A hidden browser that nobody uses closes after | 10 minutes, usually |
 | One with a window | 60 minutes, usually |
 | A quiet conversation holds back an update for | 10 minutes |
-| A call answers at the latest after | 45 seconds, then with [`still_running`](../guide/slow-calls.md) |
+| A call that takes longer answers with [`still_running`](../guide/slow-calls.md) after | 45 seconds, and on a very busy PC at most 10 seconds later |
 | The result of such a call is kept for | 1 hour after it is ready, and can be fetched once |
 | An action on a page, such as a click, a text or a screenshot, may take | 30 seconds |
 | A page may take to open | 75 seconds |

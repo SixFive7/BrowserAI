@@ -401,7 +401,7 @@ internal sealed partial class RelayTests
             var replay = await NextAboutCallsAsync(background);
             await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
             await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-            await PassedOnAfterWaitingAsync(background, call, TimeSpan.FromSeconds(1));
+            await PassedOnAfterWaitingAsync(rig, background, call, TimeSpan.FromSeconds(1));
         }
 
         // Held by an update agreement nobody went through with.

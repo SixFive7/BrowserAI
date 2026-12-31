@@ -277,9 +277,9 @@ The source generator refuses `NativeOverlapped` and `ComVariant` by value (SYSLI
 - **Check again:** `InteropLayoutTests.EveryStructHasTheSizeWindowsSaysItHas` holds the layouts. Replace one by the generated form and build to see the refusal.
 
 ### `Environment.TickCount64` stops while the PC sleeps
-.NET 10 counted that time. So a wait measured with it counts only the time that the PC is awake, and the moment at which Windows started, worked out from it, is too late after a sleep. The timers of .NET stand still with it, and the timestamp of `TimeProvider.System` goes on.
+.NET 10 counted that time. So a wait measured with it counts only the time that the PC is awake, and the moment at which Windows started, worked out from it, is too late after a sleep. The timers of .NET stand still with it, and the timestamp of `TimeProvider.System` goes on. It counts from the start of Windows, so every process reads the same.
 - **Holds for:** .NET 11.0.1
-- **Relied on by:** `AwakeClock`, `WindowsSession.StartedAt`, `BackgroundFinder`, `PersonStart`
+- **Relied on by:** `AwakeClock`, `RelayProtocol.Arrived`, `WindowsSession.StartedAt`, `BackgroundFinder`, `PersonStart`
 - **Check again:** compare it with `QueryUnbiasedInterruptTime`, which leaves sleep out, and `GetTickCount64`, which counts it.
 
 ### A timer with a completion routine stops when the thread that set it ends

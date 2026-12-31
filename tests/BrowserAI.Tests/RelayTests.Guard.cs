@@ -195,7 +195,7 @@ internal sealed partial class RelayTests
         var background = rig.Finder.Offer();
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await background.GreetAsync();
-        await PassedOnAfterWaitingAsync(background, call, held);
+        await PassedOnAfterWaitingAsync(rig, background, call, held);
 
         // Silent for 15 s at 45 s, which is short of silence, so the extra time runs out first.
         await rig.StepAsync(WithTheGrace - held - OneTick);
@@ -496,12 +496,11 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call the relay held is passed on right behind a message that says how long it had waited,
-    /// because the background's 45 s count from the call's arrival and only the relay knows when that
-    /// was. A call that arrives while the relay is connected is passed on alone.
+    /// A call is passed on right behind a message that says when it reached the relay, because the background's
+    /// 45 s count from there and only the relay knows when that was.
     /// </summary>
     [Test]
-    public async Task ACallTheRelayHeldIsPassedOnBehindHowLongItHadWaited()
+    public async Task ACallTheRelayHeldIsPassedOnBehindWhenItHadCome()
     {
         await using var rig = RelayRig.Start();
         rig.Finder.Absence = new BackgroundAbsence.Starting();
@@ -523,20 +522,20 @@ internal sealed partial class RelayTests
         await rig.StepAsync(TimeSpan.FromMilliseconds(250));
         _ = await background.GreetAsync();
 
-        await PassedOnAfterWaitingAsync(background, first, TimeSpan.FromMilliseconds(1750));
-        await PassedOnAfterWaitingAsync(background, second, TimeSpan.FromMilliseconds(250));
+        await PassedOnAfterWaitingAsync(rig, background, first, TimeSpan.FromMilliseconds(1750));
+        await PassedOnAfterWaitingAsync(rig, background, second, TimeSpan.FromMilliseconds(250));
 
         var third = RelayRig.CallFrame("3");
         await rig.SendAsync(third);
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(third);
+        await PassedOnAfterWaitingAsync(rig, background, third, TimeSpan.Zero);
     }
 
     /// <summary>
-    /// A call an update agreement held is passed on right behind how long it had waited, and a
+    /// A call an update agreement held is passed on right behind when it had come, and a
     /// notification held beside it is passed on alone.
     /// </summary>
     [Test]
-    public async Task ACallAnUpdateAgreementHeldIsPassedOnBehindHowLongItHadWaited()
+    public async Task ACallAnUpdateAgreementHeldIsPassedOnBehindWhenItHadCome()
     {
         await using var rig = RelayRig.Start();
         var background = await AgreedAsync(rig);
@@ -552,7 +551,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(TimeSpan.FromSeconds(2));
         await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/called-off"}""");
 
-        await PassedOnAfterWaitingAsync(background, call, TimeSpan.FromSeconds(2));
+        await PassedOnAfterWaitingAsync(rig, background, call, TimeSpan.FromSeconds(2));
         await Assert.That((await background.NextAsync()).Text).IsEqualTo(Roots);
     }
 
@@ -869,18 +868,15 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Reads the two frames a call that had waited is passed on as: how long it waited, and right behind it the call. A
-    /// report of activity may stand before them.
+    /// Reads a call as it is passed on, and checks the moment that the relay says it had come: so long ago, on the clock
+    /// that every process of the PC reads. A report of activity may stand before it.
     /// </summary>
-    private static async Task PassedOnAfterWaitingAsync(FakeBackground background, string call, TimeSpan waited)
+    private static async Task PassedOnAfterWaitingAsync(RelayRig rig, FakeBackground background, string call, TimeSpan waited)
     {
         var said = await NextAboutCallsAsync(background);
-        var id = JsonNode.Parse(call)!["id"]!.ToJsonString();
 
-        await Assert.That(said.Method).IsEqualTo("browserai/waited").Because(said.Text);
-        await Assert.That(said.IdText).IsNull().Because(said.Text);
-        await Assert.That(said.Params!.ToJsonString()).IsEqualTo($$"""{"requestId":{{id}},"milliseconds":{{(long)waited.TotalMilliseconds}}}""");
-        await Assert.That((await background.NextAsync()).Text).IsEqualTo(call);
+        await Assert.That(said.Text).IsEqualTo(call);
+        await Assert.That(said.ArrivedAt).IsEqualTo((rig.Clock.AwakeTimestamp() - waited.Ticks) / TimeSpan.TicksPerMillisecond);
     }
 
     /// <summary>Connects a rig whose relay has said yes to ending for an update.</summary>

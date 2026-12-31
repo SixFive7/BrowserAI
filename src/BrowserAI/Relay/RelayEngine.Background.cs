@@ -354,7 +354,7 @@ internal sealed partial class RelayEngine
 
         foreach (var call in held)
         {
-            PassOn(call.Frame, call.Id, call.Tool, call.ArrivedAt, hadWaited: true);
+            PassOn(call.Frame, call.Id, call.Tool, call.ArrivedAt);
         }
 
         UpdateProbing();
@@ -399,25 +399,22 @@ internal sealed partial class RelayEngine
 
     /// <summary>
     /// Passes a call to the background as the client wrote it and remembers it until it is answered. Right
-    /// before a call that had waited in the relay goes <see cref="RelayProtocol.Waited"/>, because the
-    /// background counts its time to answer from when the call reached the relay.
+    /// before it goes <see cref="RelayProtocol.Arrived"/>, because the background counts its time to answer from
+    /// when the call reached the relay.
     /// </summary>
+    /// <remarks>
+    /// The moment is said and not how long the call has waited, because its waiting is not over here: on a busy PC the
+    /// writer, the pipe and the background each come to it seconds later.
+    /// </remarks>
     /// <param name="frame">The call.</param>
     /// <param name="id">Its id.</param>
     /// <param name="tool">The tool it named.</param>
     /// <param name="arrivedAt">When it reached the relay.</param>
-    /// <param name="hadWaited">
-    /// Whether the relay held it, for a background or for an update agreement. One that waited in the queue, while the
-    /// relay waited for a disk, is seen by the time that has passed.
-    /// </param>
-    private void PassOn(RelayFrame frame, RequestId id, string tool, DateTimeOffset arrivedAt, bool hadWaited)
+    private void PassOn(RelayFrame frame, RequestId id, string tool, DateTimeOffset arrivedAt)
     {
-        if (hadWaited || Now - arrivedAt >= RelayConstants.WaitWorthTelling)
-        {
-            _link?.Send(RelayWire.Notification(
-                RelayProtocol.Waited,
-                new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["milliseconds"] = (long)(Now - arrivedAt).TotalMilliseconds }));
-        }
+        _link?.Send(RelayWire.Notification(
+            RelayProtocol.Arrived,
+            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["at"] = AwakeAt(arrivedAt) }));
 
         _forwarded[id] = new Forwarded(id, tool, arrivedAt);
         _link?.Send(frame.Bytes);

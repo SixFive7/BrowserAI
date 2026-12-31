@@ -388,7 +388,17 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **On a very busy PC an agent no longer loses the way to the result of a slow call.**
   After 45 seconds BrowserAI says that a call still runs, and how to fetch its result. When it was more than
   five seconds late with that, the agent heard only that BrowserAI had not answered, and the result stayed
-  behind. BrowserAI may be ten seconds late now, which is still in time for every AI app.
+  behind. BrowserAI may be ten seconds late now as long as it shows that it works, which is still in time
+  for every AI app. And the time that a call was on its way to BrowserAI now counts in full.
+
+- 🐛 **An agent always reads the warning before BrowserAI does what it warned about.**
+  On a very busy PC a warning, such as the one about other settings for a session, could come too late to
+  reach the agent. The same call then went through the next time, without anybody having read it. Now the
+  agent gets the warning again.
+
+- 🐛 **After an update on a busy PC an agent no longer says that only you can start BrowserAI.**
+  Windows can take minutes to start it then, and BrowserAI goes on asking. The agent now hears that
+  BrowserAI may still start by itself, and to call again after a minute.
 
 - 🐛 **BrowserAI opens from the Start Menu on a very busy PC too, and a box says that it is on its way.**
   It got 30 seconds to start, and when it needed longer the click ended without a page and without a word.

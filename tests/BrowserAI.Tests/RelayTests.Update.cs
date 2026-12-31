@@ -158,8 +158,8 @@ internal sealed partial class RelayTests
 
         await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/called-off"}""");
 
-        await PassedOnAfterWaitingAsync(background, first, TimeSpan.Zero);
-        await PassedOnAfterWaitingAsync(background, second, TimeSpan.Zero);
+        await PassedOnAfterWaitingAsync(rig, background, first, TimeSpan.Zero);
+        await PassedOnAfterWaitingAsync(rig, background, second, TimeSpan.Zero);
         await Assert.That((await background.NextAsync()).Text).IsEqualTo(Roots);
 
         await background.SendAsync("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""");

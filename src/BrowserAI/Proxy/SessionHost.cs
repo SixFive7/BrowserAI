@@ -22,7 +22,7 @@ internal sealed class SessionHost : IAsyncDisposable
         UpstreamTools = environment.UpstreamTools;
         OwnCode = OwnCodeSwitch.In(environment.Paths.RootAppDir);
         LoggerFactory = loggerFactory;
-        SlowCalls = new SlowCalls(sessions, environment.Clock, loggerFactory.CreateLogger<SlowCalls>());
+        SlowCalls = new SlowCalls(sessions, environment.Clock, environment.RelaysClock, loggerFactory.CreateLogger<SlowCalls>());
     }
 
     public ILoggerFactory LoggerFactory { get; }

@@ -106,7 +106,7 @@ internal sealed partial class RelayTests
         await background.SendAsync(Frames.ReplayAnswer(replay.IdText!));
 
         await Assert.That((await background.NextAsync()).Method).IsEqualTo("notifications/initialized");
-        await PassedOnAfterWaitingAsync(background, call, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, background, call, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>
@@ -264,12 +264,12 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// A call that waited for a record which a slow disk handed over late is passed on right behind how long it had
-    /// waited, once, and so is a call that came behind it. The background would otherwise count its time to answer from
+    /// A call that waited for a record which a slow disk handed over late is passed on right behind when it had
+    /// come, and so is a call that came behind it. The background would otherwise count its time to answer from
     /// then, and the relay would answer the call before the background has said how to fetch its result.
     /// </summary>
     [Test]
-    public async Task CallsThatWaitedForTheRecordArePassedOnBehindHowLongTheyHadWaited()
+    public async Task CallsThatWaitedForTheRecordArePassedOnBehindWhenTheyHadCome()
     {
         var listed = (await ListedThroughAnEarlierRelayAsync(RelayRig.ToolList)).Listed;
         var reading = new TaskCompletionSource<ListedToolList?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -286,17 +286,20 @@ internal sealed partial class RelayTests
             // The engine does not settle while the read runs. What tells that the call waits is the timer of its bound.
             await WaitUntilAsync(() => rig.Clock.UntilTheNewestTimerFires() == RelayConstants.RecordedListBound, "the call never waited for the record");
 
-            // Another call stands behind it, for the relay's loop is the one that waits.
+            // Another call stands behind it, for the relay's loop is the one that waits. It waits for less than a second.
+            var waited = RelayConstants.RecordedListBound * 0.8;
+            var waitedBehindIt = TimeSpan.FromMilliseconds(999);
+            rig.Clock.Advance(waited - waitedBehindIt);
+
             var second = RelayRig.CallFrame("2");
             await rig.SendAsync(second);
             await rig.QueuedAsync(1);
 
-            var waited = RelayConstants.RecordedListBound * 0.8;
-            rig.Clock.Advance(waited);
+            rig.Clock.Advance(waitedBehindIt);
             reading.SetResult(listed);
 
-            await PassedOnAfterWaitingAsync(background, first, waited);
-            await PassedOnAfterWaitingAsync(background, second, waited);
+            await PassedOnAfterWaitingAsync(rig, background, first, waited);
+            await PassedOnAfterWaitingAsync(rig, background, second, waitedBehindIt);
 
             // The next call waited for nothing.
             var third = RelayRig.CallFrame("3");

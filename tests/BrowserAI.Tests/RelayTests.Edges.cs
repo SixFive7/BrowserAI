@@ -165,7 +165,7 @@ internal sealed partial class RelayTests
         await rig.StepAsync(RelayConstants.LookWhileHolding);
         _ = await next.GreetAsync();
 
-        await PassedOnAfterWaitingAsync(next, call, RelayConstants.LookWhileHolding);
+        await PassedOnAfterWaitingAsync(rig, next, call, RelayConstants.LookWhileHolding);
     }
 
     /// <summary>A request id is the client's to choose, also one that looks like the relay's own.</summary>

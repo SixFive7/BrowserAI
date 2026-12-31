@@ -198,12 +198,12 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 Report(RelayNotice.Withdrew(IdleAtIn(withdraw.Params)));
                 return true;
 
-            case JsonRpcNotification { Method: RelayProtocol.Waited } waited:
-                // How long the relay held the call that comes next: its caller has been waiting since then.
-                if (RequestIdIn(waited.Params) is { } held
-                    && WireJson.Value<long>(WireJson.Member(waited.Params, "milliseconds")) is > 0 and var milliseconds)
+            case JsonRpcNotification { Method: RelayProtocol.Arrived } arrived:
+                // When the call that comes next reached the relay: its caller has been waiting since then.
+                if (RequestIdIn(arrived.Params) is { } next
+                    && WireJson.Value<long>(WireJson.Member(arrived.Params, "at")) is >= 0 and var at)
                 {
-                    _connection.WaitedInTheRelay(held, TimeSpan.FromMilliseconds(Math.Min(milliseconds, int.MaxValue)));
+                    _connection.ReachedTheRelay(next, at);
                 }
 
                 return true;

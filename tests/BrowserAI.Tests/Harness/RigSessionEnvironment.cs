@@ -138,7 +138,7 @@ internal sealed class RigSessionEnvironment : IAsyncDisposable
 
         if (clock is not null)
         {
-            Environment = Environment with { Clock = clock };
+            Environment = Environment with { Clock = clock, RelaysClock = new AwakeClock(clock, clock.AwakeTimestamp) };
         }
 
         if (heldRecordPatience is { } patience)

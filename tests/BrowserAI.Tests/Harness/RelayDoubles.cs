@@ -13,6 +13,9 @@ internal sealed class WireFrame(byte[] bytes)
     /// <summary>The frame exactly as it arrived.</summary>
     public byte[] Bytes { get; } = bytes;
 
+    /// <summary>For a call that a relay passed on: when the relay says it had come, in milliseconds on the clock of the PC's time awake.</summary>
+    public long? ArrivedAt { get; init; }
+
     public JsonObject Json { get; } = JsonNode.Parse(bytes)?.AsObject() ?? throw new InvalidOperationException("The frame is JSON null.");
 
     public string Text => FrameChannel.TextOf(Bytes);
@@ -288,15 +291,44 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
     /// <summary>The relay's end of the connection.</summary>
     public DuplexStream RelaysEnd() => new(hop.ClientReads, Gate);
 
-    /// <summary>Reads the next frame the relay wrote.</summary>
+    /// <summary>
+    /// Reads the next frame the relay wrote. A call comes as two frames, when it reached the relay and right behind it the
+    /// call, and is returned as one: <see cref="WireFrame.ArrivedAt"/> has what the first one said.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The pipe closed, a call came without its moment, or a moment without its call.</exception>
     public async Task<WireFrame> NextAsync()
     {
-        using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-        var frame = await Channel.ReadFrameAsync(hang.Token);
+        var frame = await readAsync();
 
-        return frame is null
-            ? throw new InvalidOperationException("The relay closed this background's pipe with no further frame.")
-            : new WireFrame(frame);
+        if (frame.Method is "tools/call")
+        {
+            throw new InvalidOperationException($"The relay passed on a call and did not say when it had come: {frame.Text}");
+        }
+
+        if (frame.Method is not "browserai/arrived")
+        {
+            return frame;
+        }
+
+        var call = await readAsync();
+
+        return call.Method is "tools/call"
+            && frame.IdText is null
+            && frame.Params is { Count: 2 } said
+            && JsonNode.DeepEquals(said["requestId"], JsonNode.Parse(call.Text)!["id"])
+            && said["at"] is JsonValue at
+            && at.TryGetValue(out long moment)
+                ? new WireFrame(call.Bytes) { ArrivedAt = moment }
+                : throw new InvalidOperationException($"The relay said {frame.Text} and then {call.Text}.");
+
+        async Task<WireFrame> readAsync()
+        {
+            using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
+
+            return await Channel.ReadFrameAsync(hang.Token) is { } read
+                ? new WireFrame(read)
+                : throw new InvalidOperationException("The relay closed this background's pipe with no further frame.");
+        }
     }
 
     /// <summary>Whether the next read is the end of the pipe.</summary>

@@ -30,7 +30,7 @@ internal sealed class CallInHand
     private readonly RequestId _id;
     private readonly JsonObject? _asks;
     private readonly long _arrived;
-    private readonly TimeSpan _waited;
+    private readonly TimeSpan _onItsWay;
     private readonly CancellationTokenSource _work;
     private readonly TaskCompletionSource _nothingIsOwed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _workIsDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,14 +49,14 @@ internal sealed class CallInHand
     private ITimer? _askedTimer;
     private ITimer? _hour;
 
-    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, long came, TimeSpan waited, CallTurn? turn)
+    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, long came, TimeSpan onItsWay, CallTurn? turn)
     {
         _calls = calls;
         _caller = caller;
         _id = request.Id;
         _asks = WhatItAsks(request);
         _arrived = arrived;
-        _waited = waited;
+        _onItsWay = onItsWay;
         _turn = turn;
         _work = CancellationTokenSource.CreateLinkedTokenSource(calls.Ending);
         Work = _work.Token;
@@ -228,7 +228,7 @@ internal sealed class CallInHand
     }
 
     /// <summary>How long ago the call reached the relay.</summary>
-    public TimeSpan SinceItCame() => _waited + _calls.Time.GetElapsedTime(_arrived);
+    public TimeSpan SinceItCame() => _onItsWay + _calls.Time.GetElapsedTime(_arrived);
 
     /// <summary>Ties the call to the session it drives, whose countdown it holds while somebody can still want it.</summary>
     public void Drives(LiveSession.DrivingScope driving)

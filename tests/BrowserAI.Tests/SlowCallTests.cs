@@ -664,6 +664,9 @@ internal sealed partial class SlowCallTests
         await using var rig = await SlowRig.StartAsync();
         using var relay = await rig.Background.ConnectARelayAsync();
 
+        // The clock counts from zero, and a call cannot have come before that.
+        rig.Clock.Advance(RelayConstants.AnswerWithin);
+
         var destroyed = await rig.OpenAsync(relay, "destroyed");
         var stays = await rig.OpenAsync(relay, "stays");
         var gone = await lookedAtAsync("destroyed");
@@ -691,7 +694,7 @@ internal sealed partial class SlowCallTests
 
                 var id = $"{name}-{look}";
 
-                await relay.SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "browserai/waited", ["params"] = new JsonObject { ["requestId"] = id, ["milliseconds"] = 45_000 } }.ToJsonString());
+                await relay.SendAsync(rig.ReachedTheRelay(id, ago: RelayConstants.AnswerWithin));
                 await relay.SendAsync(Request(id, new JsonObject
                 {
                     ["name"] = SessionToolSurface.CatchUp,
@@ -1215,29 +1218,34 @@ internal sealed partial class SlowCallTests
     }
 
     /// <summary>
-    /// The 45 seconds count from the moment the request reached the relay, so the time that the relay held a call
-    /// comes off that call's bound and no other's. An unknown message cannot come from a real relay, because a
+    /// The 45 seconds count from the moment the request reached the relay, so all the time that went by before the call was
+    /// taken up comes off that call's bound and no other's: what the relay held it for, and what it then waited for a
+    /// background that is slow to read. An unknown message cannot come from a real relay, because a
     /// relay of another build is refused at its greeting; see
     /// <see cref="BackgroundServerTests.EachRefusalCarriesItsSentenceAndItsKindAndNoRefusedRelayIsAdmitted"/>.
     /// </summary>
     [Test]
-    public async Task TheTimeACallHadWaitedInTheRelayComesOffItsBoundAndAnUnknownMessageIsDropped()
+    public async Task TheTimeACallWasOnItsWayComesOffItsBoundAndAnUnknownMessageIsDropped()
     {
         await using var rig = await SlowRig.StartAsync();
         using var relay = await rig.Background.ConnectARelayAsync();
 
         var directory = await rig.OpenAsync(relay, "waited");
 
-        await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/waited","params":{"requestId":"held","milliseconds":30000}}""");
+        rig.Clock.Advance(TimeSpan.FromSeconds(20));
+
+        // Twenty seconds in the relay, and ten more before the background comes to it.
+        await relay.SendAsync(rig.ReachedTheRelay("held", ago: TimeSpan.FromSeconds(20)));
+        _ = await relay.PingAsync();
+        rig.Clock.Advance(TimeSpan.FromSeconds(10));
         await rig.SendSlowAsync(relay, "held", directory, Navigate);
 
-        // Another call beside it, which the relay did not hold, behind a message that no build has and behind notices
-        // that hold no whole number of milliseconds.
-        await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/of-another-build","params":{"requestId":"passed-on","milliseconds":30000}}""");
+        // Another call beside it, behind a message that no build has and behind notices that hold no moment.
+        await relay.SendAsync("""{"jsonrpc":"2.0","method":"browserai/of-another-build","params":{"requestId":"passed-on","at":0}}""");
 
-        foreach (var odd in new[] { "\"30000\"", "30000.5", "-30000", "[30000]", "99999999999999999999" })
+        foreach (var odd in new[] { "\"0\"", "0.5", "-1", "[0]", "99999999999999999999" })
         {
-            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"browserai/waited\",\"params\":{\"requestId\":\"passed-on\",\"milliseconds\":" + odd + "}}");
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"browserai/arrived\",\"params\":{\"requestId\":\"passed-on\",\"at\":" + odd + "}}");
         }
 
         await rig.SendSlowAsync(relay, "passed-on", directory, Snapshot);
@@ -1247,7 +1255,7 @@ internal sealed partial class SlowCallTests
         var (held, _) = await relay.AnswerToAsync("held");
 
         await Assert.That((int?)JsonNode.Parse(held.ToolText)!["runningSeconds"]).IsEqualTo(45);
-        await Assert.That(await FramesBeforeABarrierAsync(relay)).IsEmpty().Because("the call the relay did not hold was answered on the other's time");
+        await Assert.That(await FramesBeforeABarrierAsync(relay)).IsEmpty().Because("a call with no moment that can be read was answered on the other's time");
 
         rig.Clock.Advance(TimeSpan.FromSeconds(30));
 
@@ -1778,6 +1786,14 @@ internal sealed partial class SlowCallTests
                 ? throw new InvalidOperationException($"The arm could not open '{directory}': {opened.ToolText}")
                 : directory;
         }
+
+        /// <summary>What a relay says right before a call: when it had come, so long ago.</summary>
+        public string ReachedTheRelay(string id, TimeSpan ago) => new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["method"] = "browserai/arrived",
+            ["params"] = new JsonObject { ["requestId"] = id, ["at"] = (Clock.AwakeTimestamp() - ago.Ticks) / TimeSpan.TicksPerMillisecond },
+        }.ToJsonString();
 
         /// <summary>Makes a call and waits until the session's browser server has it.</summary>
         public async Task SendSlowAsync(BackgroundPipeClient relay, string id, string directory, string tool)

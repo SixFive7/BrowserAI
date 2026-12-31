@@ -869,10 +869,10 @@ internal sealed class BackgroundServerTests
         var greeted = rig.Clock.GetUtcNow() + RelayConstants.IdleCountdown;
         using var relay = await rig.ConnectARelayAsync(greeted);
 
-        foreach (var milliseconds in new[] { "\"30000\"", "1.5", "0", "-1", "null", "[1]", "99999999999999999999", "9223372036854775807", "\"\\ud83d\"", "1,\"milliseconds\":2" })
+        foreach (var at in new[] { "\"30000\"", "1.5", "0", "-1", "null", "[1]", "99999999999999999999", "9223372036854775807", "\"\\ud83d\"", "1,\"at\":2" })
         {
-            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"" + RelayProtocol.Waited + "\",\"params\":{\"requestId\":\"held\",\"milliseconds\":" + milliseconds + "}}");
-            await Assert.That((await relay.PingAsync()).Result).IsNotNull().Because(milliseconds);
+            await relay.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"" + RelayProtocol.Arrived + "\",\"params\":{\"requestId\":\"held\",\"at\":" + at + "}}");
+            await Assert.That((await relay.PingAsync()).Result).IsNotNull().Because(at);
         }
 
         foreach (var idleAt in new[] { "7", "null", "\"no time\"", "\"\\ud83d\"", "[1]", "\"" + RelayWire.Instant(greeted.AddHours(1)) + "\",\"idleAt\":7" })

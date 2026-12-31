@@ -3,6 +3,7 @@
 
 using System.Security.Cryptography;
 using BrowserAI.Relay;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -42,17 +43,24 @@ internal sealed class SlowCalls : IAsyncDisposable
     private readonly HashSet<CallInHand> _running = [];
     private readonly CancellationTokenSource _ending = new();
     private readonly SessionManager _sessions;
+    private readonly AwakeClock _awake;
     private readonly ILogger _logger;
     private int _waiting;
     private int _disposed;
 
-    public SlowCalls(SessionManager sessions, TimeProvider clock, ILogger logger)
+    /// <param name="sessions">The sessions the calls are about.</param>
+    /// <param name="clock">The clock every limit here runs on.</param>
+    /// <param name="awake">The clock on which a relay says when a call reached it.</param>
+    /// <param name="logger">The background's log.</param>
+    public SlowCalls(SessionManager sessions, TimeProvider clock, AwakeClock awake, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(awake);
         ArgumentNullException.ThrowIfNull(logger);
 
         _sessions = sessions;
+        _awake = awake;
         _logger = logger;
         Time = clock;
         Ending = _ending.Token;
@@ -127,7 +135,7 @@ internal sealed class SlowCalls : IAsyncDisposable
 
         var arrived = Time.GetTimestamp();
         var (came, first) = connection.TakeArrival(request);
-        var call = new CallInHand(this, connection, caller, request, arrived, came, connection.TakeWaited(request.Id), connection.TakeTurn(request.Id));
+        var call = new CallInHand(this, connection, caller, request, arrived, came, OnItsWay(connection.TakeReachedTheRelay(request.Id)), connection.TakeTurn(request.Id));
 
         if (first is not null)
         {
@@ -389,6 +397,16 @@ internal sealed class SlowCalls : IAsyncDisposable
 
         return ready.IsCompleted;
     }
+
+    /// <summary>
+    /// How long a call was on its way when its work here begins: in the relay, in the pipe and in this process. A busy PC
+    /// can hold it up for seconds in each of them, and its caller has been waiting all that time.
+    /// </summary>
+    /// <param name="reachedTheRelay">When it reached the relay, or <see langword="null"/> when no relay said so.</param>
+    private TimeSpan OnItsWay(long? reachedTheRelay) =>
+        reachedTheRelay is { } at
+            ? TimeSpan.FromMilliseconds(Math.Clamp((_awake.GetTimestamp() / TimeSpan.TicksPerMillisecond) - at, 0, int.MaxValue))
+            : TimeSpan.Zero;
 
     private Task BoundAsync(CallInHand call, CancellationToken cancellationToken)
     {
