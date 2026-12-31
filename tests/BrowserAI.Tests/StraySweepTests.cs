@@ -56,7 +56,14 @@ internal sealed partial class StraySweepTests
         var session = await NewSessionDirectoryAsync(scratch, "abandoned");
         var profile = Path.Combine(session, SessionLayout.ProfileFolderName);
         var lockFile = Path.Combine(session, SessionLayout.LockFileName);
+
+        // What a real profile keeps its sign-ins in lies in a folder of its own.
+        _ = Directory.CreateDirectory(Path.Combine(profile, "Default", "Network"));
+        await File.WriteAllTextAsync(Path.Combine(profile, "Local State"), "the state of the browser");
+        await File.WriteAllTextAsync(Path.Combine(profile, "Default", "Network", "Cookies"), "a saved sign-in");
+
         var before = await File.ReadAllBytesAsync(lockFile);
+        var profileBefore = await ContentsAsync(profile);
 
         var (pid, created) = await PublishAsync(scope, scratch, profile);
 
@@ -71,7 +78,23 @@ internal sealed partial class StraySweepTests
         // The profile stays exactly as it was found: nothing repairs it, nothing deletes it, and
         // the record that says what the session was for survives.
         await Assert.That(await File.ReadAllBytesAsync(lockFile)).IsEquivalentTo(before);
-        await Assert.That(Directory.Exists(profile)).IsTrue();
+        await Assert.That(await ContentsAsync(profile)).IsEqualTo(profileBefore);
+        await Assert.That((await SessionLock.ReadRecordAsync(SessionPath.For(session)))?.Purpose).IsEqualTo("session abandoned");
+    }
+
+    /// <summary>Every folder and file under a folder, with what each file holds, one line each.</summary>
+    private static async Task<string> ContentsAsync(string folder)
+    {
+        var lines = new List<string>();
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetRelativePath(folder, entry);
+
+            lines.Add(Directory.Exists(entry) ? $"{name}, a folder" : $"{name}: {await TestFiles.ReadSharedAsync(entry)}");
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     /// <summary>A live session's browser is never touched.</summary>
@@ -187,12 +210,19 @@ internal sealed partial class StraySweepTests
         var (pid, _) = await PublishAsync(scope, scratch, Path.Combine(session, SessionLayout.ProfileFolderName));
         using var held = await HeldAtItsEnd.AttachAsync(pid, scratch.Path);
 
+        var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
         var ending = held.IsEndingAsync();
+        var refusals = new GuardRefusals();
         var pass = SweepAsync();
 
         // A pass spares it when something else has the lock file open for an instant.
         while (await Task.WhenAny(pass, ending) == pass && (await pass).Terminated.Count is 0)
         {
+            var why = string.Join(" | ", (await pass).Spared.Where(entry => entry.ProcessId == pid).Select(static entry => entry.Why));
+
+            await Assert.That(why).IsEqualTo(refusedTheGuard);
+            await Assert.That(await refusals.AnotherPassAsync()).IsTrue().Because(refusals.Account);
+
             pass = SweepAsync();
         }
 
@@ -350,6 +380,9 @@ internal sealed partial class StraySweepTests
         // Opened the way the product does it, so the kernel's sharing rule is what is tested.
         var peer = new FileStream(held, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous);
 
+        // The files were just written, and a virus scanner that has one open counts as its holder.
+        await (await TestFiles.OpenAloneAsync(stale, FileAccess.Read)).DisposeAsync();
+
         try
         {
             var result = await new StraySweep([], index: null, NullLogger.Instance, profileLockImages: null, paths.RootAppDir).RunAsync(GatePatience);
@@ -372,6 +405,8 @@ internal sealed partial class StraySweepTests
         }
 
         // Only the open handle protected that marker.
+        await (await TestFiles.OpenAloneAsync(held, FileAccess.Read)).DisposeAsync();
+
         var second = await new StraySweep([], index: null, NullLogger.Instance, profileLockImages: null, paths.RootAppDir).RunAsync(GatePatience);
 
         await Assert.That(second.LiveMarkers!.Reclaimed).IsEqualTo(1);
@@ -420,6 +455,9 @@ internal sealed partial class StraySweepTests
             ServerRegistryResidueTests.PipeNobodyServes());
 
         var residue = new ServerRegistryResidue(registry, NullLogger.Instance);
+
+        // The file was just written, and a pass tries it once.
+        await (await TestFiles.OpenAloneAsync(gone, FileAccess.Read)).DisposeAsync();
 
         var result = await new StraySweep([], index: null, NullLogger.Instance, residue: residue).RunAsync(GatePatience);
 
@@ -688,7 +726,7 @@ internal sealed partial class StraySweepTests
         // looking at an empty index.
         foreach (var session in live)
         {
-            await index.RecordAsync(session);
+            await index.RecordUntilKnownAsync(session);
         }
 
         using var stop = new CancellationTokenSource();
@@ -710,9 +748,12 @@ internal sealed partial class StraySweepTests
             }
         });
 
-        while (Volatile.Read(ref passes) is 0)
+        await WaitUntilAsync(() => Volatile.Read(ref passes) is not 0 || writer.IsCompleted, "the writer never wrote every entry once");
+
+        if (writer.IsCompleted)
         {
-            await Task.Delay(5);
+            // It writes until it is stopped, so it failed, and this throws what it failed with.
+            await writer;
         }
 
         var sweeps = 0;
@@ -757,31 +798,44 @@ internal sealed partial class StraySweepTests
 
         var directory = await NewSessionDirectoryAsync(scratch, "flickering");
         var session = SessionPath.For(directory);
-        await index.RecordAsync(session);
+        await index.RecordUntilKnownAsync(session);
 
         // What an enumeration would read right before an `init` makes the directory again.
         await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(directory, TestDefaults.InProcessHang))).IsEmpty();
-        var stale = (await index.FollowAsync()).Single(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase));
+        var walk = await index.FollowAsync();
+        var stale = walk.Single(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase));
 
         await Assert.That(stale.State).IsEqualTo(SessionIndexEntryState.DirectoryMissing);
         await Assert.That(stale.IsRemovable).IsTrue();
 
-        // The `init` lands.
+        // The `init` lands, and has not written its entry yet.
         _ = await NewSessionDirectoryAsync(scratch, "flickering");
 
-        // Sweep asks this right before it deletes.
-        await Assert.That((await SessionIndex.ReFollowAsync(stale))?.IsRemovable).IsFalse();
-        await Assert.That((await index.SweepAsync()).Removed).IsEmpty();
+        // The rest of that sweep looks again right before it deletes.
+        var swept = await index.RemoveWhatLeadsNowhereAsync(walk);
+
+        await Assert.That(swept.Removed).IsEmpty();
+        await Assert.That(swept.Kept.Count).IsEqualTo(1);
         await Assert.That((await index.FollowAsync()).Any(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase))).IsTrue();
 
-        // A lost entry comes back with the next `init` or `resume`.
+        // The control: with the folder still gone, the same walk costs the entry. One that a virus scanner has open for a
+        // moment is the next try's.
         await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(directory, TestDefaults.InProcessHang))).IsEmpty();
 
-        // An entry that a virus scanner has open for a moment is the next sweep's.
-        await WaitUntilAsync(async () => (await index.SweepAsync()).Removed.Count is 1, "no sweep removed the entry of a folder that is gone");
+        var tries = 0;
 
+        await WaitUntilAsync(
+            async () =>
+            {
+                tries++;
+                return (await index.RemoveWhatLeadsNowhereAsync(walk)).Removed.Count is 1;
+            },
+            "no sweep removed the entry of a folder that is gone");
+        await OutputLine.SayAsync($"The entry of the folder that is gone was removed at try {tries.ToString(CultureInfo.InvariantCulture)}.");
+
+        // A lost entry comes back with the next `init` or `resume`.
         _ = await NewSessionDirectoryAsync(scratch, "flickering");
-        await index.RecordAsync(session);
+        await index.RecordUntilKnownAsync(session);
 
         await Assert.That((await index.FollowAsync()).Any(entry => string.Equals(entry.Key, session.IndexKey, StringComparison.OrdinalIgnoreCase))).IsTrue();
     }
@@ -834,7 +888,7 @@ internal sealed partial class StraySweepTests
             () => throw new FileNotFoundException("browsers.json is not there"),
             logger);
 
-        await WaitUntil(() => capturing.Records.Any(record => record.Level is LogLevel.Error));
+        await WaitUntilAsync(() => capturing.Records.Any(record => record.Level is LogLevel.Error), "no error was logged", Patience);
 
         var failure = capturing.Records.Single(record => record.Level is LogLevel.Error);
 
@@ -845,7 +899,7 @@ internal sealed partial class StraySweepTests
         var throwing = new ThrowingLogger();
         StraySweep.StartInBackground(() => Task.FromResult(new StraySweep([], index: null, throwing)), throwing);
 
-        await WaitUntil(() => throwing.Attempts >= 2);
+        await WaitUntilAsync(() => throwing.Attempts >= 2, "nothing was logged a second time", Patience);
 
         // Reaching this line is the assertion: an exception that escapes a background thread ends the
         // process.
@@ -869,7 +923,7 @@ internal sealed partial class StraySweepTests
         var (pid, created) = await PublishAsync(scope, scratch, profile);
 
         var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
-        Stopwatch? sinceTheFirstRefusal = null;
+        var refusals = new GuardRefusals();
         JsonNode census;
 
         // A pass spares the candidate when another program has the session's lock file open for a moment, so
@@ -897,10 +951,10 @@ internal sealed partial class StraySweepTests
             await Assert.That((int)census["candidates"]!).IsGreaterThanOrEqualTo(1);
         }
         while (census["spared"]!.AsArray().Any(entry => (int)entry!["pid"]! == pid && string.Equals((string?)entry["why"], refusedTheGuard, StringComparison.Ordinal))
-            && (sinceTheFirstRefusal ??= Stopwatch.StartNew()).Elapsed < RenameWindow.Budget);
+            && await refusals.AnotherPassAsync());
 
         // The last pass ended it.
-        await Assert.That((int)census["terminated"]!).IsGreaterThanOrEqualTo(1);
+        await Assert.That((int)census["terminated"]!).IsGreaterThanOrEqualTo(1).Because($"{refusals.Account} The last pass said: {census.ToJsonString()}");
         await WaitUntilGoneAsync(pid, created);
     }
 
@@ -1154,10 +1208,10 @@ internal sealed partial class StraySweepTests
         var (index, session) = await NewIndexedSessionAsync(scratch, "abandoned");
         var browser = await StartHoldingAsync(scope, scratch, firefox, session);
 
-        var swept = await SweepFirefoxAsync(firefox, index, browser, session);
+        var (swept, account) = await SweepFirefoxAsync(firefox, index, browser, session);
 
-        await Assert.That(swept.AttributedByProfileLock).IsEqualTo(1);
-        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser);
+        await Assert.That(swept.AttributedByProfileLock).IsEqualTo(1).Because(account);
+        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser).Because(account);
         await Assert.That(swept.Terminated.Single(entry => entry.ProcessId == browser).Directory).IsEqualTo(session);
     }
 
@@ -1184,9 +1238,9 @@ internal sealed partial class StraySweepTests
         var before = FilesIn(bystander);
         var browser = await StartHoldingAsync(scope, scratch, firefox, damaged);
 
-        var swept = await SweepFirefoxAsync(firefox, index, browser, damaged);
+        var (swept, account) = await SweepFirefoxAsync(firefox, index, browser, damaged);
 
-        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser);
+        await Assert.That(swept.Terminated.Select(entry => entry.ProcessId)).Contains(browser).Because(account);
         await Assert.That(FilesIn(bystander)).IsEquivalentTo(before);
     }
 
@@ -1198,7 +1252,7 @@ internal sealed partial class StraySweepTests
         var directory = await NewSessionDirectoryAsync(scratch, label);
         var index = new SessionIndex(new LocalAppDataPaths(Path.Combine(scratch.Path, "app")), NullLogger.Instance);
 
-        await index.RecordAsync(SessionPath.For(directory));
+        await index.RecordUntilKnownAsync(SessionPath.For(directory));
         _ = Directory.CreateDirectory(Path.Combine(directory, SessionLayout.ProfileFolderName));
 
         return (index, directory);
@@ -1223,26 +1277,21 @@ internal sealed partial class StraySweepTests
     /// Passes over the stand-in for a Firefox. One is made again only while the session's lock file is what spared it,
     /// because any program that passes through that file makes one pass do so.
     /// </summary>
-    /// <remarks>Bounded by <see cref="RenameWindow.Budget"/>, as <see cref="TheSecondHalfAsync"/> is.</remarks>
-    private static async Task<StraySweepResult> SweepFirefoxAsync(string firefox, SessionIndex index, int browser, string session)
+    /// <remarks>Bounded as <see cref="TheSecondHalfAsync"/> is, by <see cref="GuardRefusals"/>.</remarks>
+    private static async Task<(StraySweepResult Swept, string Account)> SweepFirefoxAsync(string firefox, SessionIndex index, int browser, string session)
     {
         var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session));
-        Stopwatch? sinceTheFirstRefusal = null;
-        var pause = SessionTimes.RenameRetryFirstDelayMilliseconds;
+        var refusals = new GuardRefusals();
 
         while (true)
         {
             var swept = await new StraySweep([firefox], index, NullLogger.Instance, [firefox]).RunAsync(GatePatience);
 
-            // Counted from the first refusal, because a pass can wait long for the machine-wide gate.
             if (!swept.Spared.Any(entry => entry.ProcessId == browser && string.Equals(entry.Why, refusedTheGuard, StringComparison.Ordinal))
-                || (sinceTheFirstRefusal ??= Stopwatch.StartNew()).Elapsed >= RenameWindow.Budget)
+                || !await refusals.AnotherPassAsync())
             {
-                return swept;
+                return (swept, $"{refusals.Account} The last pass: {swept.Summary}, and it spared {string.Join(" | ", swept.Spared)}");
             }
-
-            await Task.Delay(pause);
-            pause *= 2;
         }
     }
 
@@ -1360,18 +1409,11 @@ internal sealed partial class StraySweepTests
 
         var composed = Path.Combine(link, "browsers", leaf, "chrome-win64", "chrome.exe");
         var process = await scope.LaunchAsync(composed, real);
-        var waited = Stopwatch.StartNew();
 
-        while (BrowserProcesses.RunningFrom(real).All(entry => entry.ProcessId != process.Id))
-        {
-            if (waited.Elapsed > TestDefaults.ProcessHang)
-            {
-                throw new InvalidOperationException(
-                    $"The process launched from '{composed}' (pid {process.Id}) was never visible under '{real}' after {waited.Elapsed.TotalSeconds:F1} s, so this test would be asserting against an empty answer.");
-            }
-
-            await Task.Delay(25);
-        }
+        await WaitUntilAsync(
+            () => BrowserProcesses.RunningFrom(real).Any(entry => entry.ProcessId == process.Id),
+            $"the process launched from '{composed}' (pid {process.Id}) was never visible under '{real}', so this test would be asserting against an empty answer",
+            Patience);
 
         return new PlantedThroughJunction(process, image, composed);
     }
@@ -1523,35 +1565,8 @@ internal sealed partial class StraySweepTests
         }
     }
 
-    private static async Task WaitUntilGoneAsync(int processId, long created)
-    {
-        var deadline = DateTime.UtcNow + Patience;
-
-        while (ProcessIdentity.IsAlive(processId, created))
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new TimeoutException($"Process {processId} was still alive {Patience} after it should have gone.");
-            }
-
-            await Task.Delay(25);
-        }
-    }
-
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + Patience;
-
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new TimeoutException($"The condition was never met within {Patience}.");
-            }
-
-            await Task.Delay(10);
-        }
-    }
+    private static Task WaitUntilGoneAsync(int processId, long created) =>
+        WaitUntilAsync(() => !ProcessIdentity.IsAlive(processId, created), $"process {processId} was still alive after it should have gone", Patience);
 
     private sealed record Attribution(IReadOnlyList<int> Candidates, string Attributed, int WindowOwner);
 

@@ -171,6 +171,17 @@ internal sealed class SessionIndex
         // This runs over every session of the machine, and opening a store for reading leaves a -shm and a -wal file
         // beside it. So the sweep looks at the lock and the files, and never opens a store.
         var followed = await WalkAsync(under: null, SessionIndexDepth.Guard).ConfigureAwait(false);
+
+        return await RemoveWhatLeadsNowhereAsync(followed).ConfigureAwait(false);
+    }
+
+    /// <summary>The second half of <see cref="SweepAsync"/>, after its walk. Separate, so that a test can bring a folder back between the two.</summary>
+    /// <param name="followed">What the walk found.</param>
+    /// <returns>What was removed, and what was kept.</returns>
+    internal async Task<SessionIndexSweep> RemoveWhatLeadsNowhereAsync(IReadOnlyList<SessionIndexEntry> followed)
+    {
+        ArgumentNullException.ThrowIfNull(followed);
+
         var removed = new List<SessionIndexEntry>();
         var kept = new List<SessionIndexEntry>();
 

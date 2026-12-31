@@ -49,13 +49,13 @@ internal sealed class SessionIndexTests
         // init takes the directory for the first time.
         var first = await SessionLock.TryAcquireAsync(path, Request("the first"), NullLogger.Instance);
         await Assert.That(first.Outcome).IsEqualTo(SessionLockOutcome.Acquired);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await first.Acquired!.DisposeAsync();
 
         // resume writes the entry again, which is why a lost one heals.
         var second = await SessionLock.TryAcquireAsync(path, Request("the second"), NullLogger.Instance);
         await Assert.That(second.Outcome).IsEqualTo(SessionLockOutcome.Reclaimed);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await second.Acquired!.DisposeAsync();
 
         var entries = Directory.GetFiles(index.Root);
@@ -76,7 +76,7 @@ internal sealed class SessionIndexTests
         await Assert.That((await index.FollowAsync()).Count).IsEqualTo(0);
 
         var third = await SessionLock.TryAcquireAsync(path, Request("the third"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await third.Acquired!.DisposeAsync();
 
         await Assert.That(Directory.GetFiles(index.Root).Length).IsEqualTo(1);
@@ -90,7 +90,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, "session");
 
         var lease = await SessionLock.TryAcquireAsync(path, Request("about to be deleted"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         await Assert.That((await index.FollowAsync())[0].State).IsEqualTo(SessionIndexEntryState.Session);
@@ -122,7 +122,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, Path.Combine("above", "session"));
 
         var lease = await SessionLock.TryAcquireAsync(path, Request("still there"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         // Both, because whoever may list a folder may read the attributes of what is in it.
@@ -157,7 +157,7 @@ internal sealed class SessionIndexTests
         using var scratch = await ScratchDirectory.CreateAsync("index-written-again");
         var (index, path) = NewIndex(scratch, "session");
 
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(path.FullPath, TestDefaults.InProcessHang))).IsEmpty();
 
         var entry = (await index.FollowAsync()).Single();
@@ -167,7 +167,7 @@ internal sealed class SessionIndexTests
 
         // The init's own write, a clock tick later at the least.
         SessionFolders.Create(path);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         File.SetLastWriteTimeUtc(entry.EntryFile, written.AddTicks(1));
 
         await Assert.That(await SessionIndex.RemoveAsync(entry, written)).IsFalse();
@@ -186,19 +186,21 @@ internal sealed class SessionIndexTests
     [Test]
     public async Task RecordsThatCannotBeReadShareOneWaitBetweenThem()
     {
+        const int Records = 8;
+
         using var scratch = await ScratchDirectory.CreateAsync("index-shared-wait");
         var index = NewIndex(scratch);
         var kept = new List<SqliteDatabase>();
 
         try
         {
-            foreach (var name in new[] { "one", "two", "three" })
+            foreach (var name in Enumerable.Range(1, Records).Select(static number => $"held-{number.ToString(CultureInfo.InvariantCulture)}"))
             {
                 var path = SessionPath.For(Path.Combine(scratch.Path, name));
 
                 SessionFolders.Create(path);
                 await (await SessionLock.TryAcquireAsync(path, Request(name), NullLogger.Instance)).Acquired!.DisposeAsync();
-                await index.RecordAsync(path);
+                await index.RecordUntilKnownAsync(path);
 
                 // Another connection has the whole file, which SQLite answers with "database is locked".
                 var whole = SqliteDatabase.OpenForWriting(path.DataFile);
@@ -208,14 +210,25 @@ internal sealed class SessionIndexTests
                 whole.Execute("BEGIN IMMEDIATE; INSERT INTO statements VALUES ('purpose', '2026-12-29T10:00:00.0000000Z', 'whoever has the file'); COMMIT;");
             }
 
-            var clock = Stopwatch.StartNew();
-            var followed = await index.FollowAsync();
+            // With a wait for each record no walk can end before all those waits together are over, and half of them is far
+            // from that. So one walk that ends within it shows the shared wait. A PC that needs longer for the rest of a walk
+            // walks again, and says so.
+            var ofEach = SessionTimes.IndexRecordPatience * Records / 2;
+            var took = await WalkOverHeldRecordsAsync(index, Records);
 
-            await Assert.That(string.Join(", ", followed.Select(static entry => entry.State))).IsEqualTo(
-                $"{SessionIndexEntryState.LockUnreadable}, {SessionIndexEntryState.LockUnreadable}, {SessionIndexEntryState.LockUnreadable}");
+            await WaitUntilAsync(
+                async () =>
+                {
+                    if (took < ofEach)
+                    {
+                        return true;
+                    }
 
-            // Less than what one of them may take when somebody asks for it by name.
-            await Assert.That(clock.Elapsed).IsLessThan(SessionTimes.RenameBudget);
+                    Harness.Patience.AskedAgain("a walk over the index in which no record can be read", ofEach);
+                    took = await WalkOverHeldRecordsAsync(index, Records);
+                    return took < ofEach;
+                },
+                $"no walk over {Records.ToString(CultureInfo.InvariantCulture)} records that cannot be read ended before {ofEach.TotalSeconds.ToString(CultureInfo.InvariantCulture)} s, so each record has a wait of its own");
         }
         finally
         {
@@ -224,6 +237,19 @@ internal sealed class SessionIndexTests
 
         // The control: they are ordinary sessions once the files are free.
         await Assert.That((await index.FollowAsync()).All(static entry => entry.State is SessionIndexEntryState.Session)).IsTrue();
+    }
+
+    /// <summary>Follows an index whose records are all held, and says how long that took.</summary>
+    private static async Task<TimeSpan> WalkOverHeldRecordsAsync(SessionIndex index, int records)
+    {
+        var walk = Stopwatch.StartNew();
+        var followed = await index.FollowAsync();
+        var took = walk.Elapsed;
+
+        await Assert.That(string.Join(", ", followed.Select(static entry => entry.State)))
+            .IsEqualTo(string.Join(", ", Enumerable.Repeat(SessionIndexEntryState.LockUnreadable, records)));
+
+        return took;
     }
 
     /// <summary>
@@ -244,7 +270,7 @@ internal sealed class SessionIndexTests
         // Spelled through the mount point, as Windows spells a path on such a volume.
         var path = SessionPath.For(Path.Combine(mounted, "sessions", "research"));
 
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await Assert.That((await index.FollowAsync()).Single().State).IsEqualTo(SessionIndexEntryState.NotASession);
 
         Directory.Move(volume, $"{volume}-unplugged");
@@ -270,7 +296,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, "session");
 
         var lease = await SessionLock.TryAcquireAsync(path, Request("about to be destroyed"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         // The folder stays and its two files go.
@@ -303,7 +329,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, "session");
 
         var lease = await SessionLock.TryAcquireAsync(path, Request("rewriting its own record"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         // What that instant leaves on disk, composed here and not raced for: neither file, and the temp
@@ -354,7 +380,7 @@ internal sealed class SessionIndexTests
 
         var before = await ManifestAsync(profile);
         var path = SessionPath.For(profile);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
 
         // Followed, and found not to be ours.
         var followed = await index.FollowAsync();
@@ -469,7 +495,7 @@ internal sealed class SessionIndexTests
                 SessionFolders.Create(path);
             }
 
-            await index.RecordAsync(path);
+            await index.RecordUntilKnownAsync(path);
         }
 
         var open = await SessionLock.TryAcquireAsync(held, Request("is open"), NullLogger.Instance);
@@ -529,7 +555,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, "session");
 
         var lease = await SessionLock.TryAcquireAsync(path, Request("about to be corrupted"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         var original = await File.ReadAllBytesAsync(path.DataFile);
@@ -568,7 +594,7 @@ internal sealed class SessionIndexTests
 
         var absent = FirstUnmountedDriveLetter();
         var path = SessionPath.For($@"{absent}:\browserai\sessions\research");
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
 
         var followed = await index.FollowAsync();
 
@@ -664,7 +690,7 @@ internal sealed class SessionIndexTests
         var (index, path) = NewIndex(scratch, "session");
 
         var lease = await SessionLock.TryAcquireAsync(path, Request("littered"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         var abandoned = Path.Combine(index.Root, $"{path.IndexKey}.new-{Guid.NewGuid():N}");
@@ -747,7 +773,7 @@ internal sealed class SessionIndexTests
         var index = new SessionIndex(paths, NullLogger.Instance);
         var session = SessionPath.For(Directory.CreateDirectory(Path.Combine(scratch.Path, "short-lived")).FullName);
 
-        await index.RecordAsync(session);
+        await index.RecordUntilKnownAsync(session);
 
         var listed = (await index.FollowAsync()).Single();
 
@@ -832,7 +858,7 @@ internal sealed class SessionIndexTests
             SessionFolders.Create(session);
 
             var lease = await SessionLock.TryAcquireAsync(session, Request($"the session called {name}"), NullLogger.Instance);
-            await index.RecordAsync(session);
+            await index.RecordUntilKnownAsync(session);
             await lease.Acquired!.DisposeAsync();
         }
 
@@ -884,7 +910,7 @@ internal sealed class SessionIndexTests
         foreach (var session in new[] { mine, stranger })
         {
             var lease = await SessionLock.TryAcquireAsync(session, Request("a session somebody else's tree holds"), NullLogger.Instance);
-            await index.RecordAsync(session);
+            await index.RecordUntilKnownAsync(session);
             await lease.Acquired!.DisposeAsync();
         }
 
@@ -932,7 +958,7 @@ internal sealed class SessionIndexTests
 
         // Closed the way a process that has exited leaves it: no -wal and no -shm.
         var lease = await SessionLock.TryAcquireAsync(path, Request("a session the sweep only passes over"), NullLogger.Instance);
-        await index.RecordAsync(path);
+        await index.RecordUntilKnownAsync(path);
         await lease.Acquired!.DisposeAsync();
 
         var afterClose = Directory.GetFiles(path.FullPath).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
@@ -1043,18 +1069,10 @@ internal sealed class SessionIndexTests
     private static async Task WaitForAllAsync(IEnumerable<string> paths)
     {
         var wanted = paths.ToList();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        while (clock.Elapsed < Patience && wanted.Exists(path => !File.Exists(path)))
+        if (!await WaitForAsync(() => wanted.TrueForAll(File.Exists), Patience))
         {
-            await Task.Delay(10);
-        }
-
-        var missing = wanted.Where(path => !File.Exists(path)).ToList();
-
-        if (missing.Count is not 0)
-        {
-            throw new TimeoutException($"{missing.Count} of {wanted.Count} writers never reported ready within {Patience}.");
+            throw new TimeoutException($"{wanted.Count(static path => !File.Exists(path))} of {wanted.Count} writers never reported ready within {Patience}.");
         }
     }
 }

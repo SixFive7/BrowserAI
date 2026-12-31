@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using BrowserAI.Interop;
@@ -173,6 +172,44 @@ internal sealed partial class StraySweepTests
         await Assert.That(second.Account).Contains($"pid {id} alive after the pass: no");
     }
 
+    /// <remarks>
+    /// On a busy PC one pass can take longer than the whole limit. The limit counts from the first refusal, so another
+    /// pass follows that one all the same.
+    /// </remarks>
+    [Test]
+    public async Task APassThatTookLongerThanTheWholeLimitIsStillFollowedByAnother()
+    {
+        var clock = new ManualClock();
+        var session = Path.Combine(await ScratchRoot.PathAsync(), "a-session-nobody-made");
+        var pid = Environment.ProcessId;
+        var spared = new StraySpared(pid, session, SessionLock.GuardOpenInAModeTheSweepCannotShare(SessionPath.For(session)));
+        var ended = new StrayTermination(pid, "an image", session);
+        var passes = 0;
+
+        var second = await TheSecondHalfAsync(
+            pid,
+            ProcessIdentity.CreationTimeOf(pid),
+            session,
+            clock: clock,
+            sweep: () =>
+            {
+                passes++;
+                clock.Advance(GuardRefusals.Limit + TimeSpan.FromSeconds(1));
+
+                return Task.FromResult(new StraySweepResult
+                {
+                    Outcome = StraySweepOutcome.Ran,
+                    Elapsed = TimeSpan.Zero,
+                    Spared = passes is 1 ? [spared] : [],
+                    Terminated = passes is 1 ? [] : [ended],
+                });
+            });
+
+        await Assert.That(second.Passes).IsEqualTo(2).Because(second.Account);
+        await Assert.That(second.LastPass.Terminated).Contains(ended);
+        await Assert.That(second.Refusals.Count).IsEqualTo(1);
+    }
+
     /// <summary>Holds the session, sweeps and sees the probe spared, and lets the session go.</summary>
     private static async Task<(string Session, int ProcessId, long Created)> HeldThenLetGoAsync(ScratchDirectory scratch, JobObjectScope scope)
     {
@@ -205,47 +242,47 @@ internal sealed partial class StraySweepTests
     /// that spared the probe is the guard's sharing violation.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Bounded by <see cref="RenameWindow.Budget"/>, the product's own limit for a handle passing
-    /// through this file. The bound counts the passes and the pauses, and not the account of each
-    /// refusal: the Restart Manager walks every handle on the machine, which can take many seconds,
-    /// so a bound that counted it would end a test before the handle it planted had gone. For the same reason the
-    /// bound begins when a test has let its own handle go: on a busy PC one pass before that can take longer than the
-    /// whole bound, and no pass would be left to end the probe.
-    /// </para>
-    /// <para>
-    /// The pause doubles after every refusal and has no ceiling. A handle that never lets go then
-    /// meets at most fourteen passes, and not hundreds, each of which writes a warning in the
-    /// shared process log and asks the Restart Manager again.
-    /// </para>
+    /// Bounded by <see cref="GuardRefusals"/>, whose limit begins when a test has let its own handle go: a pass that
+    /// meets that handle says nothing about the wait.
     /// </remarks>
+    /// <param name="pid">The probe.</param>
+    /// <param name="created">When it started.</param>
+    /// <param name="session">The session's folder.</param>
+    /// <param name="letsGoAfter">Asked after each refusal, with their number, until it has let the test's own handle go.</param>
+    /// <param name="clock">What the limit is counted on, or <see langword="null"/> for the PC's clock.</param>
+    /// <param name="sweep">One pass, or <see langword="null"/> for a real one.</param>
+    /// <param name="arm">The test, for the process log.</param>
     private static async Task<SecondHalf> TheSecondHalfAsync(
         int pid,
         long created,
         string session,
         Func<int, Task<bool>>? letsGoAfter = null,
+        TimeProvider? clock = null,
+        Func<Task<StraySweepResult>>? sweep = null,
         [CallerMemberName] string arm = "")
     {
+        if (letsGoAfter is not null || sweep is not null)
+        {
+            // The refusals are the test's own, and say nothing about the PC.
+            _ = Harness.Patience.KeepApart();
+        }
+
         var location = SessionPath.For(session);
         var refusedTheGuard = SessionLock.GuardOpenInAModeTheSweepCannotShare(location);
         var refusals = new List<string>();
-        var looking = Stopwatch.StartNew();
-        var pause = SessionTimes.RenameRetryFirstDelayMilliseconds;
+        var waitedOut = new GuardRefusals(clock);
         var passes = 0;
         var itsOwnHandleIsThere = letsGoAfter is not null;
 
         while (true)
         {
-            var pass = await SweepAsync();
+            var pass = await (sweep?.Invoke() ?? SweepAsync());
             passes++;
 
             if (pass.Terminated.Any(entry => entry.ProcessId == pid))
             {
                 return new SecondHalf(pass, passes, refusals, "the pass ended it");
             }
-
-            // Making the account is not part of the wait: see the remarks.
-            looking.Stop();
 
             var (account, holders) = WhatThePassDidAbout(pass, pid, created, session);
 
@@ -256,26 +293,72 @@ internal sealed partial class StraySweepTests
             }
 
             refusals.Add(account);
-            AnnounceTheRefusal(location.LockFile, passes, arm, pid, why, holders);
+
+            // A pass that a test made up has no place in the log of this PC.
+            if (sweep is null)
+            {
+                AnnounceTheRefusal(location.LockFile, passes, arm, pid, why, holders);
+            }
 
             if (itsOwnHandleIsThere && await letsGoAfter!(refusals.Count))
             {
                 itsOwnHandleIsThere = false;
-                looking.Reset();
+                waitedOut = new GuardRefusals(clock);
             }
 
-            if (!itsOwnHandleIsThere && looking.Elapsed >= RenameWindow.Budget)
+            if (!await waitedOut.AnotherPassAsync() && !itsOwnHandleIsThere)
             {
-                return new SecondHalf(
-                    pass,
-                    passes,
-                    refusals,
-                    $"{account}{Environment.NewLine}the guard's refusal outlasted RenameWindow.Budget, {RenameWindow.Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture)} s of passes and pauses, over {passes.ToString(CultureInfo.InvariantCulture)} passes");
+                return new SecondHalf(pass, passes, refusals, $"{account}{Environment.NewLine}{waitedOut.Account}");
+            }
+        }
+    }
+
+    /// <summary>Counts the passes that a session's lock file spared the probe in, and says whether another one follows.</summary>
+    /// <remarks>
+    /// <para>
+    /// Any program that passes through the file refuses one pass, and a virus scanner on a busy PC refuses more. So the
+    /// limit is the one that finds a hang. It counts from the first refusal, because a pass can wait long for the
+    /// machine-wide gate, and one that took longer than the whole limit is followed by another all the same.
+    /// </para>
+    /// <para>
+    /// The pause doubles after every refusal and has no ceiling. A handle that never lets go then meets at most
+    /// seventeen passes, and not thousands. Each refusal is a line in the test's output, so a pass that had to be made
+    /// again is seen in a green run too.
+    /// </para>
+    /// </remarks>
+    /// <param name="clock">What the limit is counted on, or <see langword="null"/> for the PC's clock.</param>
+    private sealed class GuardRefusals(TimeProvider? clock = null)
+    {
+        private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+        private long? _first;
+        private int _count;
+        private int _pause = SessionTimes.RenameRetryFirstDelayMilliseconds;
+
+        /// <summary>How long a refusal may go on after the first one.</summary>
+        public static TimeSpan Limit => TestDefaults.InProcessHang;
+
+        /// <summary>What was waited out, as a sentence for a failure.</summary>
+        public string Account => _first is { } first
+            ? $"The session's lock file was open elsewhere in {_count.ToString(CultureInfo.InvariantCulture)} passes, the last one {_clock.GetElapsedTime(first).TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)} s after the first."
+            : "No pass met the session's lock file open elsewhere.";
+
+        /// <summary>Counts one refusal and pauses. It says no when the refusal has gone on for the whole limit.</summary>
+        public async Task<bool> AnotherPassAsync()
+        {
+            _first ??= _clock.GetTimestamp();
+            _count++;
+
+            await OutputLine.SayAsync(Account);
+
+            if (_clock.GetElapsedTime(_first.Value) >= Limit)
+            {
+                return false;
             }
 
-            looking.Start();
-            await Task.Delay(pause);
-            pause *= 2;
+            Harness.Patience.AskedAgain("a sweep, because a session's lock file was open elsewhere", "one pass");
+            await Task.Delay(_pause);
+            _pause *= 2;
+            return true;
         }
     }
 
