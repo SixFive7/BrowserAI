@@ -134,14 +134,27 @@ internal sealed partial class InstallerGuardTests
         var from = (await MovedSession.LayDownAsync(Path.Combine(scratch.Path, "mine"))).Folder;
         var to = Path.Combine(directory, "Mine");
         var download = Download();
+        var refused = "nothing asked for the browser";
+
+        // The move has as many tries as the installer has, and those can be over in a moment.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(from);
 
         await using var proxy = SitesBehindAProxy(certificate, (_, _) =>
         {
             // The first time that the installer asks. A move that something stops for a moment is made at the next try.
             if (Directory.Exists(from))
             {
-                _ = Directory.CreateDirectory(directory);
-                Directory.Move(from, to);
+                try
+                {
+                    _ = Directory.CreateDirectory(directory);
+                    Directory.Move(from, to);
+                }
+                catch (Exception held) when (held is IOException or UnauthorizedAccessException)
+                {
+                    // It ends this answer, and the installer asks again.
+                    refused = held.Message;
+                    throw;
+                }
             }
 
             return succeeds ? download : [.. "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8];
@@ -150,6 +163,7 @@ internal sealed partial class InstallerGuardTests
         var status = await InstallAsync(root, proxy.Address);
 
         await Assert.That(status.State).IsEqualTo(succeeds ? ProvisioningState.Installed : ProvisioningState.Failed).Because(status.Detail);
+        await Assert.That(Directory.Exists(from)).IsFalse().Because($"the control: the session was never moved in ({refused})");
         await Assert.That(File.Exists(Path.Combine(to, SessionLayout.DataFileName))).IsTrue();
         await Assert.That(File.Exists(Path.Combine(to, SessionLayout.ProfileFolderName, "Default", "Login Data"))).IsTrue();
         await Assert.That(File.Exists(Path.Combine(directory, "chrome-win64", "chrome.exe"))).IsEqualTo(succeeds);
@@ -185,12 +199,11 @@ internal sealed partial class InstallerGuardTests
             return download;
         });
 
-        // The last moment before the installer starts. All of it is on this PC, so an installer that writes nothing hangs.
+        // The last moment before the installer starts.
         var status = await InstallAsync(
             root,
             proxy.Address,
-            () => File.Delete(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker)),
-            new ProvisioningTimers { StallCap = TimeSpan.FromMinutes(1) });
+            () => File.Delete(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker)));
 
         await Assert.That(File.Exists(resource)).IsTrue().Because(status.Detail);
         await Assert.That(asked.Where(static line => line.Contains("chrome", StringComparison.Ordinal))).IsEmpty();
@@ -279,14 +292,13 @@ internal sealed partial class InstallerGuardTests
     /// <param name="root">The browsers folder.</param>
     /// <param name="proxy">The proxy that Windows names.</param>
     /// <param name="meanwhile">What happens while Windows is asked, just before the installer starts.</param>
-    /// <param name="timers">The limits, or <see langword="null"/> for the product's own.</param>
-    private static async Task<ProvisioningStatus> InstallAsync(string root, Uri proxy, Action? meanwhile = null, ProvisioningTimers? timers = null)
+    private static async Task<ProvisioningStatus> InstallAsync(string root, Uri proxy, Action? meanwhile = null)
     {
         await SuiteEnvironment.RequireRepositoryPayloadAsync();
 
         using var without = EnvironmentScope.WithoutProxies();
         using var log = LoggerFactory.Create(builder => _ = builder.AddProvider(new TUnitLoggerProvider()));
-        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log, timers)
+        using var provisioner = new BrowserProvisioner(RepositoryPayload.Layout, root, log)
         {
             StartInstaller = async (browser, browsers) =>
             {

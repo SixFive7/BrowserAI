@@ -131,6 +131,9 @@ internal sealed class UpdateTests
                 fault = failure.Message;
             }
 
+            // A feed that answers only at a second try is green, and the output says so.
+            await TestContext.Current!.OutputWriter.WriteLineAsync($"asked the feed again: {fault}");
+
             // The wait looks up to fifty times a second, which is too often for somebody else's server.
             await Task.Delay(TimeSpan.FromSeconds(1));
             return false;

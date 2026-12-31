@@ -68,6 +68,7 @@ internal sealed class ReinstallBrowserTests
         _ = Directory.CreateDirectory(sessions.ChromiumDirectory);
         await File.WriteAllTextAsync(stale, new string('x', 4096));
         await InstallationMarker.WriteAsync(sessions.ChromiumDirectory);
+        await UntilOthersLetGoOfTheBrowsersAsync(sessions);
 
         var before = Volatile.Read(ref installs);
         var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
@@ -128,6 +129,9 @@ internal sealed class ReinstallBrowserTests
 
         var payload = await ScriptedPayload.CreateAsync(Path.Combine(scratch.Path, "payload"), "// Never run here.");
         var installs = 0;
+
+        // The test takes one of its files away or changes it, with one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(payload.Root);
 
         await using var sessions = await RigSessionEnvironment.CreateAsync(
             opensDefaultSession: false,
@@ -222,7 +226,7 @@ internal sealed class ReinstallBrowserTests
         // Its size and its date can still be read.
         await using var holder = held is null
             ? null
-            : new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 4096, FileOptions.Asynchronous);
+            : await TestFiles.OpenAloneAsync(held, FileAccess.Read);
 
         var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = target });
         var text = TextOf(answer);
@@ -309,6 +313,7 @@ internal sealed class ReinstallBrowserTests
         var free = Path.Combine(sessions.ChromiumDirectory, "held-by-nobody.bin");
 
         await File.WriteAllTextAsync(free, "goes with the rest");
+        await UntilOthersLetGoOfTheBrowsersAsync(sessions);
 
         var before = Volatile.Read(ref installs);
 
@@ -811,17 +816,7 @@ internal sealed class ReinstallBrowserTests
             await Assert.That(File.Exists(Path.Combine(sessions.ChromiumDirectory, BrowsersManifest.InstallationCompleteMarker))).IsTrue();
 
             // It looks every second and holds the browsers only while it looks.
-            var waited = System.Diagnostics.Stopwatch.StartNew();
-
-            while (!await sessions.BrowsersAreFreeAsync())
-            {
-                if (waited.Elapsed > TestDefaults.InProcessHang)
-                {
-                    throw new TimeoutException("A reinstall that only waits keeps the browsers to itself.");
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(20));
-            }
+            await WaitUntilAsync(sessions.BrowsersAreFreeAsync, "a reinstall that only waits keeps the browsers to itself");
         }
 
         var (text, isError) = await ResultAsync(rig, clock, value);
@@ -965,13 +960,13 @@ internal sealed class ReinstallBrowserTests
             await File.WriteAllTextAsync(MaintenanceLock.PathIn(root), $"PID {id}, started {started}, is reinstalling 'chromium'; it took this claim at 2026-01-01T00:00:01.0000000+00:00");
         }
 
-        await using var stranger = new FileStream(
+        await using var stranger = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() => new FileStream(
             MaintenanceLock.PathIn(root),
             FileMode.Open,
             readable ? FileAccess.ReadWrite : FileAccess.Read,
             readable ? FileShare.Read : FileShare.None,
             bufferSize: 1,
-            FileOptions.Asynchronous);
+            FileOptions.Asynchronous));
 
         var asked = await rig.Client.BeginAsync("tools/call", new JsonObject { ["name"] = SessionToolSurface.ReinstallBrowser, ["arguments"] = Chromium });
         var still = JsonNode.Parse(TextOf(await AnswerAsync(clock, rig.Client.AwaitAsync(asked, "tools/call"))))!;
@@ -1120,6 +1115,7 @@ internal sealed class ReinstallBrowserTests
         var family = Path.Combine(sessions.ChromiumDirectory, "the-browser-that-was-fine.bin");
         await File.WriteAllTextAsync(family, "untouched");
         await InstallationMarker.WriteAsync(sessions.ChromiumDirectory);
+        await UntilOthersLetGoOfTheBrowsersAsync(sessions);
 
         var answer = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, new JsonObject { ["browser"] = ProvisionedBrowsers.Shared });
         var text = TextOf(answer);
@@ -1357,6 +1353,8 @@ internal sealed class ReinstallBrowserTests
             await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
         }
 
+        await UntilOthersLetGoOfTheBrowsersAsync(sessions);
+
         var reinstalled = await CallAsync(rig, SessionToolSurface.ReinstallBrowser, Chromium);
 
         await Assert.That((bool?)reinstalled["isError"]).IsNotEqualTo(true).Because(TextOf(reinstalled));
@@ -1556,7 +1554,7 @@ internal sealed class ReinstallBrowserTests
         {
             _ = await scope.LaunchAsync(ProbePath, scratch.Path, "browsers-claim", root, ready);
 
-            await WaitForFileAsync(ready);
+            await WaitUntilAsync(() => File.Exists(ready), "the probe never said that it had the claim", TestDefaults.ProcessHang);
 
             // Held by another process, with no handle or memory shared with this one.
             using var blocked = (await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock;
@@ -1567,23 +1565,15 @@ internal sealed class ReinstallBrowserTests
         // The job closed, so the probe was killed and ran nothing on its way out. Polled and not
         // asserted at once: after TerminateProcess returns, Windows may still be closing that process's
         // handles.
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-
-        while (true)
-        {
-            using var afterwards = (await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock;
-
-            if (afterwards is not null)
+        await WaitUntilAsync(
+            async () =>
             {
-                return;
-            }
+                using var afterwards = (await MaintenanceLock.TryTakeExclusiveAsync(root, ProvisionedBrowsers.Chromium)).Lock;
 
-            await Assert.That(deadline.Elapsed < TestDefaults.BrowserHang)
-                .IsTrue()
-                .Because($"the claim on '{root}' was still held after the process holding it was terminated, so nothing released it");
-
-            await Task.Delay(10);
-        }
+                return afterwards is not null;
+            },
+            $"the claim on '{root}' was still held after the process holding it was terminated, so nothing released it",
+            TestDefaults.ProcessHang);
     }
 
     /// <summary>
@@ -1647,12 +1637,25 @@ internal sealed class ReinstallBrowserTests
         {
             _ = await sessions.Environment.Provisioner.WaitAsync(SessionManager.DefaultBrowser);
             await WaitUntilNoInstallIsInFlightAsync(sessions.Environment.Paths.BrowsersDirectory);
+            await UntilOthersLetGoOfTheBrowsersAsync(sessions);
             return sessions;
         }
         catch
         {
             await sessions.DisposeAsync();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Waits until no virus scanner has a file of the browser or of a helper open, because a reinstall removes each file
+    /// with one try. No install may run meanwhile.
+    /// </summary>
+    private static async Task UntilOthersLetGoOfTheBrowsersAsync(RigSessionEnvironment sessions)
+    {
+        foreach (var directory in (await SharedDirectoriesInAsync(sessions)).Append(sessions.ChromiumDirectory).Where(Directory.Exists))
+        {
+            await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
         }
     }
 
@@ -1704,6 +1707,7 @@ internal sealed class ReinstallBrowserTests
             }
         }
 
+        Patience.WaitedFor("an answer while the test's clock goes on", waited.Elapsed);
         return (await answering).Result!;
     }
 
@@ -1717,22 +1721,5 @@ internal sealed class ReinstallBrowserTests
         }));
 
         return (TextOf(answer), (bool?)answer["isError"] is true);
-    }
-
-    /// <summary>Waits for a probe's ready file, with a hang detector and not a budget.</summary>
-    private static async Task WaitForFileAsync(string path)
-    {
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-
-        while (!File.Exists(path))
-        {
-            if (deadline.Elapsed > TestDefaults.BrowserHang)
-            {
-                throw new InvalidOperationException(
-                    $"The probe never wrote '{path}', so it never took the claim and nothing below would be testing what it says it is.");
-            }
-
-            await Task.Delay(10);
-        }
     }
 }

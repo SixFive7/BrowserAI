@@ -55,6 +55,9 @@ internal sealed class ServerRegistryResidueTests
         var notADescriptor = Path.Combine(registry, "browser@notadescriptor");
         await File.WriteAllTextAsync(notADescriptor, "not a descriptor");
 
+        // Each descriptor gets one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(registry);
+
         var result = await new ServerRegistryResidue(registry, factory.CreateLogger<ServerRegistryResidueTests>()).RemoveAsync();
 
         await Assert.That(File.Exists(gone)).IsFalse();
@@ -101,6 +104,9 @@ internal sealed class ServerRegistryResidueTests
 
         ServerRegistryResidueResult result;
 
+        // Each descriptor gets one try, so nobody but this test may have one open.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(registry);
+
         // Open for reading with no delete sharing, which lets the class read the file and refuses it
         // the delete.
         await using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
@@ -134,6 +140,9 @@ internal sealed class ServerRegistryResidueTests
         await File.WriteAllTextAsync(half, Descriptor("cut", library, PipeNobodyServes()).Replace("\"cut\"", "\"cut \\ud83d\"", StringComparison.Ordinal));
 
         var gone = await PlantAsync(registry, ServerRegistryResidue.ClientName, library, PipeNobodyServes());
+
+        // Each descriptor gets one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(registry);
 
         var result = await new ServerRegistryResidue(registry, factory.CreateLogger<ServerRegistryResidueTests>()).RemoveAsync();
 

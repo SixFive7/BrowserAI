@@ -4,6 +4,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BrowserAI.Runtime;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -79,12 +80,14 @@ internal sealed partial class PayloadTests
         payload.Verify(toInstall: true);
         whole.Verify(toInstall: true);
 
+        await KeptOnRed.WaitUntilOthersLetGoAsync(payload.Root);
+
         foreach (var file in payload.PlaywrightFiles)
         {
             await File.WriteAllBytesAsync(file, []);
             await Assert.That(() => payload.Verify(toInstall: true)).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
 
-            File.Delete(file);
+            await RemoveAsync(file);
             await Assert.That(() => payload.Verify(toInstall: true)).Throws<FileNotFoundException>().WithMessageContaining(file, StringComparison.Ordinal);
 
             await File.WriteAllTextAsync(file, "{}");
@@ -105,7 +108,7 @@ internal sealed partial class PayloadTests
 
         foreach (var file in payload.PlaywrightFiles)
         {
-            File.Delete(file);
+            await RemoveAsync(file);
 
             try
             {
@@ -130,6 +133,14 @@ internal sealed partial class PayloadTests
             using var run = await NodeInstallerRun.StartAsync(payload, ProvisionedBrowsers.Chromium, Path.Combine(scratch.Path, "browsers"), NullLogger.Instance);
         }
     }
+
+    /// <summary>Removes a file that was just written, once a virus scanner has let go of it.</summary>
+    private static async Task RemoveAsync(string file) =>
+        _ = await RenameWindow.WaitOutWhereNoOwnerIsPossibleAsync(() =>
+        {
+            File.Delete(file);
+            return true;
+        });
 
     [Test]
     public async Task TheLockRecordsUpstreamsOwnExactPinOfPlaywrightCore()

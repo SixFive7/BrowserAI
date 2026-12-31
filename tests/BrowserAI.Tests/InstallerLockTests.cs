@@ -108,11 +108,11 @@ internal sealed class InstallerLockTests
         await Assert.That(refused).IsEqualTo(1);
 
         // Only the holder the file names can let go.
-        _ = await RunAsync("-Release", "-HolderPid", other.ToString(CultureInfo.InvariantCulture), "-Path", lockFile);
+        await releaseAsync(other);
 
         await Assert.That(File.Exists(lockFile)).IsTrue();
 
-        _ = await RunAsync("-Release", "-HolderPid", me.ToString(CultureInfo.InvariantCulture), "-Path", lockFile);
+        await releaseAsync(me);
 
         await Assert.That(File.Exists(lockFile)).IsFalse();
 
@@ -126,7 +126,17 @@ internal sealed class InstallerLockTests
         await Assert.That(overTaken).IsEqualTo(0);
         await Assert.That(InstallerLock.Parse(await File.ReadAllTextAsync(lockFile))).IsEqualTo(InstallerLock.Parse(overToken));
 
-        _ = await RunAsync("-Release", "-HolderPid", me.ToString(CultureInfo.InvariantCulture), "-Path", lockFile);
+        await releaseAsync(me);
+
+        async Task releaseAsync(int holder)
+        {
+            // The script removes the file with one try, and a virus scanner can have a new one open.
+            await (await TestFiles.OpenAloneAsync(lockFile, FileAccess.ReadWrite)).DisposeAsync();
+
+            var run = await RunScriptAsync("-Release", "-HolderPid", holder.ToString(CultureInfo.InvariantCulture), "-Path", lockFile);
+
+            await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.StandardOutput + run.StandardError);
+        }
     }
 
     /// <summary>
@@ -243,7 +253,7 @@ internal sealed class InstallerLockTests
             await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.NotTaken);
         }
 
-        await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.Taken);
+        await TheSuiteTakesItAsync(lockFile, me);
     }
 
     /// <summary>The suite's half gives up at its wait too when the file cannot be read, removed or made.</summary>
@@ -288,7 +298,7 @@ internal sealed class InstallerLockTests
             }
         }
 
-        await Assert.That((await InstallerLock.AcquireAsync(lockFile, me, declared: null, TimeSpan.Zero)).State).IsEqualTo(InstallerLockState.Taken);
+        await TheSuiteTakesItAsync(lockFile, me);
 
         async Task givesUpAsync()
         {
@@ -297,6 +307,14 @@ internal sealed class InstallerLockTests
             await Assert.That(state).IsEqualTo(InstallerLockState.NotTaken);
             await Assert.That(detail).Contains("could not be taken (");
         }
+    }
+
+    /// <summary>The suite's half takes a lock that is free, also when a virus scanner has the file for a moment.</summary>
+    private static async Task TheSuiteTakesItAsync(string lockFile, InstallerLockHolder me)
+    {
+        var (state, detail) = await InstallerLock.AcquireAsync(lockFile, me, declared: null, TestDefaults.ProcessHang);
+
+        await Assert.That(state).IsEqualTo(InstallerLockState.Taken).Because(detail);
     }
 
     /// <summary>A process that has exited, as the pid and creation time it had.</summary>

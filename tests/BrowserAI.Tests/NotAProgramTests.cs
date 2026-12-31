@@ -52,6 +52,9 @@ internal sealed partial class NotAProgramTests
 
         await InstalledLayout.WriteSomethingThatIsNotAnExecutableAsync(text);
 
+        // The header is read with one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(scratch.Path);
+
         var refused = await Assert.ThrowsAsync<Win32Exception>(() => StartThroughAsync(way, text, scratch.Path));
 
         await Assert.That(refused!.NativeErrorCode).IsEqualTo(ErrorBadExeFormat);
@@ -90,6 +93,9 @@ internal sealed partial class NotAProgramTests
         dosHeader[0] = (byte)'M';
         dosHeader[1] = (byte)'Z';
         await File.WriteAllBytesAsync(dos, dosHeader);
+
+        // Each header is read with one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(scratch.Path);
 
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(windowed)).IsNull();
         await Assert.That(await JobLauncher.WhyNotAProgramAsync(console)).IsNull();

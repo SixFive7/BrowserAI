@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using BrowserAI.Interop;
@@ -476,10 +476,7 @@ internal sealed partial class ProvisioningTests
         {
             release.SetResult();
 
-            while (!started!.HasExited)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(10));
-            }
+            await WaitUntilAsync(() => started!.HasExited, "the installer never ended");
 
             clock.Advance(TimeSpan.FromMinutes(1));
         }
@@ -570,6 +567,9 @@ internal sealed partial class ProvisioningTests
 
         ProcessIdentity.Terminate(running.Id, ProcessIdentity.CreationTimeOf(running.Id));
         await Assert.That(await running.WaitForExitAsync(TestDefaults.ProcessHang)).IsTrue();
+
+        // The next install empties the folder with one try for each file.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
 
         // Tells the failure, after which the next call may start again.
         _ = await provisioner.EnsureAsync(ProvisionedBrowsers.Chromium);
@@ -683,6 +683,9 @@ internal sealed partial class ProvisioningTests
             await File.WriteAllTextAsync(saved, "somebody's work");
         }
 
+        // What an earlier download left goes with one try for each file, and so do the helpers.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(root);
+
         var payload = await ScriptedPayload.CreateAsync(
             Path.Combine(scratch.Path, "payload"),
             ScriptedPayload.Bringing(helpers.Select(static helper => Path.GetFileName(helper)).Append(RigSessionEnvironment.ChromiumDirectoryName)));
@@ -729,7 +732,15 @@ internal sealed partial class ProvisioningTests
             {
                 // The installer runs from here on: every look before it has been.
                 session = await MovedSession.LayDownAsync(Path.Combine(directory, "mine"));
-                return stopped ? FakeInstaller.StallingInExtraction(directory) : FakeInstaller.Failing(directory, "Error: The suite's installer failed.");
+
+                if (!stopped)
+                {
+                    return FakeInstaller.Failing(directory, "Error: The suite's installer failed.");
+                }
+
+                // Half a browser is there before the double is handed over, so the limit cannot come first.
+                await HalfABrowserAsync(directory);
+                return FakeInstaller.Hanging();
             },
         };
 
@@ -927,7 +938,11 @@ internal sealed partial class ProvisioningTests
         _ = Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(residue, "what an install that broke off left behind");
 
+        // Each file in it gets one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+
         var clock = new ManualClock();
+        var stayed = new List<string>();
         var downloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var looks = 0;
@@ -951,7 +966,7 @@ internal sealed partial class ProvisioningTests
                 if (look is 30 && holder is not null)
                 {
                     holder.Dispose();
-                    TreeDelete.RemoveHere(directory, []);
+                    TreeDelete.RemoveHere(directory, stayed);
                 }
 
                 if (look < 35)
@@ -974,10 +989,7 @@ internal sealed partial class ProvisioningTests
         {
             release.SetResult();
 
-            while (!started!.HasExited)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(10));
-            }
+            await WaitUntilAsync(() => started!.HasExited, "the installer never ended");
 
             clock.Advance(TimeSpan.FromMinutes(1));
         }
@@ -986,7 +998,7 @@ internal sealed partial class ProvisioningTests
 
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Installed).Because(status.Detail);
         await Assert.That(started!.WasStopped).IsFalse();
-        await Assert.That(File.Exists(residue)).IsFalse();
+        await Assert.That(File.Exists(residue)).IsFalse().Because(string.Join(Environment.NewLine, stayed));
     }
 
     /// <summary>
@@ -1007,7 +1019,11 @@ internal sealed partial class ProvisioningTests
         await File.WriteAllTextAsync(residue, "what an install that broke off left behind");
         Directory.SetCreationTimeUtc(directory, DateTime.UtcNow.AddHours(-1));
 
+        // Each file in it gets one try.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+
         var clock = new ManualClock();
+        var stayed = new List<string>();
         var givenUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var looks = 0;
         FakeInstaller? started = null;
@@ -1028,7 +1044,7 @@ internal sealed partial class ProvisioningTests
                 if (look is 30)
                 {
                     holder.Dispose();
-                    TreeDelete.RemoveHere(directory, []);
+                    TreeDelete.RemoveHere(directory, stayed);
                     _ = Directory.CreateDirectory(directory);
                 }
 
@@ -1045,6 +1061,7 @@ internal sealed partial class ProvisioningTests
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
 
+        await Assert.That(string.Join(Environment.NewLine, stayed)).IsEmpty().Because("the control: the folder is made anew");
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed).Because(status.Detail);
         await Assert.That(status.Detail).Contains($"Extracting {SessionManager.DefaultBrowser} passed the 10-minute cap and was stopped.");
         await Assert.That(started!.WasStopped).IsTrue();
@@ -1325,10 +1342,7 @@ internal sealed partial class ProvisioningTests
         {
             release.SetResult();
 
-            while (!started!.HasExited)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(10));
-            }
+            await WaitUntilAsync(() => started!.HasExited, "the installer never ended");
 
             clock.Advance(TimeSpan.FromMinutes(1));
         }
@@ -1829,7 +1843,12 @@ internal sealed partial class ProvisioningTests
                 Poll = TimeSpan.FromMilliseconds(20),
             })
         {
-            StartInstaller = (_, _) => Task.FromResult<IInstallerRun>(started = FakeInstaller.StallingInExtraction(directory)),
+            // Half a browser is there before the double is handed over, so the cap ends no write.
+            StartInstaller = async (_, _) =>
+            {
+                await HalfABrowserAsync(directory);
+                return started = FakeInstaller.Hanging();
+            },
         };
 
         var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
@@ -2206,31 +2225,15 @@ internal sealed partial class ProvisioningTests
 
             // The attempt loses the mutex on its own thread and the first answer comes at once, so the later
             // answers are read until one says it.
-            var started = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
+            var waiting = await provisioner.EnsureAsync(SessionManager.DefaultBrowser);
 
-            await Assert.That(started.State).IsEqualTo(ProvisioningState.Provisioning);
+            await Assert.That(waiting.State).IsEqualTo(ProvisioningState.Provisioning);
 
-            var patience = Stopwatch.StartNew();
-            ProvisioningStatus waiting;
-
-            while (true)
+            await Assert.That(await WaitForAsync(async () =>
             {
                 waiting = await provisioner.PeekAsync(SessionManager.DefaultBrowser);
-
-                if (waiting.Detail.Contains("holds the provisioning lock", StringComparison.Ordinal))
-                {
-                    break;
-                }
-
-                // A hang detector, and nothing else reads this clock.
-                if (patience.Elapsed > TestDefaults.InProcessHang)
-                {
-                    throw new TimeoutException(
-                        $"The attempt never reported that it was waiting on another process. Last status: {waiting.State} -- {waiting.Detail}");
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(20));
-            }
+                return waiting.Detail.Contains("holds the provisioning lock", StringComparison.Ordinal);
+            })).IsTrue().Because($"the attempt never said that it waits for another process: {waiting.State} -- {waiting.Detail}");
 
             await Assert.That(waiting.State).IsEqualTo(ProvisioningState.Provisioning);
             await Assert.That(waiting.Detail).DoesNotContain("is being downloaded");
@@ -2421,6 +2424,9 @@ internal sealed partial class ProvisioningTests
         _ = Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(residue, "what a holder that died mid-extraction left behind");
 
+        // The install empties the folder with one try for each file.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
+
         // Kept open, because a named mutex goes with its last handle, and the next Create would make a
         // new one that was never abandoned.
         using var keepAlive = MachineMutex.Create(BrowserProvisioner.MutexNameFor(root, ProvisionedBrowsers.Chromium));
@@ -2469,17 +2475,15 @@ internal sealed partial class ProvisioningTests
             ProcessIdentity.Terminate(pid, created);
         }
 
-        var clock = Stopwatch.StartNew();
+        await WaitUntilAsync(() => !ProcessIdentity.IsAlive(pid, created), $"the probe that was to abandon '{name}' still ran after it was ended", TestDefaults.ProcessHang);
+    }
 
-        while (ProcessIdentity.IsAlive(pid, created))
-        {
-            if (clock.Elapsed > TestDefaults.ProcessHang)
-            {
-                throw new TimeoutException($"The probe that was to abandon '{name}' was still running {TestDefaults.ProcessHang} after being terminated.");
-            }
-
-            await Task.Delay(20);
-        }
+    /// <summary>Lays down what an install that is stopped halfway leaves, and waits until nobody else has it open.</summary>
+    private static async Task HalfABrowserAsync(string directory)
+    {
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "chrome.exe"), "not really a browser");
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
     }
 
     /// <summary>The browsers root as the second of two BrowserAIs spells it: as it is, or through a link that is made for it.</summary>
@@ -2506,24 +2510,18 @@ internal sealed partial class ProvisioningTests
     };
 
     /// <summary>Calls something until its answer satisfies a condition, or the hang detector is out.</summary>
-    private static async Task<string> Eventually(Func<Task<string>> call, Func<string, bool> until)
+    private static async Task<string> Eventually(
+        Func<Task<string>> call,
+        Func<string, bool> until,
+        [CallerArgumentExpression(nameof(until))] string what = "",
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0)
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         var last = string.Empty;
 
-        while (clock.Elapsed < TestDefaults.ProcessHang)
-        {
-            last = await call();
-
-            if (until(last))
-            {
-                return last;
-            }
-
-            await Task.Delay(20);
-        }
-
-        throw new InvalidOperationException($"No answer satisfied the condition inside {TestDefaults.ProcessHang}. The last one was: {last}");
+        return await WaitForAsync(async () => until(last = await call()), TestDefaults.ProcessHang, what, file, line)
+            ? last
+            : throw new TimeoutException($"No answer satisfied `{what}` within {TestDefaults.ProcessHang}. The last one was: {last}");
     }
 
     /// <summary>Waits until the default browser's install has ended, asking in a way that tells nobody about a failure.</summary>

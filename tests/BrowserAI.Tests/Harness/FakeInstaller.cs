@@ -269,8 +269,13 @@ internal sealed class FakeInstaller : IInstallerRun
     /// </summary>
     private static async Task PlantPartialTreeAsync(string directory)
     {
+        var program = Path.Combine(directory, "chrome.exe");
+
         _ = Directory.CreateDirectory(directory);
-        await File.WriteAllTextAsync(Path.Combine(directory, "chrome.exe"), "not really a browser");
+        await File.WriteAllTextAsync(program, "not really a browser");
+
+        // BrowserAI removes what a failed install left with one try, and a virus scanner can have a new file open.
+        await (await TestFiles.OpenAloneAsync(program, FileAccess.Read)).DisposeAsync();
     }
 
     /// <summary>
