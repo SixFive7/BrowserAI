@@ -603,6 +603,8 @@ internal sealed class PagePatienceTests
             await Assert.That(waiting.Body).Contains("This tab opens the trace as soon as BrowserAI gets to it.");
         }
 
+        // The opening begins on a thread of its own, which can be later than the tab's answer.
+        await WaitUntilAsync(() => Volatile.Read(ref openings) > 0, "the page never opened the trace");
         await Assert.That(Volatile.Read(ref openings)).IsEqualTo(1).Because("each time the tab asked again would otherwise stand in the same line");
 
         hold.SetResult(Viewer);
@@ -646,8 +648,15 @@ internal sealed class PagePatienceTests
             return await asked;
         }
 
+        // An opening begins on a thread of its own, which can be later than the tab's answer.
+        async Task openedAsync(int times)
+        {
+            await WaitUntilAsync(() => openings.Count >= times, $"the page never opened the trace for time {times.ToString(CultureInfo.InvariantCulture)}");
+            await Assert.That(openings.Count).IsEqualTo(times);
+        }
+
         await Assert.That((await pastThePatienceAsync()).Body).Contains("This tab opens the trace as soon as BrowserAI gets to it.");
-        await Assert.That(openings.Count).IsEqualTo(1);
+        await openedAsync(1);
 
         // It ends while the tab waits its second. The page then arms how long it keeps the opening.
         var ended = rig.Clock.TimersCreated;
@@ -660,11 +669,11 @@ internal sealed class PagePatienceTests
 
         await Assert.That(opened.Status).IsEqualTo(303).Because("a slow opening would otherwise start again at every request and never be shown");
         await Assert.That(opened.Header("Location")).IsEqualTo("http://127.0.0.1:1/first");
-        await Assert.That(openings.Count).IsEqualTo(1);
+        await openedAsync(1);
 
         // Taken, so the next click lists the folder again.
         await Assert.That((await pastThePatienceAsync()).Status).IsEqualTo(200);
-        await Assert.That(openings.Count).IsEqualTo(2);
+        await openedAsync(2);
 
         // This tab is closed before it asks again, and a later click does not get what it left behind.
         var timers = rig.Clock.TimersCreated;
@@ -674,7 +683,7 @@ internal sealed class PagePatienceTests
         rig.Clock.Advance(ProcessBounds.PageOpeningKept);
 
         await Assert.That((await pastThePatienceAsync()).Status).IsEqualTo(200);
-        await Assert.That(openings.Count).IsEqualTo(3);
+        await openedAsync(3);
     }
 
     /// <summary>The time zone is read before a page is drawn, and once a second while a tab is open.</summary>

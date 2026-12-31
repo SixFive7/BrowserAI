@@ -1119,6 +1119,10 @@ internal sealed class SessionLockTests
 
         await Assert.That(string.Join(Environment.NewLine, damaged.Distinct(StringComparer.Ordinal))).IsEmpty();
 
+        // Each purpose that was read is one that the writer wrote, whole.
+        await Assert.That(observed.Where(static purpose => purpose is not "rewrite probe"
+            && !(purpose.StartsWith("rewrite ", StringComparison.Ordinal) && int.TryParse(purpose["rewrite ".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out _)))).IsEmpty();
+
         // Still there, and readable, after the writer is done.
         await Assert.That(await SessionLock.ReadRecordAsync(path)).IsNotNull();
 

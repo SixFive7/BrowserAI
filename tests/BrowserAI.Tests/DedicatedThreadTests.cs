@@ -223,7 +223,7 @@ internal sealed class DedicatedThreadTests
         {
             tries++;
             return refusals.TryDequeue(out var refusal) ? Task.FromException(refusal) : Task.CompletedTask;
-        }).WaitAsync(TestDefaults.InProcessHang);
+        }, TestDefaults.InProcessHang).WaitAsync(TestDefaults.ProcessHang);
 
         await Assert.That(tries).IsEqualTo(3);
 
@@ -261,7 +261,7 @@ internal sealed class DedicatedThreadTests
 
         await using (var reader = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
-            replacing = FileSystemThread.ReplaceFileAsync(beside, record);
+            replacing = FileSystemThread.ReplaceFileAsync(beside, record, TestDefaults.InProcessHang);
 
             // The move's first try was handed to the thread before ReplaceFileAsync returned, so this item runs
             // after that try was refused.
@@ -270,7 +270,7 @@ internal sealed class DedicatedThreadTests
             await Assert.That(replacing.IsFaulted).IsFalse().Because("the move's first refusal over a held record was its answer");
         }
 
-        await replacing.WaitAsync(TestDefaults.InProcessHang);
+        await replacing.WaitAsync(TestDefaults.ProcessHang);
 
         await Assert.That(await File.ReadAllTextAsync(record)).IsEqualTo("new");
         await Assert.That(File.Exists(beside)).IsFalse();

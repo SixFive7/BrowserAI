@@ -172,14 +172,10 @@ internal sealed partial class BrowserIdleTimerTests
         // Every frame the client has had so far, for the silence asserted below.
         var framesBefore = harness.Client.FramesReceived.Count;
 
-        // And now nothing at all.
-        await WaitUntilAsync(
-            () =>
-            {
-                clock.Advance(ShortPeriod);
-                return child.HasStopped;
-            },
-            "the idle close never ended the session's child, however far the clock was moved");
+        // And now nothing at all. The clock goes no further than the cap that the close arms, or it would run that down
+        // while the child is still asked.
+        await ClockUntilTheIdleCloseArmsItsCapAsync(clock, child);
+        await WaitUntilAsync(() => child.HasStopped, "the idle close never ended the session's child");
 
         // One close, however long it is left: the timer stays off until the next call. The round trip after the
         // twenty periods lets through whatever the close had still queued.

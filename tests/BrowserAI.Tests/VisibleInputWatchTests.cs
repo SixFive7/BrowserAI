@@ -399,9 +399,7 @@ internal sealed class VisibleInputWatchTests
     [Test]
     public async Task TheShippedTimerFiresOnceAnIntervalAndStopsWhenDisposed()
     {
-        using var fired = new SemaphoreSlim(0);
         var stamps = new List<long>();
-        var count = 0;
 
         var started = Stopwatch.GetTimestamp();
         var timer = CoalescableTimer.Start(
@@ -412,30 +410,26 @@ internal sealed class VisibleInputWatchTests
                 lock (stamps)
                 {
                     stamps.Add(Stopwatch.GetTimestamp());
-                    count++;
                 }
-
-                _ = fired.Release();
             });
 
         try
         {
-            await Assert.That(await fired.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
-            await Assert.That(await fired.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
-            await Assert.That(await fired.WaitAsync(TestDefaults.InProcessHang)).IsTrue();
+            await WaitUntilAsync(() => firings() >= 3, "the timer did not fire three times");
         }
         finally
         {
             timer.Dispose();
         }
 
+        // How often it can have fired by now. A firing that the thread pool runs late is written down when it gets there,
+        // so the list can still grow after the disposal.
+        var due = (Stopwatch.GetElapsedTime(started) + SessionTimes.VisibleInputCheckTolerance) / SessionTimes.VisibleInputCheckInterval;
         long third;
-        int atDisposal;
 
         lock (stamps)
         {
             third = stamps[2];
-            atDisposal = count;
         }
 
         await Assert.That(Stopwatch.GetElapsedTime(started, third))
@@ -443,12 +437,15 @@ internal sealed class VisibleInputWatchTests
 
         await Task.Delay(SessionTimes.VisibleInputCheckInterval + SessionTimes.VisibleInputCheckTolerance);
 
-        lock (stamps)
-        {
-            atDisposal = count - atDisposal;
-        }
+        await Assert.That((double)firings()).IsLessThanOrEqualTo(due).Because("a disposed timer still fired");
 
-        await Assert.That(atDisposal).IsEqualTo(0);
+        int firings()
+        {
+            lock (stamps)
+            {
+                return stamps.Count;
+            }
+        }
     }
 
     /// <summary>The product's own watch runs a real timer while a session is registered, and none after that.</summary>

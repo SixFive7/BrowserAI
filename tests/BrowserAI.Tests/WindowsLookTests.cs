@@ -231,9 +231,15 @@ internal sealed partial class WindowsLookTests
 
         // What the AI does opens a window, and the site is asked for each. The click is made again while Playwright's
         // five seconds for one run out.
-        var clicked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_click", () => client.EnvelopeAsync("tools/call", new JsonObject { ["name"] = "browser_click", ["arguments"] = In(directory, new JsonObject { ["element"] = "open", ["target"] = "#opens" }) }));
+        var clicks = 0;
+        var clicked = await AskedAgain.WhileUpstreamsTimeRunsOutAsync("browser_click", () =>
+        {
+            clicks++;
+            return client.EnvelopeAsync("tools/call", new JsonObject { ["name"] = "browser_click", ["arguments"] = In(directory, new JsonObject { ["element"] = "open", ["target"] = "#opens" }) });
+        });
 
-        await Assert.That((bool?)clicked.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(clicked.Said);
+        await Assert.That(clicked.Envelope["result"]).IsNotNull().Because(clicked.Said);
+        await Assert.That((bool?)clicked.Envelope["result"]!["isError"]).IsNotEqualTo(true).Because(clicked.Said);
         await Assert.That(LinesOf(await CallOkAsync(client, "browser_evaluate", In(directory, new JsonObject { ["function"] = "() => window.open('/by-evaluate') ? 'opened' : 'stopped'" })))).Contains("\"opened\"", StringComparison.Ordinal);
 
         // Each session starts in the user's theme, and an AI that wants the other one sets it.
@@ -259,10 +265,13 @@ internal sealed partial class WindowsLookTests
         });
 
         // The window that code of an AI's own opens is tried in OwnCodeSwitchTests: that tool waits for the person's
-        // switch, and the program started here reads the switch of the person at this PC. Each window counts once: a
-        // click whose time ran out can have opened its window all the same.
-        await Assert.That(site.Requests.Select(request => request.Name).Where(name => name.StartsWith("by-", StringComparison.Ordinal)).Distinct())
-            .IsEquivalentTo((string[])["by-a-click", "by-evaluate"]);
+        // switch, and the program started here reads the switch of the person at this PC. A click whose time ran out can
+        // have opened its window all the same, so there is one for each click at the most.
+        var windows = site.Requests.Select(request => request.Name).Where(name => name.StartsWith("by-", StringComparison.Ordinal)).ToList();
+
+        await Assert.That(windows.Count(name => name is "by-evaluate")).IsEqualTo(1);
+        await Assert.That(windows.Count(name => name is "by-a-click")).IsBetween(1, clicks);
+        await Assert.That(windows.Where(name => name is not ("by-evaluate" or "by-a-click"))).IsEmpty();
     }
 
     /// <summary>The config of one launch on a PC with this monitor and theme.</summary>

@@ -524,7 +524,8 @@ internal sealed class TraceViewerTests
                     },
                 }));
 
-            await Assert.That((bool?)clicked.Envelope["result"]?["isError"]).IsNotEqualTo(true).Because(clicked.Said);
+            await Assert.That(clicked.Envelope["result"]).IsNotNull().Because(clicked.Said);
+            await Assert.That((bool?)clicked.Envelope["result"]!["isError"]).IsNotEqualTo(true).Because(clicked.Said);
         }
 
         _ = await callAsync(SessionToolSurface.Init, new JsonObject

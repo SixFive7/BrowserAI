@@ -1588,7 +1588,7 @@ internal sealed class BackgroundServerTests
 
         // And the next goes as well, so the countdown runs out with the call still running.
         next.Dispose();
-        await WaitUntilAsync(() => session.IsDetached, "the session counts as driven by a client that went");
+        await WaitUntilAsync(() => session.IsDetached && session.Idle!.ClosesAt is not null, "the session counts as driven by a client that went");
         clock.Advance(session.Idle!.Period);
         await WaitUntilAsync(() => rig.Host.Sessions.HeldCount is 0, "the countdown ran out under a call nobody can want any more, and the session is held");
 

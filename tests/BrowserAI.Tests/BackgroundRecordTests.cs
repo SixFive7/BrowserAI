@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Text;
 using BrowserAI.Background;
 using BrowserAI.Interop;
@@ -453,10 +454,14 @@ internal sealed class BackgroundRecordTests
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.Stopped);
         await Assert.That(Beside(path)).IsEqualTo(Path.GetFileName(path)).Because("a write that waited left a file of its own beside the record");
 
-        // A reader that holds it past the program's own bound: the write gives up and the record is as it was.
+        // A reader that holds it past the program's own bound: the write waits for that long, gives up, and the record is as
+        // it was.
         await using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.Asynchronous))
         {
+            var waited = Stopwatch.StartNew();
+
             await Assert.That(await BackgroundRecord.EndedCleanlyAsync(path, BackgroundEnd.Update, StartedAt.AddHours(2))).IsFalse();
+            await Assert.That(waited.Elapsed).IsGreaterThan(BackgroundRecord.WriteBound / 2);
         }
 
         await Assert.That((await BackgroundRecord.ReadAsync(path))!.Ended).IsEqualTo(BackgroundEnd.Stopped);

@@ -149,6 +149,7 @@ internal sealed partial class RealInstallerTests
         var marker = $"KEPT-{Guid.NewGuid():N}";
 
         var first = await install.StartRelayAsync();
+        var relay = first.ProcessId;
 
         try
         {
@@ -184,6 +185,13 @@ internal sealed partial class RealInstallerTests
             // The way Codex ends a server: terminated, with nothing sent and nothing closed first.
             await first.DisposeAsync();
         }
+
+        // The background has to have seen the first relay go: until then that relay drives the session.
+        await WaitUntilAsync(
+            async () => (await ProcessLogRecords.InAsync(new LocalAppDataPaths(install.DataRoot).LogDirectory, background.ProcessId, background.CreatedFileTime))
+                .Split('\n')
+                .Any(line => line.Contains($"Relay {relay.ToString(CultureInfo.InvariantCulture)}-", StringComparison.Ordinal) && line.Contains(" disconnected; ", StringComparison.Ordinal)),
+            "the background never said that the killed relay had gone");
 
         // The next relay takes the session over, page and all.
         await using (var second = await install.StartRelayAsync())
@@ -544,8 +552,8 @@ internal sealed partial class RealInstallerTests
     }
 
     /// <summary>
-    /// A person's start, made again as long as its own records say that the scheduler was late. Such a start says
-    /// nothing about the task. Any other one is judged at once.
+    /// A person's start, made again as long as it ends without a page and its own records say that the scheduler was late.
+    /// Such a start says nothing about the task. Any other one is judged at once, and one that crashed too.
     /// </summary>
     private static async Task<PersonStartRun> PersonStartAsync(SuiteInstall install, string label)
     {
@@ -555,7 +563,7 @@ internal sealed partial class RealInstallerTests
         {
             var run = await OnePersonStartAsync(install, $"{label}-{asked.ToString(CultureInfo.InvariantCulture)}");
 
-            if (run.Address is not null || !InstalledTask.SaysTooLate(run.Records) || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
+            if (run is not { ExitCode: 1, Address: null } || !InstalledTask.SaysTooLate(run.Records) || Stopwatch.GetElapsedTime(began) > TestDefaults.ProcessHang)
             {
                 return run;
             }

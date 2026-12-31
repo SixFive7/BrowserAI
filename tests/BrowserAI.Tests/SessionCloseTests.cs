@@ -1631,27 +1631,37 @@ internal sealed class SessionCloseTests
 
         var theBrowserIsUp = false;
 
-        await WaitUntilAsync(
-            async () =>
-            {
-                if (resuming.IsCompleted)
+        try
+        {
+            await WaitUntilAsync(
+                async () =>
                 {
-                    return true;
-                }
+                    if (resuming.IsCompleted)
+                    {
+                        return true;
+                    }
 
-                // The resume pauses between two looks only after the browser's first answer. A list before that would start
-                // the browser.
-                theBrowserIsUp |= clock.UntilTheNewestTimerFires() <= SessionTimes.TabRestorePoll;
-                clock.FireEarly(SessionTimes.TabRestorePoll);
+                    // The resume pauses between two looks only after the browser's first answer. A list before that would
+                    // start the browser.
+                    theBrowserIsUp |= clock.UntilTheNewestTimerFires() <= SessionTimes.TabRestorePoll;
+                    clock.FireEarly(SessionTimes.TabRestorePoll);
 
-                return theBrowserIsUp && (await ListedByTheChildAsync(sessions.RealSessionChildren[^1])).Order(StringComparer.Ordinal).SequenceEqual(tabs.Order(StringComparer.Ordinal));
-            },
-            "the resumed browser never listed the tabs it had and nothing else",
-            TestDefaults.BrowserHang);
+                    return theBrowserIsUp && (await ListedByTheChildAsync(sessions.RealSessionChildren[^1])).Order(StringComparer.Ordinal).SequenceEqual(tabs.Order(StringComparer.Ordinal));
+                },
+                "the resumed browser never listed the tabs it had and nothing else",
+                TestDefaults.BrowserHang);
 
-        await clock.AdvanceUntilAsync(resuming, SessionTimes.TabRestorePoll);
+            await clock.AdvanceUntilAsync(resuming, SessionTimes.TabRestorePoll);
 
-        return await resuming;
+            return await resuming;
+        }
+        catch
+        {
+            // The end of the session waits on this clock for the resume. A clock that stands still for good would hide this
+            // failure behind a hang.
+            clock.Advance(SessionTimes.BrowserStartCap);
+            throw;
+        }
     }
 
     /// <summary>The addresses of the tabs that a session's child lists, asked beside BrowserAI.</summary>

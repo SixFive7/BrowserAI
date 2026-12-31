@@ -1307,6 +1307,9 @@ internal sealed class PersonStartTests
             // process with every other test, so one can take longer to answer than the program's own time before that box.
             HandOutBound = TestDefaults.InProcessHang,
 
+            // For the same reason: a background that the task starts can come up late. A test in which none comes sets a short one.
+            StartBound = TestDefaults.InProcessHang,
+
             // Nobody is told anything unless a test says how: a box would be on the person's screen.
             TellThePerson = null,
             OpenAddress = static _ => throw new InvalidOperationException("The suite's start opened a page and was not told where it goes."),

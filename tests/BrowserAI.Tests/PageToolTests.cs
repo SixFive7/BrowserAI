@@ -626,7 +626,10 @@ internal sealed class PageToolRun : IAsyncDisposable
 
                 var text = LinesOf(seen);
 
-                return descriptions.All(description => text.Contains(description, StringComparison.Ordinal));
+                // Only a snapshot without the tools is asked for again, and not one that was refused.
+                return (bool?)seen["isError"] is true
+                    ? throw new InvalidOperationException($"The snapshot of the page '{page}' was refused: {text}")
+                    : descriptions.All(description => text.Contains(description, StringComparison.Ordinal));
             },
             $"no snapshot of the page '{page}' named its tools",
             TestDefaults.BrowserHang).ConfigureAwait(false);
