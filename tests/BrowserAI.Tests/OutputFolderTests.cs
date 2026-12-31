@@ -87,6 +87,7 @@ internal sealed class OutputFolderTests
         // library in this process is among its modules.
         await RunTheControlAsync(output);
         await Assert.That(MarksIn(marks)).IsEquivalentTo(["module-playwright-core"]);
+        await TestFiles.WaitUntilOthersLetGoAsync(Path.Combine(marks, "module-playwright-core"));
         File.Delete(Path.Combine(marks, "module-playwright-core"));
 
         var library = NativeLibrary.Load(Path.Combine(output, Libraries[0]));
@@ -125,15 +126,32 @@ internal sealed class OutputFolderTests
 
         var child = sessions.RealSessionChildren[^1];
         var programs = Path.GetDirectoryName(firefox ? BrowserAiPaths.FirefoxExecutable : BrowserAiPaths.ExpectedChromiumExecutable)!;
+        var engine = firefox ? "xul.dll" : "chrome.dll";
 
-        // A helper that has ended or that Windows keeps closed is left out. The browser's engine and node have to be there.
-        var modules = child.JobProcessIds().ToDictionary(process => process, ModulesOf);
+        IReadOnlyList<string> ofTheNode = [];
+        List<string> ofTheBrowser = [];
+        var planted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        await Assert.That(modules.Values.SelectMany(all => all).Where(module => IsIn(programs, module)).Select(Path.GetFileName))
-            .Contains(firefox ? "xul.dll" : "chrome.dll")
-            .Because("the browser runs, and its modules were read");
-        await Assert.That(modules[child.ProcessId!.Value]).IsNotEmpty().Because("this is the session's node");
-        await Assert.That(modules.Values.SelectMany(all => all).Where(module => IsIn(output, module)).Distinct()).IsEmpty();
+        // A helper that has ended or that Windows keeps closed is left out. The browser's engine and node have to be there,
+        // and Windows can refuse to list the modules of a process that is loading one, so they are read until both are. A
+        // planted one counts in whichever look it was seen.
+        _ = await WaitForAsync(
+            () =>
+            {
+                var modules = child.JobProcessIds().ToDictionary(static process => process, ModulesOf);
+                var all = modules.Values.SelectMany(static read => read).ToList();
+
+                ofTheNode = modules.GetValueOrDefault(child.ProcessId!.Value, []);
+                ofTheBrowser = [.. all.Where(module => IsIn(programs, module)).Select(static module => Path.GetFileName(module))];
+                planted.UnionWith(all.Where(module => IsIn(output, module)));
+
+                return ofTheNode.Count > 0 && ofTheBrowser.Contains(engine);
+            },
+            TestDefaults.ProcessHang);
+
+        await Assert.That(ofTheBrowser).Contains(engine).Because("the browser runs, and its modules were read");
+        await Assert.That(ofTheNode).IsNotEmpty().Because("this is the session's node");
+        await Assert.That(planted).IsEmpty();
 
         _ = await CallOkAsync(rig, SessionToolSurface.Close, new JsonObject
         {

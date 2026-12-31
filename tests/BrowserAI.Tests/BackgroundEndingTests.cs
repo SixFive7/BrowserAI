@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using BrowserAI.Background;
 using BrowserAI.Interop;
 using BrowserAI.Tests.Harness;
@@ -38,7 +37,7 @@ internal sealed class BackgroundEndingTests
 
         await ending.EverySessionIsClosedAsync(stopped: true);
 
-        await Assert.That((await BackgroundRecord.ReadAsync(record))!.Ended.ToString()).IsEqualTo(recorded);
+        await TheRecordNamesAsync(record, recorded);
     }
 
     [Test]
@@ -52,7 +51,7 @@ internal sealed class BackgroundEndingTests
         await ending.StopAsync();
         await ending.EverySessionIsClosedAsync(stopped: true);
 
-        await Assert.That((await BackgroundRecord.ReadAsync(record))!.Ended).IsEqualTo(BackgroundEnd.Stopped);
+        await TheRecordNamesAsync(record, nameof(BackgroundEnd.Stopped));
     }
 
     /// <summary>The record's write waits behind whatever the file-system thread does, and Windows allows five seconds for all of it.</summary>
@@ -71,19 +70,22 @@ internal sealed class BackgroundEndingTests
         });
 
         Task told;
+        int closesByThen;
 
-        // Open for reading, so the record cannot be replaced while this runs.
+        // Open for reading, so the record cannot be replaced while this runs. Only the count is taken here: the write
+        // gives up after two seconds, and an assertion can take that long on a busy PC.
         await using (new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous))
         {
             told = ending.ToldAsync(SessionEndNotice.SessionEnding);
-
-            await Assert.That(closes).IsEqualTo(1);
+            closesByThen = closes;
         }
+
+        await Assert.That(closesByThen).IsEqualTo(1);
 
         closing.SetResult();
         await told.WaitAsync(TestDefaults.InProcessHang);
 
-        await Assert.That((await BackgroundRecord.ReadAsync(record))!.Ended).IsEqualTo(BackgroundEnd.SessionEnding);
+        await TheRecordNamesAsync(record, nameof(BackgroundEnd.SessionEnding));
     }
 
     /// <summary>A stop has taken the sessions it closes, and Windows ends the process as soon as the sign-out is answered.</summary>
@@ -98,13 +100,9 @@ internal sealed class BackgroundEndingTests
         await ending.StopAsync();
 
         var told = ending.ToldAsync(SessionEndNotice.SessionEnding);
-        var waited = Stopwatch.StartNew();
 
-        while ((await BackgroundRecord.ReadAsync(record))?.Ended is not BackgroundEnd.SessionEnding)
-        {
-            await Assert.That(waited.Elapsed).IsLessThan(TestDefaults.InProcessHang);
-            await Task.Delay(TimeSpan.FromMilliseconds(10));
-        }
+        _ = await WaitForAsync(async () => (await BackgroundRecord.ReadAsync(record))?.Ended is BackgroundEnd.SessionEnding);
+        await TheRecordNamesAsync(record, nameof(BackgroundEnd.SessionEnding));
 
         // Its own part is done with the record, and a moment later it would have answered.
         await Task.Delay(TimeSpan.FromMilliseconds(100));
@@ -115,11 +113,25 @@ internal sealed class BackgroundEndingTests
         await told.WaitAsync(TestDefaults.InProcessHang);
     }
 
+    /// <summary>
+    /// Writes the record of a background that started. No other program has it open afterwards: a virus scanner that did for
+    /// more than two seconds would cost the record its end, because the write gives up then.
+    /// </summary>
     private static async Task<string> StartedAsync(string directory)
     {
         var record = Path.Combine(directory, "background.json");
         _ = await BackgroundRecord.StartedAsync(record, "1.2.3", @"C:\nowhere\BrowserAI.exe", DateTimeOffset.UtcNow);
+        await TestFiles.WaitUntilOthersLetGoAsync(record);
         return record;
+    }
+
+    /// <summary>The end that the record names. A failure shows the whole record.</summary>
+    private static async Task TheRecordNamesAsync(string record, string end)
+    {
+        await TestFiles.WaitUntilOthersLetGoAsync(record);
+
+        await Assert.That((await BackgroundRecord.ReadAsync(record))?.Ended.ToString()).IsEqualTo(end)
+            .Because($"the record holds {await File.ReadAllTextAsync(record)}");
     }
 
     private static BackgroundEnding Ending(string record, Func<Task> close) =>

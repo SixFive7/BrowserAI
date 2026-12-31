@@ -7,6 +7,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json.Nodes;
+using BrowserAI.Interop;
 using BrowserAI.Page;
 using BrowserAI.Registration;
 using BrowserAI.Runtime;
@@ -102,6 +103,7 @@ internal sealed class OwnCodeSwitchTests
 
             await Assert.That(html).IsNotNull();
             await Assert.That(html!).Contains(SwitchAt(on));
+            await LetGoOfAsync(sessions.OwnCode.Where);
         }
     }
 
@@ -143,8 +145,11 @@ internal sealed class OwnCodeSwitchTests
         var file = sessions.OwnCode.Where;
 
         // On before it breaks, so that a remembered answer would let the call through.
-        await sessions.OwnCode.SwitchAsync(on: true);
-        await Assert.That((bool?)(await CallAsync(rig, rig.Session!))["isError"]).IsNotEqualTo(true);
+        await SwitchAsync(sessions.OwnCode, on: true);
+
+        var before = await CallAsync(rig, rig.Session!);
+
+        await Assert.That((bool?)before["isError"]).IsNotEqualTo(true).Because(TextOf(before));
 
         await using (var holder = how is "held" ? await TestFiles.OpenAloneAsync(file, FileAccess.ReadWrite) : null)
         {
@@ -162,6 +167,11 @@ internal sealed class OwnCodeSwitchTests
                     File.Delete(file);
                     _ = Directory.CreateDirectory(file);
                     break;
+            }
+
+            if (how is "damaged" or "empty")
+            {
+                await LetGoOfAsync(file);
             }
 
             var read = await sessions.OwnCode.ReadAsync();
@@ -185,7 +195,11 @@ internal sealed class OwnCodeSwitchTests
         // A click writes it anew over whatever was there.
         await Assert.That((await page.ActAsync(SwitchOn)).Status).IsEqualTo(204);
         await Assert.That(await WaitForAsync(async () => (await sessions.OwnCode.ReadAsync()).On)).IsTrue();
-        await Assert.That((bool?)(await CallAsync(rig, rig.Session!))["isError"]).IsNotEqualTo(true);
+        await LetGoOfAsync(file);
+
+        var after = await CallAsync(rig, rig.Session!);
+
+        await Assert.That((bool?)after["isError"]).IsNotEqualTo(true).Because(TextOf(after));
     }
 
     /// <summary>
@@ -201,7 +215,7 @@ internal sealed class OwnCodeSwitchTests
 
         var setting = OwnCodeSwitch.In(scratch.Path);
 
-        await setting.SwitchAsync(on: true);
+        await SwitchAsync(setting, on: true);
 
         // The read's patience cannot run out before the file is let go, because this clock stands still until then.
         var clock = new ManualClock();
@@ -209,7 +223,8 @@ internal sealed class OwnCodeSwitchTests
 
         if (how is "held")
         {
-            await using (await TestFiles.OpenAloneAsync(setting.Where, FileAccess.ReadWrite))
+            // For reading, because a virus scanner looks at a file that was open for writing once more.
+            await using (await TestFiles.OpenAloneAsync(setting.Where, FileAccess.Read))
             {
                 // The first try is made before this returns, so it has met the holder.
                 read = setting.ReadAsync(clock);
@@ -243,7 +258,7 @@ internal sealed class OwnCodeSwitchTests
         var address = await page.HandOutAsync(PageKind.Setup);
         var setting = OwnCodeSwitch.In(page.Facts.DataRoot);
 
-        await setting.SwitchAsync(on: true);
+        await SwitchAsync(setting, on: true);
 
         using var stream = await page.StreamAsync(address, 1, "setup");
 
@@ -286,6 +301,7 @@ internal sealed class OwnCodeSwitchTests
         await Assert.That(await PageBoardTests.StateContainingAsync(stream, Allowed)).Contains(SwitchAt(on: true));
 
         // A person resets the switch by deleting its file.
+        await LetGoOfAsync(setting.Where);
         File.Delete(setting.Where);
 
         await Assert.That((await page.ActAsync("""{"action":"read-registration"}""")).Status).IsEqualTo(204);
@@ -309,13 +325,15 @@ internal sealed class OwnCodeSwitchTests
         var settings = RegistrationSettingsFile.In(sessions.Environment.Paths.RootAppDir);
 
         await File.WriteAllTextAsync(settings.Where, "{\n  \"schemaVersion\": 1,\n  \"setUpIn\": {\n    \"codex\": true\n  },\n  \"toolsWithoutAsking\": \"on\"\n}\n");
+        await LetGoOfAsync(settings.Where);
 
         await Assert.That((await settings.ReadAsync()).Settings!.ToolsWithoutAsking).IsEqualTo(ToolsWithoutAsking.On);
         await Assert.That(TextOf(await CallAsync(rig, rig.Session!))).IsEqualTo(Off);
 
         // The older version writes its own settings again without touching the switch, and the other way round.
-        await sessions.OwnCode.SwitchAsync(on: true);
+        await SwitchAsync(sessions.OwnCode, on: true);
         await settings.WriteAsync(RegistrationSettings.Defaults);
+        await LetGoOfAsync(settings.Where);
 
         await Assert.That((await sessions.OwnCode.ReadAsync()).On).IsTrue();
         await Assert.That((await settings.ReadAsync()).Settings).IsEqualTo(RegistrationSettings.Defaults);
@@ -347,7 +365,7 @@ internal sealed class OwnCodeSwitchTests
         await Assert.That((bool?)closed["isError"]).IsNotEqualTo(true).Because(TextOf(closed));
         await Assert.That(await saidAsync(new JsonObject { ["code"] = "x", ["session"] = rig.Session!, ["why"] = Why })).IsEqualTo(Off);
 
-        await sessions.OwnCode.SwitchAsync(on: true);
+        await SwitchAsync(sessions.OwnCode, on: true);
 
         await Assert.That(await saidAsync(new JsonObject { ["code"] = "x", ["session"] = rig.Session!, ["why"] = Why })).Contains(SessionToolSurface.Resume);
         await Assert.That(Received(sessions)).IsEqualTo(0);
@@ -441,12 +459,12 @@ internal sealed class OwnCodeSwitchTests
         await using (var sessions = await SessionsAsync(new FakeToolBehaviour { RawResult = RawAnswer, HoldUntil = release.Task }))
         await using (var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions))
         {
-            await sessions.OwnCode.SwitchAsync(on: true);
+            await SwitchAsync(sessions.OwnCode, on: true);
 
             var running = CallAsync(rig, rig.Session!);
 
             await Assert.That(await WaitForAsync(() => Task.FromResult(Received(sessions) is 1))).IsTrue();
-            await sessions.OwnCode.SwitchAsync(on: false);
+            await SwitchAsync(sessions.OwnCode, on: false);
             release.SetResult();
 
             await Assert.That(TextOf(await running)).Contains(Answer);
@@ -460,12 +478,12 @@ internal sealed class OwnCodeSwitchTests
             toolsList: await UpstreamSurface.SnapshotToolsListResultAsync()))
         await using (var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: sessions))
         {
-            await sessions.OwnCode.SwitchAsync(on: true);
+            await SwitchAsync(sessions.OwnCode, on: true);
 
             var waiting = CallAsync(rig, rig.Session!);
 
             await Assert.That(await WaitForAsync(async () => (await RecordedSession.LogOfAsync(rig.Session!)).Any(static row => row.Tool is Tool && row.Outcome is SessionStore.InFlight))).IsTrue();
-            await sessions.OwnCode.SwitchAsync(on: false);
+            await SwitchAsync(sessions.OwnCode, on: false);
             lands.SetResult();
 
             await Assert.That(TextOf(await waiting)).IsEqualTo(Off);
@@ -479,6 +497,21 @@ internal sealed class OwnCodeSwitchTests
             await Assert.That(row.Failure).IsEqualTo(Off);
         }
     }
+
+    /// <summary>Turns the switch, and waits until no other program has its file open.</summary>
+    private static async Task SwitchAsync(OwnCodeSwitch setting, bool on)
+    {
+        await setting.SwitchAsync(on);
+        await LetGoOfAsync(setting.Where);
+    }
+
+    /// <summary>
+    /// Waits until nobody has a file open that was just written. BrowserAI waits two seconds for one that a virus scanner is
+    /// reading, and a write or a delete of the test's own is tried once.
+    /// </summary>
+    /// <remarks>BrowserAI's own page can be reading it as well, in this process, so it is asked and not opened.</remarks>
+    private static Task LetGoOfAsync(string file) =>
+        WaitUntilAsync(() => !FileUsers.IsOpenElsewhere(file), $"something kept '{file}' open");
 
     /// <summary>The switch shows and works while the apps are read, and when neither they nor BrowserAI's settings can be read.</summary>
     [Test]

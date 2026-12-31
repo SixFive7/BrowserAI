@@ -145,8 +145,7 @@ internal sealed class HeadedUserAgentTests
 
         if (!starts)
         {
-            await File.WriteAllBytesAsync(standIn, new byte[program.Length]);
-            File.SetLastWriteTimeUtc(standIn, written);
+            await overwriteAsync(new byte[program.Length]);
         }
 
         await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TestDefaults.ProcessHang)).IsNull();
@@ -156,14 +155,25 @@ internal sealed class HeadedUserAgentTests
 
         if (!starts)
         {
-            await File.WriteAllBytesAsync(standIn, program);
-            File.SetLastWriteTimeUtc(standIn, written);
+            await overwriteAsync(program);
         }
 
         await Assert.That(HeadedUserAgent.StampOf(standIn)).IsEqualTo(stamp);
         await Assert.That(await HeadedUserAgent.ForAsync(standIn, scratch.Path, logger, CancellationToken.None, TestDefaults.ProcessHang))
             .IsEqualTo(HeadedUserAgent.Headed(Hidden))
             .Because("one failed ask was held against the browser");
+
+        // The start is tried once, and a virus scanner that has the new file open would refuse it.
+        async Task overwriteAsync(byte[] bytes)
+        {
+            await using (var file = await TestFiles.OpenAloneAsync(standIn, FileAccess.Write))
+            {
+                await file.WriteAsync(bytes);
+            }
+
+            File.SetLastWriteTimeUtc(standIn, written);
+            await TestFiles.WaitUntilOthersLetGoAsync(standIn);
+        }
     }
 
     /// <summary>
@@ -344,9 +354,12 @@ internal sealed class HeadedUserAgentTests
     {
         await SuiteEnvironment.RequireProvisionedChromiumAsync();
 
-        var asked = await HeadedUserAgent.ForAsync(BrowserAiPaths.ExpectedChromiumExecutable, await ScratchRoot.PathAsync(), NullLogger.Instance, CancellationToken.None);
+        using var log = new CapturingLoggerProvider();
 
-        await Assert.That(asked).IsNotNull().Because("the provisioned Chromium has to answer for this arm to compare anything");
+        var asked = await HeadedUserAgent.ForAsync(BrowserAiPaths.ExpectedChromiumExecutable, await ScratchRoot.PathAsync(), log.CreateLogger("ua-real"), CancellationToken.None, TestDefaults.ProcessHang);
+
+        await Assert.That(asked).IsNotNull()
+            .Because($"the provisioned Chromium has to answer for this arm to compare anything; the log says: {string.Join(" | ", log.Records.Select(static record => $"{record.Message} {record.Exception?.Message}"))}");
         await Assert.That(HeadedUserAgent.Expected()).IsEqualTo(asked);
     }
 }

@@ -247,6 +247,7 @@ internal sealed class FolderHoldBackTests
         await Assert.That(TextOf(failed)).StartsWith($"'{directory}' could not be created (");
 
         // Still one file, under another name.
+        await TestFiles.WaitUntilOthersLetGoAsync(inTheWay);
         File.Move(inTheWay, Path.Combine(directory, "letter.txt"));
 
         var through = await CallAsync(rig, InitArguments(directory));

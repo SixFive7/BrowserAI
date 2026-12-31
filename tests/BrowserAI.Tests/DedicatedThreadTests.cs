@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Diagnostics;
+using System.Globalization;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
@@ -189,9 +190,12 @@ internal sealed class DedicatedThreadTests
         var file = Path.Combine(renamed, "one.txt");
         var moved = Path.Combine(renamed, "two.txt");
 
+        // Each of these members tries once, and a virus scanner can have open what was just made.
         _ = await FileSystemThread.CreateDirectoryAsync(directory).WaitAsync(TestDefaults.InProcessHang);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
         await FileSystemThread.MoveDirectoryAsync(directory, renamed).WaitAsync(TestDefaults.InProcessHang);
         await File.WriteAllTextAsync(file, "one");
+        await KeptOnRed.WaitUntilOthersLetGoAsync(renamed);
         await FileSystemThread.MoveFileAsync(file, moved, overwrite: false).WaitAsync(TestDefaults.InProcessHang);
 
         var listed = await FileSystemThread.RunAsync(() => FileSystemThread.Here.Files(renamed)).WaitAsync(TestDefaults.InProcessHang);
@@ -199,7 +203,9 @@ internal sealed class DedicatedThreadTests
         await Assert.That(listed).IsEquivalentTo([moved]);
         await Assert.That(await FileSystemThread.RunAsync(() => FileSystemThread.Here.Entries(scratch.Path, 1).Single().FullName).WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(renamed);
 
+        await KeptOnRed.WaitUntilOthersLetGoAsync(renamed);
         await FileSystemThread.DeleteFileAsync(moved).WaitAsync(TestDefaults.InProcessHang);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(renamed);
         await FileSystemThread.DeleteEmptyDirectoryAsync(renamed).WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That(Directory.Exists(renamed)).IsFalse();
@@ -245,6 +251,9 @@ internal sealed class DedicatedThreadTests
         }
         catch (UnauthorizedAccessException) when (began.Elapsed >= SessionTimes.RenameBudget)
         {
+            await (TestContext.Current?.OutputWriter.WriteLineAsync(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The program's own budget of {SessionTimes.RenameBudget.TotalSeconds:F0} s was over after one try, {began.Elapsed.TotalSeconds:F1} s in. That a second try follows was not tested in this run.")) ?? Task.CompletedTask);
         }
 
         // Anything else is not a holder passing through, and is the answer at once.

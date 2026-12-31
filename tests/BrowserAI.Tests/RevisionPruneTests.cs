@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.AccessControl;
 using System.Text;
@@ -59,8 +58,8 @@ internal sealed class RevisionPruneTests
         // The revision this build wants is the one thing a prune may never touch.
         await Assert.That(Directory.Exists(current)).IsTrue();
 
-        await Assert.That(Directory.Exists(oldChromium)).IsFalse();
-        await Assert.That(Directory.Exists(oldFirefox)).IsFalse();
+        await Assert.That(Directory.Exists(oldChromium)).IsFalse().Because(Kept(report));
+        await Assert.That(Directory.Exists(oldFirefox)).IsFalse().Because(Kept(report));
         await Assert.That(report.Removed.Count).IsEqualTo(2);
 
         // Reclaimed is an amount of disk, not a number of directories.
@@ -296,7 +295,7 @@ internal sealed class RevisionPruneTests
         var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>(), census: census);
 
         // The first candidate was idle when it was asked about, so it went.
-        await Assert.That(Directory.Exists(first)).IsFalse();
+        await Assert.That(Directory.Exists(first)).IsFalse().Because(Kept(report));
         await Assert.That(report.Removed).Contains(first);
 
         // The second was not, and only a second question can say so.
@@ -335,7 +334,7 @@ internal sealed class RevisionPruneTests
         var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, logs.CreateLogger("BrowserAI"), census: census);
 
         await Assert.That(Directory.Exists(unknown)).IsTrue();
-        await Assert.That(Directory.Exists(idle)).IsFalse();
+        await Assert.That(Directory.Exists(idle)).IsFalse().Because(Kept(report));
         await Assert.That(report.Removed).IsEquivalentTo([idle]);
 
         // About the one folder that was asked about: the other one was pruned.
@@ -519,7 +518,7 @@ internal sealed class RevisionPruneTests
 
         foreach (var directory in older)
         {
-            await Assert.That(Directory.Exists(directory)).IsFalse().Because($"'{directory}' is older than this build's revision and no installed BrowserAI names it");
+            await Assert.That(Directory.Exists(directory)).IsFalse().Because($"'{directory}' is older than this build's revision and no installed BrowserAI names it; {Kept(report!)}");
         }
 
         foreach (var directory in kept)
@@ -633,7 +632,7 @@ internal sealed class RevisionPruneTests
 
         var report = await RevisionPrune.RunAsync(root, manifest, await InstalledRevisions.ReadAsync(installRoot), log.CreateLogger<RevisionPruneTests>());
 
-        await Assert.That(Directory.Exists(older)).IsFalse();
+        await Assert.That(Directory.Exists(older)).IsFalse().Because(Kept(report));
         await Assert.That(report.Removed).Contains(older);
         await Assert.That(report.Retained).IsEmpty();
     }
@@ -699,7 +698,7 @@ internal sealed class RevisionPruneTests
 
         var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>());
 
-        await Assert.That(report.Removed).IsEquivalentTo([without]);
+        await Assert.That(report.Removed).IsEquivalentTo([without]).Because(Kept(report));
         await Assert.That(File.Exists(Path.Combine(itself, file))).IsTrue();
         await Assert.That(File.Exists(Path.Combine(beneath, "shopping", file))).IsTrue();
 
@@ -738,7 +737,7 @@ internal sealed class RevisionPruneTests
 
         var report = await RevisionPrune.RunAsync(root, manifest, InstalledRevisions.None, log.CreateLogger<RevisionPruneTests>());
 
-        await Assert.That(report.Removed).IsEquivalentTo([superseded]);
+        await Assert.That(report.Removed).IsEquivalentTo([superseded]).Because(Kept(report));
         await Assert.That(Directory.Exists(superseded)).IsFalse();
     }
 
@@ -783,7 +782,7 @@ internal sealed class RevisionPruneTests
         var next = await RevisionPrune.AtStartAsync(root, RepositoryPayload.Layout, installRoot, logger);
 
         await Assert.That(next).IsNotNull();
-        await Assert.That(next!.Removed).IsEquivalentTo([superseded]);
+        await Assert.That(next!.Removed).IsEquivalentTo([superseded]).Because(Kept(next));
         await Assert.That(Directory.Exists(superseded)).IsFalse();
     }
 
@@ -824,17 +823,8 @@ internal sealed class RevisionPruneTests
 
         using (background)
         {
-            var waited = Stopwatch.StartNew();
-
-            while (!Says(standardError, StartPassOver))
-            {
-                if (waited.Elapsed > TestDefaults.ProcessHang)
-                {
-                    throw new TimeoutException($"The background (pid {background.Id}) never said its start pass was over within {TestDefaults.ProcessHang}:{Environment.NewLine}{Read(standardError)}");
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(50));
-            }
+            await Assert.That(await WaitForAsync(() => Says(standardError, StartPassOver), TestDefaults.ProcessHang)).IsTrue()
+                .Because($"the background (pid {background.Id}) never said that its start pass was over:{Environment.NewLine}{Read(standardError)}");
 
             await Assert.That(Directory.Exists(superseded)).IsFalse().Because(Read(standardError));
             await Assert.That(Directory.Exists(current)).IsTrue();
@@ -843,6 +833,10 @@ internal sealed class RevisionPruneTests
         job.Dispose();
         await pump;
     }
+
+    /// <summary>What a pass kept and why, for a red test.</summary>
+    private static string Kept(PruneReport report) =>
+        $"the pass kept: {(report.Retained.Count is 0 ? "nothing" : string.Join(Environment.NewLine, report.Retained))}";
 
     /// <summary>Whether what a background wrote to stderr so far contains a sentence.</summary>
     private static bool Says(StringBuilder standardError, string sentence) =>
@@ -895,7 +889,8 @@ internal sealed class RevisionPruneTests
 
     /// <summary>
     /// Lays down a directory of a given size under the browsers root, with the marker a real install
-    /// writes last. Returns its path.
+    /// writes last. Returns its path. No other program has a file in it open by then: a prune tries each
+    /// file once, and leaves a folder that a virus scanner is reading to the next one.
     /// </summary>
     private static async Task<string> PlantAsync(string root, string name, int bytes)
     {
@@ -904,6 +899,7 @@ internal sealed class RevisionPruneTests
         _ = Directory.CreateDirectory(Path.Combine(directory, "chrome-win64"));
         await File.WriteAllBytesAsync(Path.Combine(directory, "chrome-win64", "payload.bin"), new byte[bytes]);
         await File.WriteAllTextAsync(Path.Combine(directory, BrowsersManifest.InstallationCompleteMarker), string.Empty);
+        await KeptOnRed.WaitUntilOthersLetGoAsync(directory);
 
         return directory;
     }

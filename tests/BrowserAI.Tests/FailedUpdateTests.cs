@@ -247,6 +247,7 @@ internal sealed class FailedUpdateTests
         await Assert.That(await record.ReadAsync()).IsEqualTo(new UpdateTriesReading(null, null));
 
         await record.WriteAsync(made);
+        await TestFiles.WaitUntilOthersLetGoAsync(record.Where);
 
         await Assert.That((await File.ReadAllTextAsync(record.Where)).Trim()).IsEqualTo("2.2.0-beta.1 3 2026-12-28T21:30:00.0000000+00:00");
         await Assert.That(await record.ReadAsync()).IsEqualTo(new UpdateTriesReading(made, null));
@@ -259,6 +260,9 @@ internal sealed class FailedUpdateTests
         foreach (var garbled in (string[])["", "2.2.0", "2.2.0 three 2026-12-28T21:30:00.0000000+00:00", "2.2.0 0 2026-12-28T21:30:00.0000000+00:00", "2.2.0 1 yesterday"])
         {
             await File.WriteAllTextAsync(record.Where, garbled);
+
+            // A read of the record gives up after two seconds, and the next write tries once.
+            await TestFiles.WaitUntilOthersLetGoAsync(record.Where);
 
             var reading = await record.ReadAsync();
 
@@ -287,6 +291,9 @@ internal sealed class FailedUpdateTests
         }
 
         var client = new VelopackUpdateClient(UpdateFeed.Create("https://example.invalid/feed"), new TestVelopackLocator("BrowserAI.app.scratch", "1.0.0", packages));
+
+        // The delete tries once.
+        await KeptOnRed.WaitUntilOthersLetGoAsync(packages);
 
         await client.DropAsync(Package("BrowserAI.app.scratch-9.9.9-full.nupkg"));
         await client.DropAsync(Package("BrowserAI.app.scratch-9.9.9-full.nupkg"));

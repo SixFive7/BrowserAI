@@ -116,10 +116,10 @@ internal sealed partial class BackgroundPageFoldersTests
         await index.RecordAsync(gone);
         await Assert.That((await folders.MeasureAsync()).Folders.Select(static folder => folder.Directory)).IsEquivalentTo([kept.FullPath, gone.FullPath]);
 
-        await using (heldOpen(kept))
-        await using (heldOpen(gone))
+        await using (await heldOpenAsync(kept))
+        await using (await heldOpenAsync(gone))
         {
-            await Assert.That(string.Join(Environment.NewLine, ScratchDirectory.RemoveTree(gone.FullPath))).IsEmpty();
+            await Assert.That(string.Join(Environment.NewLine, await ScratchDirectory.RemoveTreeWhenReleasedAsync(gone.FullPath, TestDefaults.ProcessHang))).IsEmpty();
 
             var measured = await folders.MeasureAsync();
 
@@ -129,8 +129,8 @@ internal sealed partial class BackgroundPageFoldersTests
 
         await Assert.That((await folders.MeasureAsync()).Folders.Select(static folder => folder.Directory)).IsEquivalentTo([kept.FullPath]);
 
-        FileStream heldOpen(SessionPath session) =>
-            new(Path.Combine(index.Root, session.IndexKey), FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.Asynchronous);
+        Task<FileStream> heldOpenAsync(SessionPath session) =>
+            TestFiles.OpenAloneAsync(Path.Combine(index.Root, session.IndexKey), FileAccess.Read);
     }
 
     /// <summary>

@@ -209,6 +209,9 @@ internal sealed class FirefoxTests
         // refuse every session that ran before.
         await File.WriteAllTextAsync(FirefoxProfile.LockFileIn(profile), string.Empty);
 
+        // A virus scanner that reads the new file would be named as its holder.
+        await TestFiles.WaitUntilOthersLetGoAsync(FirefoxProfile.LockFileIn(profile));
+
         await Assert.That(File.Exists(FirefoxProfile.LockFileIn(profile))).IsTrue();
         await Assert.That(FirefoxProfile.HoldersOf(profile).Count).IsEqualTo(0);
         await Assert.That(FirefoxProfile.Inspect(profile).MayLaunch).IsTrue();
@@ -294,6 +297,7 @@ internal sealed class FirefoxTests
 
         _ = Directory.CreateDirectory(bystanderProfile);
         await File.WriteAllTextAsync(FirefoxProfile.LockFileIn(bystanderProfile), string.Empty);
+        await TestFiles.WaitUntilOthersLetGoAsync(FirefoxProfile.LockFileIn(bystanderProfile));
 
         var config = BrowserConfiguration.ForSession(session, headed: false, ProvisionedBrowsers.Firefox, transcript: false, RunOptions.Default);
         var configFile = Path.Combine(scratch.Path, "playwright-mcp.json");
@@ -324,7 +328,7 @@ internal sealed class FirefoxTests
         });
 
         // A browser that never came up would pass every check below.
-        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true);
+        await Assert.That((bool?)navigated["isError"]).IsNotEqualTo(true).Because(TextOf(navigated));
 
         var inTheJob = child.JobProcessIds().ToHashSet();
         var browsers = BrowserProcesses.RunningFrom(BrowserAiPaths.BrowsersDirectory)
@@ -461,13 +465,9 @@ internal sealed class FirefoxTests
         IReadOnlyList<FileHolder> holders,
         TimeSpan patience)
     {
-        var clock = Stopwatch.StartNew();
         var created = holders.First(holder => holder.ProcessId == processId).StartedFileTime;
 
-        while (clock.Elapsed < patience && ProcessIdentity.IsAlive(processId, created))
-        {
-            await Task.Delay(100);
-        }
+        _ = await WaitForAsync(() => !ProcessIdentity.IsAlive(processId, created), patience);
 
         return File.Exists(FirefoxProfile.LockFileIn(profile));
     }
@@ -477,12 +477,18 @@ internal sealed class FirefoxTests
     /// another test has open. It waits for the machine-wide gate: asking again while somebody else
     /// holds it can lose every time.
     /// </summary>
-    private static Task<StraySweepResult> SweepAsync(SessionIndex index) =>
-        new StraySweep(
+    private static async Task<StraySweepResult> SweepAsync(SessionIndex index)
+    {
+        var waited = Stopwatch.StartNew();
+        var swept = await new StraySweep(
             [BrowserAiPaths.FirefoxExecutable],
             index,
             NullLogger.Instance,
             [BrowserAiPaths.FirefoxExecutable]).RunAsync(TestDefaults.ProcessHang);
+
+        Patience.WaitedFor("a sweep, with its wait for the gate that every BrowserAI on this PC shares", waited.Elapsed);
+        return swept;
+    }
 
     private static async Task<SessionPath> NewSessionAsync(ScratchDirectory scratch, string label)
     {
@@ -538,15 +544,8 @@ internal sealed class FirefoxTests
         }
     }
 
-    private static async Task WaitUntilFreeAsync(string profile, TimeSpan patience)
-    {
-        var clock = Stopwatch.StartNew();
-
-        while (clock.Elapsed < patience && !FirefoxProfile.Inspect(profile).MayLaunch)
-        {
-            await Task.Delay(25);
-        }
-    }
+    private static Task WaitUntilFreeAsync(string profile, TimeSpan patience) =>
+        WaitUntilAsync(() => FirefoxProfile.Inspect(profile).MayLaunch, "the profile's lock file never came free", patience);
 
     /// <summary>
     /// Writes the run's own numbers where a person who checks

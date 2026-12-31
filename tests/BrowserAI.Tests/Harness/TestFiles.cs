@@ -87,6 +87,16 @@ internal static class TestFiles
         }
     });
 
+    /// <summary>
+    /// Waits until no other program has a file open that was just written, for what a test or BrowserAI does with it next
+    /// and tries once or for a limited time.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    public static async Task WaitUntilOthersLetGoAsync(string path)
+    {
+        await using var alone = await OpenAloneAsync(path, FileAccess.Read);
+    }
+
     /// <summary>Loads XML files, keyed by full path without regard to case.</summary>
     public static async Task<IReadOnlyDictionary<string, XDocument>> LoadXmlAsync(IEnumerable<FileInfo> files)
     {
