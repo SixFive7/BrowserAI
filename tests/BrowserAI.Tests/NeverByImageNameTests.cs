@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Text.RegularExpressions;
 using BrowserAI.Tests.Harness;
 
 namespace BrowserAI.Tests;
@@ -22,7 +23,7 @@ namespace BrowserAI.Tests;
 /// Reading a process's name to report it is allowed. Matching, counting and ending by name are not.
 /// </para>
 /// </remarks>
-internal sealed class NeverByImageNameTests
+internal sealed partial class NeverByImageNameTests
 {
     /// <summary>
     /// How the payload script picks a browser out of Playwright's <c>browsers.json</c>. It names no process, and that script
@@ -30,27 +31,45 @@ internal sealed class NeverByImageNameTests
     /// </summary>
     private const string BrowserOfPlaywrightsList = "$browsers | Where-Object { $_.name -c";
 
+    /// <summary>Where that list comes from. With another source the same words can pick processes by their name.</summary>
+    private const string PlaywrightsList = "$browsers = (Get-Content -LiteralPath $browsersJson -Raw | ConvertFrom-Json).browsers";
+
+    /// <summary>What gives that list a value: an assignment, also one with a scope or that adds, and a loop over something else.</summary>
+    [GeneratedRegex(@"\$(\w+:|\{)?browsers\}?\s*([-+*/%?]*=(?!=)|in\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GivesTheListAValue();
+
     [Test]
     public async Task NoSourceOrScriptFileNamesAProcessToActOnIt()
     {
         var offenders = new List<string>();
+        var payload = new FileInfo(RepositoryLayout.Script("Build-Payload.ps1"));
 
         foreach (var file in RepositoryLayout.SourceAndScriptFiles)
         {
             var text = await RepositoryLayout.ReadCodeAsync(file);
 
-            if (file.Name is "Build-Payload.ps1")
-            {
-                text = text.Replace(BrowserOfPlaywrightsList, string.Empty, StringComparison.Ordinal);
-            }
-
             offenders.AddRange(
-                ProcessSelection.OffencesIn(text)
+                ProcessSelection.OffencesIn(file.FullName.Equals(payload.FullName, StringComparison.OrdinalIgnoreCase) ? WithoutThePicksOfABrowser(text) : text)
                     .Select(offence => $"{Path.GetRelativePath(RepositoryLayout.Root.FullName, file.FullName)}: '{offence.Spelling}' -- {offence.Why}"));
         }
 
         await Assert.That(string.Join(Environment.NewLine, offenders)).IsEmpty();
+
+        // The payload script again, with processes in that list from the start or later on. Composed, as below.
+        var script = await RepositoryLayout.ReadCodeAsync(payload);
+        var processes = "$browsers = Get-" + "Process";
+
+        foreach (var other in (string[])[script.Replace(PlaywrightsList, processes, StringComparison.Ordinal), script.Replace(PlaywrightsList, $"{PlaywrightsList}\n{processes}", StringComparison.Ordinal)])
+        {
+            await Assert.That(ProcessSelection.OffencesIn(WithoutThePicksOfABrowser(other)).Count).IsGreaterThan(0);
+        }
     }
+
+    /// <summary>The payload script without its picks of a browser, as long as their list comes from Playwright's file and from nowhere else.</summary>
+    private static string WithoutThePicksOfABrowser(string script) =>
+        script.Split('\n').Where(static line => GivesTheListAValue().IsMatch(line)).Select(static line => line.Trim()).ToList() is [PlaywrightsList]
+            ? script.Replace(BrowserOfPlaywrightsList, string.Empty, StringComparison.Ordinal)
+            : script;
 
     /// <summary>
     /// The scan reads the filter and not the API: every selection by name is caught and every selection by
