@@ -69,11 +69,9 @@ internal sealed class RawEventStream : IDisposable
 
         try
         {
-            stream = new RawEventStream(new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp));
-
             using var bound = new CancellationTokenSource(TestDefaults.InProcessHang);
 
-            await stream._socket.ConnectAsync(IPAddress.Loopback, port, bound.Token);
+            stream = new RawEventStream(await LoopbackSocket.ConnectAsync(IPAddress.Loopback, port, bound.Token));
 
             var more = extra is null ? string.Empty : "&" + extra;
 

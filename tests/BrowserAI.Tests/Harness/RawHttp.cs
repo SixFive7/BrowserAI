@@ -58,10 +58,9 @@ internal static class RawHttp
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        using var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         using var bound = new CancellationTokenSource(TestDefaults.InProcessHang);
+        using var socket = await LoopbackSocket.ConnectAsync(address, port, bound.Token);
 
-        await socket.ConnectAsync(address, port, bound.Token);
         _ = await socket.SendAsync(request, SocketFlags.None, bound.Token);
 
         var received = new List<byte>();
