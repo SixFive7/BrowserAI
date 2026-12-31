@@ -381,7 +381,7 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   cause, a button that something covers for example, the agent hears that after 30 seconds.
   [Calls that take long](docs/guide/slow-calls.md#other-waits) has all the limits.
 
-- 🐛 **The Start Menu no longer closes the browsers of a BrowserAI that is slow and still gives a sign of life.**
+- 🐛 **The Start Menu no longer closes the browsers of a slow BrowserAI that gives a sign of life.**
   When its page did not come within two and a half minutes, on a very busy PC for example, BrowserAI was
   taken for stuck and ended, with every browser an agent had open. Now that happens only when your click
   gets no sign of life from it in that time. Otherwise a box says that it gave one, that its browsers stay
