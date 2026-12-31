@@ -205,18 +205,17 @@ internal sealed class SessionToolTests
 
     [Test]
     [Property("Ring", "Browser")]
-    public async Task DestroyRefusesDocumentsAndSurvivesAFileItCannotRemove()
+    public async Task DestroyRefusesAFolderThatIsNoSessionAndSurvivesAFileItCannotRemove()
     {
         await SuiteEnvironment.RequirePublishedSliceAsync();
 
         var run = await SessionRun.SharedAsync();
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify);
 
-        await Assert.That(run.IsError("destroyDocuments")).IsTrue();
-        await Assert.That(run.Text("destroyDocuments")).Contains(SessionLayout.DataFileName);
+        await Assert.That(run.IsError("destroyNotASession")).IsTrue();
+        await Assert.That(run.Text("destroyNotASession")).Contains(SessionLayout.DataFileName);
 
-        // The refusal only reads, so the folder is untouched.
-        await Assert.That(Directory.Exists(documents)).IsTrue();
+        // The refusal only reads, so what is in the folder is untouched.
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(run.Root, SessionRun.NotASession, SessionRun.SomebodysFile))).IsEqualTo(SessionRun.SomebodysText);
 
         // The destroy that met an open file: it completed, removed the record and named what is left.
         await Assert.That(run.IsError("destroyBeta")).IsTrue();

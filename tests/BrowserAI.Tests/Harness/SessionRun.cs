@@ -17,6 +17,15 @@ namespace BrowserAI.Tests.Harness;
 /// </remarks>
 internal sealed record SessionRun
 {
+    /// <summary>The folder of the run that is no session, and that a destroy is asked for.</summary>
+    public const string NotASession = "not-a-session";
+
+    /// <summary>The one file in it.</summary>
+    public const string SomebodysFile = "somebodys-notes.txt";
+
+    /// <summary>What that file says.</summary>
+    public const string SomebodysText = "not to be deleted";
+
     private static readonly Lazy<Task<SessionRun>> Shared = new(CaptureAsync);
 
     /// <summary>The scratch tree of every session in this run.</summary>
@@ -206,7 +215,7 @@ internal sealed record SessionRun
                 ["idleMinutes"] = 10,
             }).ConfigureAwait(false);
 
-            var notASession = Path.Combine(root, "not-a-session");
+            var notASession = Path.Combine(root, NotASession);
             _ = Directory.CreateDirectory(notASession);
 
             answers["resumeNotASession"] = await CallAsync(client, SessionToolSurface.Resume, new JsonObject
@@ -231,11 +240,13 @@ internal sealed record SessionRun
                 ["browser"] = "firefox",
             }).ConfigureAwait(false);
 
-            // A folder that is no session. The refusal comes before anything is touched.
-            answers["destroyDocuments"] = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
+            // A folder that is no session, with a file in it that has to be there afterwards.
+            await File.WriteAllTextAsync(Path.Combine(notASession, SomebodysFile), SomebodysText).ConfigureAwait(false);
+
+            answers["destroyNotASession"] = await CallAsync(client, SessionToolSurface.Destroy, new JsonObject
             {
                 ["why"] = "the suite exercising this call",
-                ["directory"] = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify),
+                ["directory"] = notASession,
             }).ConfigureAwait(false);
 
             // This has to succeed for the destroy below to mean anything, and BrowserAI refuses an

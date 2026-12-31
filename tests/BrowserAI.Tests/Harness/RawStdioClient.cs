@@ -513,9 +513,13 @@ internal sealed class RawStdioClient : IAsyncDisposable
 
     private static string Trim(string line) => line.Length <= 400 ? line : line[..400] + "...";
 
+    /// <summary>Writes one frame, unless <see cref="DestroyGuard"/> refuses it.</summary>
     private async Task SendAsync(JsonNode message, CancellationToken cancellationToken)
     {
-        await _toChild.WriteLineAsync(message.ToJsonString().AsMemory(), cancellationToken).ConfigureAwait(false);
+        var frame = message.ToJsonString();
+
+        DestroyGuard.Check(frame);
+        await _toChild.WriteLineAsync(frame.AsMemory(), cancellationToken).ConfigureAwait(false);
         await _toChild.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 

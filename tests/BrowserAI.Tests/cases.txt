@@ -53,6 +53,7 @@ DataRootRecordTests 9
 DeadChildTests 10
 DedicatedThreadTests 9
 DestroyBesideALookTests 14
+DestroyGuardTests 2
 DeviceTests 31
 DirectStdioClientTransportTests 10
 DocumentationLinkTests 21

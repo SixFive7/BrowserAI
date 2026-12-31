@@ -38,11 +38,14 @@ internal sealed class FrameChannel(Stream input, Stream output) : IDisposable
     public List<byte[]> Received { get; } = [];
 
     /// <summary>Writes one frame, which must hold no newline, and flushes it.</summary>
-    public async Task WriteFrameAsync(string json, CancellationToken cancellationToken) =>
+    /// <exception cref="InvalidOperationException">It is refused by <see cref="DestroyGuard"/>, and nothing is written.</exception>
+    public async Task WriteFrameAsync(string json, CancellationToken cancellationToken)
+    {
+        DestroyGuard.Check(json);
         await WriteFrameAsync(Utf8NoBom.GetBytes(json), cancellationToken);
+    }
 
-    /// <summary>Writes one encoded frame, which must hold no newline, and flushes it.</summary>
-    public async Task WriteFrameAsync(byte[] payload, CancellationToken cancellationToken)
+    private async Task WriteFrameAsync(byte[] payload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(payload);
 
