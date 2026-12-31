@@ -690,11 +690,14 @@ internal sealed class CloseReasonTests
         await OpenWithABrowserAsync(client, Path.Combine(sessions.Root, "open-as-the-update-began"));
 
         using var hang = new CancellationTokenSource(TestDefaults.InProcessHang);
-        await new Background.BackgroundSessions(rig.Host).CloseAllAsync(hang.Token);
+        var background = new Background.BackgroundSessions(rig.Host);
+
+        await background.CloseAllAsync(hang.Token);
 
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0).Because("the update closes every session");
 
         // The hand-over failed here, so the background serves on.
+        background.OpenAgain();
         await OpenWithABrowserAsync(client, directory);
 
         await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1);

@@ -27,13 +27,15 @@ namespace BrowserAI.Sessions;
 /// <param name="logger">The process log.</param>
 /// <param name="claims">What becomes of a session whose client goes away.</param>
 /// <param name="browsers">Whether the session's browser is installed.</param>
+/// <param name="openings">The openings under way, which an install waits for and lets publish nothing.</param>
 internal sealed class SessionOpening(
     SessionEnvironment environment,
     ConcurrentDictionary<string, LiveSession> live,
     SessionIndex index,
     ILogger logger,
     SessionClaims claims,
-    BrowserReadiness browsers)
+    BrowserReadiness browsers,
+    OpeningsUnderWay openings)
 {
     private readonly SessionEnvironment _environment = environment;
     private readonly ConcurrentDictionary<string, LiveSession> _live = live;
@@ -84,8 +86,17 @@ internal sealed class SessionOpening(
         // What the answer names when that limit runs out: the servers may have answered all that was asked before.
         var waitsFor = "the browser to say what it calls itself";
 
+        // Ends after the finally below, so that whoever waits for it finds nothing of an opening that failed.
+        using var underWay = openings.Begin();
+
         try
         {
+            // Before anything is made. One that began earlier is asked again where it publishes its session.
+            if (openings.AreRefused)
+            {
+                return new ToolOutcome(SessionErrors.NotOpenedForAnUpdate(request.Entry?.Tool ?? SessionToolSurface.Init, location.FullPath), IsError: true);
+            }
+
             // The session's log is opened before the lock is taken, so that taking the lock is
             // recorded in it at the level this call asked for.
             logging = _environment.OpenSessionLog(location.FullPath, settings.Debug ? LogLevel.Debug : LogLevel.Warning);
@@ -248,7 +259,20 @@ internal sealed class SessionOpening(
 
             // The dictionary owns everything above from here on. Only a call that holds the folder's lock
             // adds an entry, so none stands here.
-            _live[location.Key] = session;
+            if (!underWay.TryPublish(session))
+            {
+                // The opening is in the record, so its end has to be too.
+                await session.RecordTheReleaseAsync(SessionCloseCause.Updating, by: null, detail: null).ConfigureAwait(false);
+
+                // By a resume, also after an init: the folder has its record by now.
+                var refused = SessionErrors.NotOpenedForAnUpdate(SessionToolSurface.Resume, location.FullPath);
+
+                SessionToolLog.NotOpenedForAnUpdate(sessionLogger, location.FullPath);
+                await held.SettleOpeningAsync(SessionStore.Failed, Encoding.UTF8.GetBytes(refused)).ConfigureAwait(false);
+
+                return new ToolOutcome(refused, IsError: true);
+            }
+
             handedOver = true;
 
             // The call that opened the session named it, so its countdown starts now, and the

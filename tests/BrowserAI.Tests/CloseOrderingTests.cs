@@ -715,6 +715,118 @@ internal sealed class CloseOrderingTests
     }
 
     /// <summary>
+    /// "Install now" ends every client and takes every session, and an init or a resume that was under way goes on without
+    /// its client. The session it would publish then is not closed by anybody, and its browser would run beside the
+    /// installer. So it is not published, the install waits until everything it started has gone, and sessions open again
+    /// when the install is called off.
+    /// </summary>
+    /// <param name="tool">What opens the session.</param>
+    /// <param name="closesFirst">Whether the session that was open has closed before the opening goes on.</param>
+    [Test]
+    [Arguments(SessionToolSurface.Init, false)]
+    [Arguments(SessionToolSurface.Init, true)]
+    [Arguments(SessionToolSurface.Resume, false)]
+    [Arguments(SessionToolSurface.Resume, true)]
+    public async Task AnInstallLetsNoOpeningThatWasUnderWayPublishItsSessionAndWaitsForIt(string tool, bool closesFirst)
+    {
+        var hasClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var underWay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holds = false;
+
+        await using var sessions = await HostSessionsAsync(hasClosed.Task, new ManualClock());
+        await using var rig = await SessionHostRig.StartAsync(sessions, environment => environment with
+        {
+            ConnectChild = async (options, loggers, prefix, relay, cancellationToken) =>
+            {
+                var server = await environment.ConnectChild(options, loggers, prefix, relay, cancellationToken);
+
+                if (Volatile.Read(ref holds))
+                {
+                    _ = underWay.TrySetResult();
+                    await goOn.Task;
+                }
+
+                return server;
+            },
+        });
+
+        var client = await rig.ConnectAsync("a client whose sessions close for an update");
+        var other = await rig.ConnectAsync("a client that opens a session during an update");
+        var closing = await OpenAsync(client.Client, sessions, "closes-for-an-update");
+        var opening = SessionPath.For(Path.Combine(sessions.Root, "opens-during-an-update")).FullPath;
+
+        _ = await NavigateOkAsync(client.Client, closing);
+
+        if (tool is SessionToolSurface.Resume)
+        {
+            _ = await OpenAsync(client.Client, sessions, Path.GetFileName(opening));
+            _ = await client.CallAsync(SessionToolSurface.Close, new JsonObject { ["session"] = opening, ["why"] = "the suite closing it, so that a resume opens it" });
+        }
+
+        Volatile.Write(ref holds, true);
+
+        var call = client.CallAsync(tool, OpeningOf(tool, opening));
+
+        try
+        {
+            await underWay.Task.WaitAsync(TestDefaults.InProcessHang);
+
+            var background = new Background.BackgroundSessions(rig.Host);
+            var install = background.CloseAllAsync(CancellationToken.None);
+
+            await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
+
+            // One that begins now makes nothing.
+            var late = SessionPath.For(Path.Combine(sessions.Root, "begins-during-an-update")).FullPath;
+            var refused = await other.CallAsync(SessionToolSurface.Init, OpeningOf(SessionToolSurface.Init, late));
+
+            await Assert.That(TextOf(refused)).IsEqualTo(SessionErrors.NotOpenedForAnUpdate(SessionToolSurface.Init, late));
+            await Assert.That(File.Exists(SessionPath.For(late).DataFile)).IsFalse();
+
+            if (closesFirst)
+            {
+                _ = hasClosed.TrySetResult();
+                await WaitUntilAsync(() => rig.Host.Sessions.Countdowns().Count is 0, "the open session did not close");
+                await Assert.That(install.IsCompleted).IsFalse().Because("the opening still runs a browser server");
+            }
+
+            _ = goOn.TrySetResult();
+
+            var answer = await call;
+
+            await Assert.That(TextOf(answer)).IsEqualTo(SessionErrors.NotOpenedForAnUpdate(SessionToolSurface.Resume, opening));
+            await Assert.That((bool?)answer["isError"]).IsTrue();
+            await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
+            await Assert.That(sessions.SessionChildren[^1].HasStopped).IsTrue().Because("the installer replaces the program it runs from");
+            await Assert.That((await RecordedSession.SettledRowAsync(opening, tool)).Outcome).IsEqualTo(SessionStore.Failed);
+
+            if (!closesFirst)
+            {
+                await Assert.That(install.IsCompleted).IsFalse().Because("the open session is still closing");
+                _ = hasClosed.TrySetResult();
+            }
+
+            await install.WaitAsync(TestDefaults.InProcessHang);
+
+            // The install was called off.
+            background.OpenAgain();
+
+            var opened = await client.CallAsync(SessionToolSurface.Resume, OpeningOf(SessionToolSurface.Resume, opening));
+
+            await Assert.That((bool?)opened["isError"]).IsNotEqualTo(true).Because(TextOf(opened));
+            await Assert.That(TextOf(opened)).Contains("to install an update");
+            await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(1);
+        }
+        finally
+        {
+            // So that a failure above does not leave the rig waiting for either.
+            _ = goOn.TrySetResult();
+            _ = hasClosed.TrySetResult();
+        }
+    }
+
+    /// <summary>
     /// An update waits for an open browser until its session has decided what its idle countdown comes to. The updater is
     /// told once the browser has closed, and until then the session is listed as one that closes.
     /// </summary>
@@ -1625,6 +1737,17 @@ internal sealed class CloseOrderingTests
 
         return directory;
     }
+
+    /// <summary>The arguments of an init or a resume that nothing holds back.</summary>
+    private static JsonObject OpeningOf(string tool, string directory) => new()
+    {
+        ["directory"] = directory,
+        [tool is SessionToolSurface.Init ? "purpose" : "why"] = "a session that opens while an update installs",
+        ["headed"] = false,
+        ["transcript"] = false,
+        ["captureNetwork"] = false,
+        ["idleMinutes"] = 10,
+    };
 
     private static Task<JsonObject> NavigateToAsync(RawPipeClient client, string directory, string url) =>
         client.RoundTripAsync("tools/call", Call("browser_navigate", new JsonObject

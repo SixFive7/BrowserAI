@@ -157,8 +157,12 @@ internal interface IUpdateSessions
 
     /// <summary>
     /// Closes every session cleanly for the person's <i>Install now</i>, side by side. It ends once every one is
-    /// closed, also one that was closing already. Each browser has <see cref="Sessions.SessionTimes.BrowserCloseCap"/>,
-    /// and the core waits <see cref="UpdateBudgets.SessionsCloseBound"/> for it all.
+    /// closed, also one that was closing already, and no call is opening one. Each browser has
+    /// <see cref="Sessions.SessionTimes.BrowserCloseCap"/>, and the core waits <see cref="UpdateBudgets.SessionsCloseBound"/>
+    /// for it all. From its start no session opens, until <see cref="OpenAgain"/>.
     /// </summary>
     Task CloseAllAsync(CancellationToken cancellationToken);
+
+    /// <summary>Lets sessions open again, because the install came to nothing.</summary>
+    void OpenAgain();
 }

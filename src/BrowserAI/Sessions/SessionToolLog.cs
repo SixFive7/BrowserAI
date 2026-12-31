@@ -50,6 +50,10 @@ internal static partial class SessionToolLog
     [LoggerMessage(EventId = 44, Level = LogLevel.Error, Message = "Session at {Directory} was locked but its browser runtime could not be started; the lock has been released.")]
     public static partial void CouldNotOpen(ILogger logger, string directory, Exception failure);
 
+    /// <summary>An opening that was under way when an update began to install was not published.</summary>
+    [LoggerMessage(EventId = 73, Level = LogLevel.Information, Message = "Session at {Directory} was not opened, because an update is being installed; everything that its opening started is ended.")]
+    public static partial void NotOpenedForAnUpdate(ILogger logger, string directory);
+
     /// <summary>
     /// A call that needs the browser was refused because its browser could not be installed.
     /// </summary>

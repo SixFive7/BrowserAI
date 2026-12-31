@@ -555,8 +555,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **An update no longer ends a browser that is still saving what is open in it.**
   *Install now* gave all sessions one minute together, and installed after that whatever still ran. It now
   installs once every session is closed. When that takes more than 15 minutes it installs nothing, and the
-  page names the sessions that are still closing. And an update that installs by itself waits until an open
-  browser has closed, also on a PC that is so busy that BrowserAI sees late that you still use its window.
+  page names the sessions that are still closing. A session that an agent was just opening is not opened any
+  more: its browser would have run beside the installer. And an update that installs by itself waits until an
+  open browser has closed, also on a PC that is so busy that BrowserAI sees late that you still use its window.
 
 - 🐛 **BrowserAI's home no longer says that it was updated when the update failed.**
   It could say so of the version from before, which had been started again.

@@ -30,7 +30,7 @@ internal sealed partial class BackgroundUpdates
     /// </para>
     /// <para>
     /// Every relay ends first and then every session closes, so that no client can open a session while
-    /// the others close. The package is handed over only when that is over, because the end of this process ends
+    /// the others close, and a call that is opening one opens nothing any more. The package is handed over only when that is over, because the end of this process ends
     /// a browser that is still saving.
     /// </para>
     /// <para>
@@ -277,6 +277,8 @@ internal sealed partial class BackgroundUpdates
             _phase = Phase.Held;
         }
 
+        // Before the relays, whose first call can be one that opens a session.
+        _sessions.OpenAgain();
         _relays.OpenToNewcomers();
         _installing(false);
         ArmCheck(_clock.GetUtcNow() + CheckInterval);
@@ -340,6 +342,7 @@ internal sealed partial class BackgroundUpdates
                 _handOverFailure = (_lastTry!.At, failure.Message);
             }
 
+            _sessions.OpenAgain();
             _relays.OpenToNewcomers();
             _installing(false);
 

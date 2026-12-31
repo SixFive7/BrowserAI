@@ -539,6 +539,9 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
     /// <summary>What closing the sessions throws, if anything.</summary>
     public Exception? CloseFailure { get; set; }
 
+    /// <summary>Whether a session may open: not from the close of all on, until the core calls the install off.</summary>
+    public bool MayOpen { get; private set; } = true;
+
     /// <summary>What closing the sessions waits for, if anything. Until then they are listed as closing.</summary>
     public TaskCompletionSource? CloseWaits { get; set; }
 
@@ -560,6 +563,7 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
     public Task CloseAllAsync(CancellationToken cancellationToken)
     {
         events.Enqueue("close sessions");
+        MayOpen = false;
 
         if (CloseWaits is { Task.IsCompleted: false } waits)
         {
@@ -591,6 +595,9 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
             }
         }
     }
+
+    /// <inheritdoc />
+    public void OpenAgain() => MayOpen = true;
 }
 
 /// <summary>Toasts that are recorded and never shown.</summary>

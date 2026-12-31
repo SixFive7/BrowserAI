@@ -1141,6 +1141,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Logged(61)).IsTrue();
         await Assert.That((await rig.Tries.ReadAsync()).Last).IsNull().Because("nothing was handed to the installer");
         await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse();
+        await Assert.That(rig.Sessions.MayOpen).IsTrue().Because("nothing installs any more");
         await Assert.That(rig.IndexOf("install came to nothing")).IsGreaterThan(rig.IndexOf("close sessions"));
         await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
 
@@ -1154,6 +1155,28 @@ internal sealed class BackgroundUpdatesTests
 
         await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang)).IsNull();
         await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// "Install now" keeps sessions from opening while it closes the open ones. When the package cannot be handed over the
+    /// background goes on, and so do its sessions.
+    /// </summary>
+    [Test]
+    public async Task SessionsOpenAgainWhenAnInstallNowCannotBeHandedOver()
+    {
+        using var rig = new BackgroundUpdateRig();
+
+        rig.Relays.Connect(BusyRelay(rig, "a"));
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+        rig.Client.ApplyFailure = new InvalidOperationException("Update.exe is missing");
+
+        var updates = await rig.StartAsync();
+        var refused = await updates.InstallNowAsync("1.2.0", CancellationToken.None).WaitAsync(TestDefaults.InProcessHang);
+
+        await Assert.That(refused).Contains("Update.exe is missing");
+        await Assert.That(rig.IndexOf("close sessions")).IsGreaterThanOrEqualTo(0);
+        await Assert.That(rig.Sessions.MayOpen).IsTrue();
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse();
     }
 
     /// <summary>

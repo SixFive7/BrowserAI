@@ -47,6 +47,8 @@ internal sealed class SessionManager : IAsyncDisposable
 
     /// <summary>The sessions that <see cref="CloseEverySessionAsync"/> closes now, each with what ends once it is closed.</summary>
     private readonly Dictionary<LiveSession, TaskCompletionSource> _closing = [];
+
+    private readonly OpeningsUnderWay _openings;
     private readonly SessionEnvironment _environment;
     private readonly SessionIndex _index;
     private readonly ILogger _logger;
@@ -89,7 +91,8 @@ internal sealed class SessionManager : IAsyncDisposable
         _claims = new SessionClaims(_live, _logger, () => Declared, () => WhenAnIdleCountdownIsOver());
         _standing = new SessionStanding(_live);
         Browsers = new BrowserReadiness(_environment, _logger, _claims);
-        _opening = new SessionOpening(_environment, _live, _index, _logger, _claims, Browsers);
+        _openings = new OpeningsUnderWay(_live, _closingGate);
+        _opening = new SessionOpening(_environment, _live, _index, _logger, _claims, Browsers, _openings);
         _catchUp = new CatchUpTool(_live, _logger, _standing);
         _destroy = new DestroyTool(_environment, _live, _index, _logger, _claims, _standing);
         _reinstall = new ReinstallTool(_environment, _live, _index, _logger, _claims);
@@ -396,13 +399,21 @@ internal sealed class SessionManager : IAsyncDisposable
     /// (<see cref="WaitForEveryCloseAsync"/>).
     /// </para>
     /// </remarks>
-    public async Task CloseEverySessionAsync(SessionCloseCause cause)
+    /// <param name="cause">Why they close.</param>
+    /// <param name="opensNoOther">Whether no session opens from then on, until <see cref="OpenAgain"/>.</param>
+    public async Task CloseEverySessionAsync(SessionCloseCause cause, bool opensNoOther = false)
     {
         var sessions = new List<LiveSession>();
 
-        // In one step, so that a session is always found in one of the two.
+        // In one step, so that a session is always found in one of the two, and one that is being opened is
+        // either taken here or not published.
         lock (_closingGate)
         {
+            if (opensNoOther)
+            {
+                _openings.AreRefused = true;
+            }
+
             foreach (var held in _live)
             {
                 if (_live.TryRemove(held))
@@ -444,6 +455,12 @@ internal sealed class SessionManager : IAsyncDisposable
             return Task.WhenAll(_closing.Values.Select(static over => over.Task));
         }
     }
+
+    /// <summary>Waits for every opening that is under way, until its session is published or everything it started has gone.</summary>
+    public Task WaitForEveryOpeningAsync() => _openings.WaitForEveryOneAsync();
+
+    /// <summary>Opens sessions again after <see cref="CloseEverySessionAsync"/> was told that no other may open.</summary>
+    public void OpenAgain() => _openings.AreRefused = false;
 
     /// <summary>
     /// Says why this process's shutdown closes its sessions, which each session records. Unsaid, it

@@ -14,7 +14,7 @@ BackgroundProcessTests 10
 BackgroundRecordTests 33
 BackgroundServerTests 47
 BackgroundStopTests 10
-BackgroundUpdatesTests 49
+BackgroundUpdatesTests 50
 BackgroundVerbsTests 5
 BannedSymbolTests 1
 BrokenInstallTests 11
@@ -39,7 +39,7 @@ ClientReconnectTests 7
 ClientRecordFileTests 2
 ClientRunTests 2
 CloseBoundsTests 3
-CloseOrderingTests 32
+CloseOrderingTests 36
 CloseReasonTests 19
 CloseWithoutAServerTests 3
 CoalescableTimerTests 1

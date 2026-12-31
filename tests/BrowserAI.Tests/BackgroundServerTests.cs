@@ -2393,6 +2393,11 @@ internal sealed class BackgroundServerTests
             return _closed.Task.WaitAsync(cancellationToken);
         }
 
+        /// <inheritdoc />
+        public void OpenAgain()
+        {
+        }
+
         /// <summary>Lets the close end.</summary>
         public void Close() => _ = _closed.TrySetResult();
     }

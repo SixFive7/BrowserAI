@@ -776,6 +776,12 @@ internal static class SessionErrors
         $"BrowserAI did not open '{path}'. {Sentence(why)} Nothing is running, and the directory is left as it is. "
         + $"Call {SessionToolSurface.Resume} on it to try again; if it fails the same way, tell the person.";
 
+    /// <summary>A session that was not opened, because the person chose to install an update meanwhile.</summary>
+    /// <param name="tool">The tool that opens it afterwards.</param>
+    /// <param name="path">The session directory.</param>
+    public static string NotOpenedForAnUpdate(string tool, string path) =>
+        $"BrowserAI did not open '{path}', because it is installing an update. Nothing is running there. Wait a minute, and then call {tool} on it again.";
+
     /// <summary>
     /// A live session's call was not run, because its browser could not be installed.
     /// </summary>
