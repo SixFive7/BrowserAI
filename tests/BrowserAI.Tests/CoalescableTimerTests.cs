@@ -29,7 +29,7 @@ internal sealed class CoalescableTimerTests
             (_, due, period, tolerance) =>
             {
                 given.Enqueue((due, period, tolerance));
-                return true;
+                return null;
             });
 
         // A time from now is negative for Windows, in units of 100 ns. The other two are in milliseconds.

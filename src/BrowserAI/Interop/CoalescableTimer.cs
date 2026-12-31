@@ -58,8 +58,11 @@ internal sealed partial class CoalescableTimer : IDisposable
     /// <exception cref="Win32Exception">Windows would not create or set the timer.</exception>
     public static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick) => Start(period, tolerance, tick, SetOnWindows);
 
-    /// <summary>The same with what sets the timer. Only a test gives another one, to read what Windows is given.</summary>
-    internal static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick, Func<SafeWaitHandle, long, int, uint, bool> set)
+    /// <summary>
+    /// The same with what sets the timer, which answers with Windows' error, or with <see langword="null"/> once it is set.
+    /// Only a test gives another one, to read what Windows is given.
+    /// </summary>
+    internal static CoalescableTimer Start(TimeSpan period, TimeSpan tolerance, Action tick, Func<SafeWaitHandle, long, int, uint, int?> set)
     {
         ArgumentNullException.ThrowIfNull(tick);
         ArgumentNullException.ThrowIfNull(set);
@@ -84,12 +87,10 @@ internal sealed partial class CoalescableTimer : IDisposable
         // Negative means relative, in units of 100 ns.
         var due = -period.Ticks;
 
-        if (!set(handle, due, (int)period.TotalMilliseconds, (uint)tolerance.TotalMilliseconds))
+        if (set(handle, due, (int)period.TotalMilliseconds, (uint)tolerance.TotalMilliseconds) is { } refusal)
         {
-            var error = Marshal.GetLastPInvokeError();
-
             timer.Dispose();
-            throw new Win32Exception(error, "Windows would not set the timer for the check of a person's input in visible sessions.");
+            throw new Win32Exception(refusal, "Windows would not set the timer for the check of a person's input in visible sessions.");
         }
 
         try
@@ -104,8 +105,8 @@ internal sealed partial class CoalescableTimer : IDisposable
         }
     }
 
-    private static bool SetOnWindows(SafeWaitHandle timer, long due, int period, uint tolerance) =>
-        SetWaitableTimerEx(timer, in due, period, nint.Zero, nint.Zero, nint.Zero, tolerance);
+    private static int? SetOnWindows(SafeWaitHandle timer, long due, int period, uint tolerance) =>
+        SetWaitableTimerEx(timer, in due, period, nint.Zero, nint.Zero, nint.Zero, tolerance) ? null : Marshal.GetLastPInvokeError();
 
     /// <summary>Stops the timer: no call starts after this returns, and the handle is closed.</summary>
     public void Dispose()
