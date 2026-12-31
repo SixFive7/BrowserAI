@@ -165,6 +165,8 @@ internal sealed class LowPriorityTests
         // False when the bound was over at the first look or at the second, which then says nothing about the list.
         async Task<bool> gaveWayWithinTheBoundAsync(int attempt)
         {
+            var (wall, since) = (DateTime.UtcNow, Stopwatch.StartNew());
+
             await using var relay = await RelayAsync(scratch.Path, pipe, $"relay-{attempt.ToString(CultureInfo.InvariantCulture)}", listsTools: false);
             var server = relay.ServerId();
 
@@ -184,7 +186,10 @@ internal sealed class LowPriorityTests
             await Assert.That(await OnceItIsLowAsync(server)).IsEqualTo("BelowNormal/Low");
             return runs() < RelayConstants.FirstListBound;
 
-            TimeSpan runs() => TimeSpan.FromTicks(DateTime.UtcNow.ToFileTimeUtc() - started);
+            // The server counts its bound without the PC's clock, so a clock that was set meanwhile says nothing of it.
+            TimeSpan runs() => (DateTime.UtcNow - wall - since.Elapsed).Duration() > TimeSpan.FromSeconds(1)
+                ? RelayConstants.FirstListBound
+                : TimeSpan.FromTicks(DateTime.UtcNow.ToFileTimeUtc() - started);
         }
     }
 

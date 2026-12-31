@@ -17,13 +17,17 @@ internal sealed class SessionEndWindowTests
     /// <summary>
     /// Windows ends the process when the answer to a sign-out returns, and only the sign-out closes the browsers.
     /// </summary>
-    /// <remarks>The clock of the disposal stands still in both tests, so that it cannot give up while the PC is late with a message.</remarks>
+    /// <remarks>
+    /// The clock of the disposal stands still in both tests, so that it cannot give up while the PC is late with a message.
+    /// <see cref="EndAsync"/> moves it when the test is over.
+    /// </remarks>
     [Test]
     public async Task ASignOutThatComesWhileARequestToCloseIsToldIsToldAtOnceAndWaitedFor()
     {
         var told = new ConcurrentQueue<SessionEndNotice>();
         var closeTold = new TaskCompletionSource();
         var signOutTold = new TaskCompletionSource();
+        var clock = new ManualClock();
 
         await using var window = await SessionEndWindow.CreateAsync(
             notice =>
@@ -31,7 +35,7 @@ internal sealed class SessionEndWindowTests
                 told.Enqueue(notice);
                 return notice is SessionEndNotice.SessionEnding ? signOutTold.Task : closeTold.Task;
             },
-            new ManualClock());
+            clock);
 
         try
         {
@@ -61,6 +65,7 @@ internal sealed class SessionEndWindowTests
         {
             _ = closeTold.TrySetResult();
             _ = signOutTold.TrySetResult();
+            await EndAsync(window, clock);
         }
     }
 
@@ -73,6 +78,7 @@ internal sealed class SessionEndWindowTests
     {
         var told = new ConcurrentQueue<SessionEndNotice>();
         var closeTold = new TaskCompletionSource();
+        var clock = new ManualClock();
 
         await using var window = await SessionEndWindow.CreateAsync(
             notice =>
@@ -80,7 +86,7 @@ internal sealed class SessionEndWindowTests
                 told.Enqueue(notice);
                 return notice is SessionEndNotice.SessionEnding ? Task.CompletedTask : closeTold.Task;
             },
-            new ManualClock());
+            clock);
 
         try
         {
@@ -103,6 +109,7 @@ internal sealed class SessionEndWindowTests
         finally
         {
             _ = closeTold.TrySetResult();
+            await EndAsync(window, clock);
         }
     }
 
@@ -138,6 +145,19 @@ internal sealed class SessionEndWindowTests
         finally
         {
             _ = answered.TrySetResult();
+            await EndAsync(window, clock);
         }
+    }
+
+    /// <summary>
+    /// Ends the window of a test that is over, also of one that failed before its own disposal. A window whose thread hangs
+    /// is given up at once, because nobody else moves the clock that the disposal waits on.
+    /// </summary>
+    private static async Task EndAsync(SessionEndWindow window, ManualClock clock)
+    {
+        var leaving = window.DisposeAsync().AsTask();
+
+        clock.Advance(ProcessBounds.SessionEndWindowLeaveBound);
+        await leaving.WaitAsync(TestDefaults.InProcessHang);
     }
 }

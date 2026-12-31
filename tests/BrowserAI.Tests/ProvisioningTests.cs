@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
@@ -366,7 +367,21 @@ internal sealed partial class ProvisioningTests
             },
         };
 
-        var status = await provisioner.WaitAsync(SessionManager.DefaultBrowser);
+        var waiting = provisioner.WaitAsync(SessionManager.DefaultBrowser);
+        var waited = Stopwatch.StartNew();
+
+        // Only a look moves the clock, and with a longer cap the provisioner would wait for its next one for ever.
+        while (!waiting.IsCompleted && waited.Elapsed < TestDefaults.InProcessHang)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+
+            if (Volatile.Read(ref polls) >= Moving + 2)
+            {
+                clock.Advance(TimeSpan.FromMinutes(1));
+            }
+        }
+
+        var status = await waiting.WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That(status.State).IsEqualTo(ProvisioningState.Failed);
         await Assert.That(status.Detail).Contains("wrote nothing at all under");
