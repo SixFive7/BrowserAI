@@ -144,6 +144,9 @@ internal sealed class InstallFolderLook(string? installRoot, string dataRoot) : 
         return (sessions, unread);
     }
 
+    /// <summary>Whether a folder is a session's own. No when Windows refuses to answer.</summary>
+    internal static bool IsASession(string folder) => FilesOfASession.Any(name => File.Exists(Path.Combine(folder, name)));
+
     private static InstallFolderReading LookForAProgram(string top, string[] ownRoots, CancellationToken cancellationToken)
     {
         string[] own = [.. ownRoots

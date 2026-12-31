@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Globalization;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Registration;
+using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
@@ -179,7 +181,8 @@ internal sealed class InstallFolderLookTests
         await Assert.That(File.Exists(Path.Combine(install.Current, "payload", "index.js"))).IsFalse();
         await Assert.That(string.Join(", ", Directory.EnumerateFileSystemEntries(Path.Combine(install.Current, "taken")).Select(Path.GetFileName))).IsEqualTo("mine.txt");
         await Assert.That(await readAsync(Path.Combine(install.Current, "taken (2)", SessionLayout.DataFileName))).IsEqualTo("of the session");
-        await Assert.That(ListedIn(install, Path.Combine(install.Current, "taken (2)"))).IsTrue();
+        await Assert.That(ListedIn(install, Path.Combine(install.Current, "taken (2)"))).IsFalse()
+            .Because("nobody has opened it here, and an agent that opens one on the list is not warned that it comes from elsewhere");
         await Assert.That(File.Exists(Path.Combine(old, "BrowserAI.exe"))).IsTrue();
         await Assert.That(Directory.Exists(Path.Combine(old, "work", "one"))).IsFalse();
         await Assert.That(theirs.IsWhole).IsTrue();
@@ -199,7 +202,8 @@ internal sealed class InstallFolderLookTests
     /// <summary>
     /// Two old installs can each have a session at the same place, when the installer that ran before this one could not
     /// delete what it had moved aside. Nobody can tell which one a person wants, so both stay: the second beside the first,
-    /// named in the log and on the list of sessions, because nobody would tell an agent where it is.
+    /// named in the log and, when their place was on it, on the list of sessions, because nobody would tell an agent where
+    /// it is.
     /// </summary>
     [Test]
     public async Task TwoSessionsThatWereAtTheSamePlaceAreBothKept()
@@ -220,6 +224,9 @@ internal sealed class InstallFolderLookTests
             await KeptOnRed.WaitUntilOthersLetGoAsync(aside);
         }
 
+        _ = Directory.CreateDirectory(index);
+        await File.WriteAllTextAsync(Path.Combine(index, SessionPath.For(place).IndexKey), place);
+
         var left = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Install, install.Root, TimeSpan.Zero, logs.CreateLogger("hook"), index);
 
         await Assert.That(left).IsEmpty();
@@ -235,11 +242,140 @@ internal sealed class InstallFolderLookTests
 
         await Assert.That(whose).IsEquivalentTo(["0123456789abcdef", "fedcba9876543210"]);
         await Assert.That(logs.Records.Count(record => record.Message.Contains($"{place} (2)", StringComparison.Ordinal) && record.Message.Contains($"{place} ", StringComparison.Ordinal))).IsEqualTo(1);
-        await Assert.That(ListedIn(install, $"{place} (2)")).IsTrue();
+        await Assert.That((await new SessionIndex(new LocalAppDataPaths(install.Data), NullLogger.Instance).PresentAsync([])).Select(static session => session.FullPath)).IsEquivalentTo([place, $"{place} (2)"]);
+    }
 
-        // The first has its old place, and the entry that it had.
-        await Assert.That(ListedIn(install, place)).IsFalse();
-        await Assert.That((await new SessionIndex(new LocalAppDataPaths(install.Data), NullLogger.Instance).PresentAsync([])).Select(static session => session.FullPath)).IsEquivalentTo([$"{place} (2)"]);
+    /// <summary>
+    /// A session that gets a numbered name takes none that another session of an old folder still needs, for itself or for a
+    /// folder above it. Windows can refuse that one at the first try, and then it comes back later.
+    /// </summary>
+    /// <param name="intent">Which hook.</param>
+    /// <param name="inside">Where the other session is in the folder with the numbered name.</param>
+    [Test]
+    [Arguments(RegistrationIntent.Update, "")]
+    [Arguments(RegistrationIntent.Install, @"work\shop")]
+    public async Task ANumberedNameIsNoneThatAnotherSessionStillNeeds(RegistrationIntent intent, string inside)
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-numbered");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+        var old = await MovedAwayAsync(install, intent);
+
+        // The new version has a folder of the first one's name too.
+        var first = await MovedSession.LayDownAsync(Path.Combine(old, "payload"));
+
+        await File.WriteAllTextAsync(Path.Combine(first.Folder, "work"), "a file of the first");
+        _ = await MovedSession.LayDownAsync(Path.Combine(old, "payload (2)", inside));
+        await KeptOnRed.WaitUntilOthersLetGoAsync(old);
+
+        IReadOnlyList<ReplacedProgramFolder.Left> left;
+
+        using (var refusal = DirectoryDenial.Apply(Path.Combine(old, "payload (2)"), FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None))
+        {
+            // The first line of the log is about the first session, which is back by then.
+            logs.Written = _ => refusal.Dispose();
+
+            left = await ReplacedProgramFolder.PutSessionsBackAsync(intent, install.Root, TestDefaults.InProcessHang, logs.CreateLogger("hook"));
+        }
+
+        var said = string.Join(" | ", logs.Records.Select(static record => record.Message));
+
+        await Assert.That(left).IsEmpty().Because(said);
+        await Assert.That(File.Exists(Path.Combine(install.Current, "payload (2)", inside, SessionLayout.DataFileName))).IsTrue().Because(said);
+        await Assert.That(File.Exists(Path.Combine(install.Current, "payload (3)", "work"))).IsTrue().Because(said);
+        await Assert.That(logs.Records[0].Message).Contains(Path.Combine(install.Current, "payload (3)"));
+    }
+
+    /// <summary>
+    /// No folder can be made in a file, and what lies in a session's folder is deleted with that session. So when one of the
+    /// two has the place of a folder that a session was in, that folder gets another name, and the session is not lost.
+    /// </summary>
+    [Test]
+    public async Task ASessionWhoseFolderCannotBeMadeGetsOneBesideIt()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-blocked");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+
+        await File.WriteAllTextAsync(Path.Combine(install.Current, "work"), "a file of the new version");
+
+        foreach (var (name, sessions) in ((string, string[])[])[("0123456789abcdef", [@"work\one", @"work\two", "shop"]), ("fedcba9876543210", [@"shop\inside"])])
+        {
+            var aside = install.Beside(name);
+
+            foreach (var session in sessions)
+            {
+                _ = await MovedSession.LayDownAsync(Path.Combine(aside, RegistrationTarget.CurrentDirectoryName, session));
+            }
+
+            await File.WriteAllTextAsync(Path.Combine(aside, BrowserProcesses.UpdaterFileName), "an old updater");
+            await KeptOnRed.WaitUntilOthersLetGoAsync(aside);
+        }
+
+        var left = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Install, install.Root, TestDefaults.InProcessHang, logs.CreateLogger("hook"));
+        var said = string.Join(" | ", logs.Records.Select(static record => record.Message));
+
+        await Assert.That(left).IsEmpty().Because(said);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(install.Current, "work"))).IsEqualTo("a file of the new version");
+
+        // A session inside another one is not among them. Which of the two installs comes first is Windows' choice.
+        var back = (await FileSystemThread.RunAsync(() => InstallFolderLook.SessionsUnder(install.Current, CancellationToken.None))).Sessions;
+
+        await Assert.That(back.Select(folder => Path.GetRelativePath(install.Current, folder)).Order(StringComparer.Ordinal)).IsEquivalentTo(
+            Directory.Exists(Path.Combine(install.Current, "shop", "inside"))
+                ? ["shop (2)", @"shop\inside", @"work (2)\one", @"work (2)\two"]
+                : (string[])["shop", @"shop (2)\inside", @"work (2)\one", @"work (2)\two"]).Because(said);
+    }
+
+    /// <summary>
+    /// The search for a free name has an end. The session stays where it is then, and is named as one that is not back.
+    /// </summary>
+    [Test]
+    public async Task ASearchForAFreeNameHasAnEnd()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-full");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+        var old = await MovedAwayAsync(install, RegistrationIntent.Update);
+        var session = await MovedSession.LayDownAsync(Path.Combine(old, "payload"));
+
+        for (var number = 2; number <= 100; number++)
+        {
+            _ = Directory.CreateDirectory(Path.Combine(install.Current, string.Create(CultureInfo.InvariantCulture, $"payload ({number})")));
+        }
+
+        var left = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Update, install.Root, TimeSpan.Zero, logs.CreateLogger("hook"));
+
+        await Assert.That(left.Count).IsEqualTo(1);
+        await Assert.That(left[0].Place).IsEqualTo(Path.Combine(install.Current, "payload"));
+        await Assert.That(left[0].Why.Message).IsEqualTo($"No name beside '{left[0].Place}' is known to be free.");
+        await Assert.That(session.IsWhole).IsTrue();
+    }
+
+    /// <summary>
+    /// The number behind a name can make the path of a session too long to be opened there. The session is not lost, and the
+    /// log says what to do with it.
+    /// </summary>
+    [Test]
+    public async Task ASessionWhosePathTheNumberMakesTooLongIsSaid()
+    {
+        using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-long");
+        using var logs = new CapturingLoggerProvider();
+        var install = await PlantAsync(scratch);
+        var old = await MovedAwayAsync(install, RegistrationIntent.Update);
+        var name = new string('x', SessionPath.LongestSessionDirectory - install.Current.Length - 1);
+        var place = Path.Combine(install.Current, name);
+
+        _ = Directory.CreateDirectory(place);
+        _ = await MovedSession.LayDownAsync(Path.Combine(old, name));
+
+        var left = await ReplacedProgramFolder.PutSessionsBackAsync(RegistrationIntent.Update, install.Root, TestDefaults.InProcessHang, logs.CreateLogger("hook"), new LocalAppDataPaths(install.Data).IndexDirectory);
+
+        await Assert.That(left).IsEmpty();
+        await Assert.That(File.Exists(Path.Combine($"{place} (2)", SessionLayout.DataFileName))).IsTrue();
+        await Assert.That(string.Join(", ", logs.Records.Select(static record => record.EventId.Id))).IsEqualTo("11, 13");
+        await Assert.That(logs.Records[^1].Message).StartsWith($"No agent can open the session in {place} (2) there. Nothing of it is lost: move its folder to a shorter path. ");
+        await Assert.That(logs.Records[^1].Message).Contains("4 character(s) shorter");
     }
 
     /// <summary>
@@ -249,13 +385,16 @@ internal sealed class InstallFolderLookTests
     /// <param name="intent">Which hook.</param>
     /// <param name="spent">How many seconds it has run at its first step.</param>
     /// <param name="elsewhere">Whether it is one of a copy that is not set up, because it is not in the standard folder.</param>
+    /// <param name="untilRegisterAi">Whether Windows refuses the session until RegisterAI runs, and not only until the steps for Windows.</param>
     [Test]
-    [Arguments(RegistrationIntent.Update, 7, false)]
-    [Arguments(RegistrationIntent.Install, 14, false)]
-    [Arguments(RegistrationIntent.Update, 7, true)]
-    [Arguments(RegistrationIntent.Install, 14, true)]
-    public async Task ALateHookPutsASessionBackBehindItsOtherSteps(RegistrationIntent intent, int spent, bool elsewhere)
+    [Arguments(RegistrationIntent.Update, 7, false, false)]
+    [Arguments(RegistrationIntent.Install, 14, false, false)]
+    [Arguments(RegistrationIntent.Install, 14, false, true)]
+    [Arguments(RegistrationIntent.Update, 7, true, false)]
+    [Arguments(RegistrationIntent.Install, 14, true, false)]
+    public async Task ALateHookPutsASessionBackBehindItsOtherSteps(RegistrationIntent intent, int spent, bool elsewhere, bool untilRegisterAi)
     {
+        List<bool> atRegisterAi = [];
         using var scratch = await ScratchDirectory.CreateAsync("folder-look-put-back-late");
         var install = await PlantAsync(scratch);
         var image = await InstalledLayout.CreateAsync(install.Root);
@@ -277,11 +416,23 @@ internal sealed class InstallFolderLookTests
                 forWindows: () =>
                 {
                     back = Directory.Exists(Path.Combine(install.Current, "work", "one"));
+
+                    if (!untilRegisterAi)
+                    {
+                        refusal.Dispose();
+                    }
+                },
+                forRegisterAi: () =>
+                {
+                    atRegisterAi.Add(Directory.Exists(Path.Combine(install.Current, "work", "one")));
                     refusal.Dispose();
                 });
 
             await Assert.That(back).IsFalse().Because("the control: the session was not back at the hook's first step");
         }
+
+        // RegisterAI can take the rest of the time, so the session is tried before it and once more behind it.
+        await Assert.That(string.Join(", ", atRegisterAi)).IsEqualTo(intent is RegistrationIntent.Install && !elsewhere ? $"{!untilRegisterAi}" : string.Empty);
 
         await Assert.That(File.Exists(Path.Combine(install.Current, "work", "one", SessionLayout.DataFileName))).IsTrue();
 
@@ -711,6 +862,7 @@ internal sealed class InstallFolderLookTests
     /// <param name="standardRoot">The folder that a shipping install has to be in.</param>
     /// <param name="spent">How long the hook has run, at each of its steps.</param>
     /// <param name="forWindows">Happens at one of the steps for Windows. A copy that is not set up has its task removed then.</param>
+    /// <param name="forRegisterAi">Happens when RegisterAI is started.</param>
     private static Task<HookOutcome> RunTheHookAsync(
         RegistrationIntent intent,
         Install install,
@@ -718,12 +870,13 @@ internal sealed class InstallFolderLookTests
         string appId = ScratchLogonTasks.AppId,
         string? standardRoot = null,
         TimeSpan spent = default,
-        Action? forWindows = null) =>
+        Action? forWindows = null,
+        Action? forRegisterAi = null) =>
         HookRegistration.RunAsync(
             intent,
             "9.9.9",
             image,
-            new FakeRegisterAi(),
+            new SignInTaskTests.RegisterAiWithALook(_ => forRegisterAi?.Invoke()),
             new LocalAppDataPaths(install.Data),
             new ScratchUserPath(),
             new ScratchLogonTasks { WhenRemoved = forWindows },

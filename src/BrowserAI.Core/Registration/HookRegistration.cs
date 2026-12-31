@@ -794,9 +794,12 @@ internal static partial class RegistrationHookLog
     [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "What was in {Folder} was moved away with the program that was replaced, and could not be put back. It is a session, or a folder that could not be read and can hold one. It is deleted now.")]
     public static partial void NotPutBack(ILogger logger, string folder, Exception failure);
 
-    [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "The session in {Session} was moved away with the program that was replaced. Something else is in that place now, so the session is in {Beside}. Nothing of either is lost.")]
+    [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "The session in {Session} was moved away with the program that was replaced. Something else has that place now, or the place of a folder above it, so the session is in {Beside}. Nothing of either is lost.")]
     public static partial void SessionPutBeside(ILogger logger, string session, string beside);
 
     [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "The session in {Session} could not be put on the list of sessions. It is there, and it is listed once an agent resumes it.")]
     public static partial void NotListed(ILogger logger, string session, Exception failure);
+
+    [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "No agent can open the session in {Session} there. Nothing of it is lost: move its folder to a shorter path. {Why}")]
+    public static partial void CannotBeOpenedThere(ILogger logger, string session, string why);
 }

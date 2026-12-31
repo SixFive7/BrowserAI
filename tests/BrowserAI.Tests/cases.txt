@@ -89,7 +89,7 @@ HostEnvironmentTests 7
 HouseRuleTests 73
 IdleCountdownTests 9
 InheritedEnvironmentTests 5
-InstallFolderLookTests 33
+InstallFolderLookTests 39
 InstallRootScopeTests 14
 InstallerGuardTests 9
 InstallerHandoffTests 8

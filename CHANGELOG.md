@@ -516,8 +516,8 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   folder. BrowserAI 2.1.0 does not look yet, so the update to this version takes such a session along and
   puts it back in its place at once. The installer does the same when you run it over the BrowserAI that is
   there, also to repair one that misses files. When something else has that place, the session gets a folder
-  beside it, with ` (2)` behind its name. Neither can do that in every case, so move a session that you know
-  of out of that folder first.
+  beside it, with a number such as ` (2)` behind its name. Neither can do that in every case, so move a
+  session that you know of out of that folder first.
 
 - 🐛 **Your data is no longer left half deleted when you remove BrowserAI.**
   With many files the deletion ran out of time, stopped half way, and nobody was told. BrowserAI now puts

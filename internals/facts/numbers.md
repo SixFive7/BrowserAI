@@ -232,6 +232,7 @@ These stay in the type that uses them.
 | `SessionInventory.SavedLoginReadLimit` | `32 MiB` | The largest JSON file that is read to see whether it is a saved login | **Chosen** | Save a login and look at its size: 278 bytes for one site with one cookie. |
 | `HeadedUserAgent.FailedAsksInARow` | `3` | After how many failures BrowserAI stops asking one Chromium for its user agent | **Chosen** | Never measured. One failure says nothing, and each can cost two minutes. |
 | `FolderContents.CountedAtMost` | `1,000` | How many files `browserai_init` counts in a folder that is not empty | **Chosen** | Never measured. It is enough to tell a project from a stray file, and the call waits for it. |
+| `ReplacedProgramFolder.HighestNumber` | `100` | The highest number behind the name of a session that is put back beside a taken place | **Chosen** | Never measured. When Windows answers for no name at all, there has to be an end. |
 | `NestedSessions.LookedAtMost` | `10,000` | How many files and folders `browserai_init` looks at for other sessions in a folder that is not empty | **Chosen** | Never measured. The call waits for it, and the index knows most of what lies deeper. |
 | `NestedSessions.NamedAtMost` | `20` | How many sessions such an answer names one by one; it always counts them all | **Chosen** | Never measured. |
 | `SessionStore.MostStatements` | `1,000,000` | How many statements a session's record may hold before it is refused | **Chosen** | Never measured. An opening writes a handful. |

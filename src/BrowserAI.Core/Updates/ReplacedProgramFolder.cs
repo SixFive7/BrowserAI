@@ -31,6 +31,9 @@ internal static class ReplacedProgramFolder
     /// <summary>What Velopack writes beside the program about the version that is there.</summary>
     private const string VersionFileName = "sq.version";
 
+    /// <summary>The highest number that a name beside a taken one gets.</summary>
+    private const int HighestNumber = 100;
+
     /// <summary>
     /// Moves every session back to the same place in the new folder, or beside it when something is there already. It tries
     /// once, and what Windows refuses again until the patience is over.
@@ -40,8 +43,8 @@ internal static class ReplacedProgramFolder
     /// <param name="patience">How long it goes on trying.</param>
     /// <param name="logger">Where each session that is moved is named.</param>
     /// <param name="index">
-    /// The folder of the list of sessions (<see cref="Hosting.IAppPaths.IndexDirectory"/>), for a session that gets another
-    /// place, or <see langword="null"/> to list none.
+    /// The folder of the list of sessions (<see cref="Hosting.IAppPaths.IndexDirectory"/>), for a session on it that gets
+    /// another place, or <see langword="null"/> to list none.
     /// </param>
     /// <returns>
     /// What is not back. Another call can still put it back, until the hook ends. One that makes none says it in the log
@@ -58,9 +61,9 @@ internal static class ReplacedProgramFolder
 
             if (index is not null)
             {
-                foreach (var session in beside)
+                foreach (var (place, session) in beside)
                 {
-                    await ListAsync(index, session, logger).ConfigureAwait(false);
+                    await ListAsync(index, place, session, logger).ConfigureAwait(false);
                 }
             }
 
@@ -86,36 +89,49 @@ internal static class ReplacedProgramFolder
     }
 
     /// <summary>
-    /// Puts a session that has another place than before on the list of sessions, which has only its old place. An agent
-    /// that resumes it there does the same, and nobody would tell the agent where it is.
+    /// Puts a session that has another place than before on the list of sessions, when its old place is on it. Nobody would
+    /// tell an agent where it is.
     /// </summary>
-    private static async Task ListAsync(string index, string session, ILogger logger)
+    /// <remarks>
+    /// A place on the list is one that was opened here, and an agent that resumes a session there is not warned that it
+    /// comes from elsewhere. So a session whose old place is not on the list is named in the log only.
+    /// </remarks>
+    private static async Task ListAsync(string index, string place, string session, ILogger logger)
     {
         try
         {
             var listed = SessionPath.For(session);
 
-            _ = await FileSystemThread.CreateDirectoryAsync(index).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(index, listed.IndexKey), listed.FullPath).ConfigureAwait(false);
+            if (File.Exists(Path.Combine(index, SessionPath.For(place).IndexKey)))
+            {
+                await File.WriteAllTextAsync(Path.Combine(index, listed.IndexKey), listed.FullPath).ConfigureAwait(false);
+            }
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (ArgumentException tooLong)
+        {
+            // The number behind its name can be what makes the path too long.
+            RegistrationHookLog.CannotBeOpenedThere(logger, session, tooLong.Message);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             RegistrationHookLog.NotListed(logger, session, failure);
         }
     }
 
     /// <summary>
-    /// One try: what it left behind, and the new place of each session that could not have its own. Only on the file
-    /// system's thread.
+    /// One try: what it left behind, and the old and the new place of each session that could not have its own. Only on the
+    /// file system's thread.
     /// </summary>
-    private static (List<Left> Left, List<string> Beside) PutBackHere(RegistrationIntent intent, string installRoot, ILogger logger)
+    private static (List<Left> Left, List<(string Place, string Session)> Beside) PutBackHere(RegistrationIntent intent, string installRoot, ILogger logger)
     {
         // An update replaces the program folder, and an installer the whole install folder.
         var isUpdate = intent is RegistrationIntent.Update;
         var replaced = isUpdate ? Path.Combine(installRoot, RegistrationTarget.CurrentDirectoryName) : installRoot;
         var aside = isUpdate ? Path.Combine(installRoot, Aside) : Path.GetDirectoryName(installRoot) ?? installRoot;
         var left = new List<Left>();
-        var beside = new List<string>();
+        var beside = new List<(string Place, string Session)>();
+        var olds = new List<string>();
+        var unknown = new List<string>();
         IReadOnlyList<string> found = [];
 
         try
@@ -131,22 +147,26 @@ internal static class ReplacedProgramFolder
             left.Add(new Left(replaced, failure));
         }
 
+        // All of them are known before the first session moves, because the sessions in the others need their places too.
         foreach (var old in found)
         {
             try
             {
-                if (!isUpdate && !IsTheOldInstall(old, installRoot))
+                if (isUpdate || IsTheOldInstall(old, installRoot))
                 {
-                    continue;
+                    olds.Add(old);
                 }
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
                 // It has the name, and what is in it is not known.
                 left.Add(new Left(replaced, failure));
-                continue;
+                unknown.Add(old);
             }
+        }
 
+        foreach (var old in olds)
+        {
             var (sessions, unread) = InstallFolderLook.SessionsUnder(old, CancellationToken.None);
 
             left.AddRange(unread.Select(one => new Left(placeOf(one.Folder), one.Why)));
@@ -157,10 +177,9 @@ internal static class ReplacedProgramFolder
 
                 try
                 {
-                    _ = FileSystemThread.Here.CreateDirectory(Path.GetDirectoryName(place)!);
+                    var free = FreeFrom(place, replaced, [.. olds, .. unknown]);
 
-                    var free = FreeFrom(place);
-
+                    _ = FileSystemThread.Here.CreateDirectory(Path.GetDirectoryName(free)!);
                     FileSystemThread.Here.MoveDirectory(session, free);
 
                     if (free == place)
@@ -170,7 +189,7 @@ internal static class ReplacedProgramFolder
                     else
                     {
                         RegistrationHookLog.SessionPutBeside(logger, place, free);
-                        beside.Add(free);
+                        beside.Add((place, free));
                     }
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
@@ -186,20 +205,70 @@ internal static class ReplacedProgramFolder
     }
 
     /// <summary>
-    /// The place itself, or the first name beside it that nothing has: <c>one (2)</c>, <c>one (3)</c>. The new version can
-    /// have a folder of that name, and two old installs can each have a session there, of which nobody can tell which one a
-    /// person wants.
+    /// The place itself, or one beside it that is free: <c>one (2)</c>, <c>one (3)</c>. The new version can have a folder of
+    /// that name, and two old installs can each have a session there, of which nobody can tell which one a person wants.
     /// </summary>
-    private static string FreeFrom(string place)
+    /// <remarks>
+    /// A folder on the way to the place gets such a name when a file or a session has its own: no folder can be made in a
+    /// file, and what lies in a session's folder is deleted with that session.
+    /// </remarks>
+    private static string FreeFrom(string place, string replaced, IReadOnlyList<string> olds)
     {
-        var free = place;
+        var at = Path.GetDirectoryName(replaced) ?? replaced;
+        var names = Path.GetRelativePath(at, place).Split(Path.DirectorySeparatorChar);
 
-        for (var next = 2; Path.Exists(free); next++)
+        foreach (var (index, name) in names.Index())
         {
-            free = string.Create(CultureInfo.InvariantCulture, $"{place} ({next})");
+            var wanted = Path.Combine(at, name);
+            Func<string, bool> isTaken = index == names.Length - 1
+                ? Path.Exists
+                : static folder => File.Exists(folder) || InstallFolderLook.IsASession(folder);
+
+            at = isTaken(wanted) ? BesideIt(wanted, isTaken, replaced, olds) : wanted;
         }
 
-        return free;
+        return at;
+    }
+
+    /// <summary>
+    /// The first numbered name that is free in the new folder and in every old one. What has that name in an old folder can
+    /// be another session, or a folder that holds one, which is put back later.
+    /// </summary>
+    private static string BesideIt(string wanted, Func<string, bool> isTaken, string replaced, IReadOnlyList<string> olds)
+    {
+        for (var number = 2; number <= HighestNumber; number++)
+        {
+            var name = string.Create(CultureInfo.InvariantCulture, $"{wanted} ({number})");
+            var inside = Path.GetRelativePath(replaced, name);
+
+            if (!isTaken(name) && olds.All(old => IsKnownToBeFree(Path.GetFullPath(inside, old))))
+            {
+                return name;
+            }
+        }
+
+        throw new IOException($"No name beside '{wanted}' is known to be free.");
+    }
+
+    /// <summary>
+    /// Whether Windows says that nothing is there. By the attributes, because <c>Path.Exists</c> also says no when Windows
+    /// refuses to answer.
+    /// </summary>
+    private static bool IsKnownToBeFree(string path)
+    {
+        try
+        {
+            _ = File.GetAttributes(path);
+            return false;
+        }
+        catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
