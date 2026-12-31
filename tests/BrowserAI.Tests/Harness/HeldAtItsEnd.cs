@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Globalization;
 using BrowserAI.Interop;
 using BrowserAI.Protocol;
+using BrowserAI.Sessions;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -19,6 +21,9 @@ namespace BrowserAI.Tests.Harness;
 internal sealed class HeldAtItsEnd : IDisposable
 {
     private static readonly string Probe = Path.Combine(AppContext.BaseDirectory, "BrowserAI.TestProbe.exe");
+
+    /// <summary>The longest that <see cref="LetGoInAMomentAsync"/> waits, a third of the product's limit on the end of a tree.</summary>
+    private static readonly TimeSpan LongestMoment = SessionTimes.ChildTreeEnd / 3;
 
     private readonly JobObjectScope _debugger;
     private readonly HeldProcess _process;
@@ -83,13 +88,37 @@ internal sealed class HeldAtItsEnd : IDisposable
     public Task<bool> IsGoneAsync() => HandleWaits.WhenSignaledAsync(_process, TimeSpan.Zero);
 
     /// <summary>
-    /// Lets the process go after a second, for a test whose subject has to be waiting for it by
+    /// Lets the process go after a moment, for a test whose subject has to be waiting for it by
     /// then.
     /// </summary>
+    /// <remarks>
+    /// The moment is twenty short waits and not a time on the clock, because each of them needs a turn of the thread
+    /// pool: on a busy PC the subject gets there late, and so does the end of this. It is over in
+    /// <see cref="LongestMoment"/> all the same, because the product waits for an end for a limited time. The output then says
+    /// how many of the waits there were, because the subject may not have come that far.
+    /// </remarks>
     public async Task LetGoInAMomentAsync()
     {
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        const int Turns = 20;
+
+        var waited = Stopwatch.StartNew();
+        var done = 0;
+
+        while (done < Turns && waited.Elapsed < LongestMoment)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+            done++;
+        }
+
         _debugger.Dispose();
+        Patience.WaitedFor("the moment before a process held at its end is let go", waited.Elapsed);
+
+        if (done < Turns)
+        {
+            await (TestContext.Current?.OutputWriter.WriteLineAsync(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Process {ProcessId} was let go of after {done} of {Turns} short waits, in {waited.Elapsed.TotalSeconds:F1} s. What waits for it may not have been waiting by then.")) ?? Task.CompletedTask);
+        }
     }
 
     /// <inheritdoc />

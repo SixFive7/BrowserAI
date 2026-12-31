@@ -164,7 +164,7 @@ internal sealed class DirectStdioClientTransportTests
         using var scratch = await ScratchDirectory.CreateAsync("slow-end");
         using var log = new CapturingLoggerProvider();
         using var loggers = LoggerFactory.Create(builder => builder.AddProvider(log));
-        await using var child = await ProbeChild.StartAsync("client-slow-end", loggerFactory: loggers, shutdownTimeout: TimeSpan.FromMilliseconds(100));
+        await using var child = await ProbeChild.StartAsync("client-slow-end", loggerFactory: loggers, shutdownTimeout: TimeSpan.FromMilliseconds(100), treeEndTimeout: TestDefaults.ProcessHang);
         using var held = await HeldAtItsEnd.AttachAsync(child.Session.ProcessId, scratch.Path);
 
         var teardown = child.Session.DisposeAsync().AsTask();
@@ -189,7 +189,7 @@ internal sealed class DirectStdioClientTransportTests
     public async Task ATeardownReturnsOnceTheWholeTreeIsGone()
     {
         using var scratch = await ScratchDirectory.CreateAsync("tree-end");
-        await using var child = await ProbeChild.StartAsync("client-tree-end");
+        await using var child = await ProbeChild.StartAsync("client-tree-end", treeEndTimeout: TestDefaults.ProcessHang);
         using var held = await HeldAtItsEnd.StartAsync(child.Session.Job, scratch.Path);
 
         var teardown = child.Session.DisposeAsync().AsTask();

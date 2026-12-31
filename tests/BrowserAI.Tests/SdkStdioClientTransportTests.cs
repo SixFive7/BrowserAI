@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Text.Json.Nodes;
 using BrowserAI.Tests.Harness;
 using ModelContextProtocol.Client;
 
@@ -38,7 +37,7 @@ internal sealed class SdkStdioClientTransportTests
 
         try
         {
-            var childProcessId = await WaitForReportedProcessIdAsync(reportPath);
+            var childProcessId = (int)(await ProbeReport.ReadAsync(reportPath, TestDefaults.ProcessHang))["pid"]!;
 
             // The child is real, it started, and it answered. Its parent is a shell that BrowserAI never
             // asked for.
@@ -49,30 +48,5 @@ internal sealed class SdkStdioClientTransportTests
         {
             await session.DisposeAsync();
         }
-    }
-
-    private static async Task<int> WaitForReportedProcessIdAsync(string reportPath)
-    {
-        for (var attempt = 0; attempt < 1200; attempt++)
-        {
-            if (File.Exists(reportPath))
-            {
-                try
-                {
-                    if (JsonNode.Parse(await File.ReadAllTextAsync(reportPath)) is JsonObject report)
-                    {
-                        return (int)report["pid"]!;
-                    }
-                }
-                catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException)
-                {
-                    // Caught mid-write; retried, not failed.
-                }
-            }
-
-            await Task.Delay(25);
-        }
-
-        throw new TimeoutException($"The probe child never wrote '{reportPath}'.");
     }
 }

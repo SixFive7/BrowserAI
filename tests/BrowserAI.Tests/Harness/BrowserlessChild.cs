@@ -43,12 +43,29 @@ internal static class BrowserlessChild
     }
 
     /// <summary>Starts one and connects to it. The caller ends it.</summary>
+    /// <remarks>Its teardown waits for the end of its processes as long as a test does.</remarks>
     /// <param name="root">The scratch folder.</param>
     /// <param name="name">What the log calls the server and its calls.</param>
-    public static async Task<ChildConnection> ConnectAsync(string root, string name) =>
-        await ChildConnection.ConnectAsync(
-            new DirectStdioClientTransport(await OptionsAsync(root, name).ConfigureAwait(false), NullLoggerFactory.Instance),
+    public static async Task<ChildConnection> ConnectAsync(string root, string name)
+    {
+        var options = await OptionsAsync(root, name).ConfigureAwait(false);
+
+        return await ChildConnection.ConnectAsync(
+            new DirectStdioClientTransport(
+                new ChildProcessOptions
+                {
+                    Command = options.Command,
+                    Arguments = options.Arguments,
+                    WorkingDirectory = options.WorkingDirectory,
+                    Environment = options.Environment,
+                    ShutdownTimeout = options.ShutdownTimeout,
+                    TreeEndTimeout = TestDefaults.ProcessHang,
+                    StandardErrorLines = options.StandardErrorLines,
+                    Name = options.Name,
+                },
+                NullLoggerFactory.Instance),
             NullLoggerFactory.Instance,
             name + "/",
             (_, _) => ValueTask.CompletedTask).ConfigureAwait(false);
+    }
 }
