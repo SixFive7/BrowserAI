@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using System.Globalization;
 using System.Text;
 using BrowserAI.Updates;
 
@@ -28,9 +27,9 @@ internal static class UpdatePageContent
     /// </summary>
     public static IReadOnlyList<string> InstallNowEffects(string version) =>
     [
-        "Every browser closes cleanly, windows included, with what is open in them. Each session comes back where it was when its agent resumes it.",
+        "Every browser closes, windows included, and gets up to a minute to save what is open in it. Each session comes back when its agent resumes it.",
         "Every conversation loses BrowserAI. Claude Code in VS Code reconnects by itself; in a terminal, run /mcp there, choose BrowserAI, then Reconnect. A Codex conversation gets BrowserAI back only in a new conversation. DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.",
-        $"A notification says when {version} is installed.",
+        $"BrowserAI installs once every session is closed. When one is still closing after {UpdateBudgets.SessionsCloseBound.TotalMinutes:0} minutes, it installs nothing and this page names that session. A notification says when {version} is installed.",
     ];
 
     /// <summary>
@@ -197,11 +196,9 @@ internal static class UpdatePageContent
 
     /// <summary>
     /// What the page says when nothing holds the update. It gives no moment, because a conversation that does not answer
-    /// puts the install off until the next check, and nothing tells the page of that.
+    /// puts the install off until the next check has ended, however long that takes, and nothing tells the page of that.
     /// </summary>
-    private static string NothingHolds { get; } = string.Create(
-        CultureInfo.InvariantCulture,
-        $"Nothing uses BrowserAI now: it installs once every conversation has confirmed that. When one does not answer, BrowserAI asks again within about {UpdateBudgets.CheckInterval.TotalMinutes:0} minutes.");
+    private const string NothingHolds = "Nothing uses BrowserAI now: it installs once every conversation has confirmed that. When one does not answer, BrowserAI asks again after its next check for an update.";
 
     /// <summary>How the wait for a held update stands, in one sentence, for the home's card.</summary>
     public static string WaitSentence(UpdateWaitReading wait, DateTimeOffset now) => wait switch

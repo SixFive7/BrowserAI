@@ -76,7 +76,8 @@ internal sealed class InstallButton(IUpdateHolds holds, TimeProvider clock, Acti
 
         try
         {
-            // Closing every session takes at most a minute for each, and the hand-over comes after that.
+            // Around every limit inside the install, the longest of which is that of the sessions' close
+            // (UpdateBudgets.SessionsCloseBound), so that the one that ends first can say why.
             using var bounded = new CancellationTokenSource(UpdateBudgets.CrashTripwire, clock);
 
             refused = await holds.InstallNowAsync(version, bounded.Token).ConfigureAwait(false) is { } why

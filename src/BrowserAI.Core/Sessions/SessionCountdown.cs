@@ -31,4 +31,8 @@ internal sealed record SessionCountdown(
     bool Visible,
     DateTimeOffset? ClosesAt,
     DateTimeOffset LastActivity,
-    bool BrowserIsOpen);
+    bool BrowserIsOpen)
+{
+    /// <summary>Whether it is closing now. Its browser counts as open and its countdown as over until the close has ended.</summary>
+    public bool Closing { get; init; }
+}

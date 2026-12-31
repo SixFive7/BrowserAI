@@ -23,6 +23,16 @@ internal sealed class BackgroundSessions(SessionHost host) : IUpdateSessions
     /// background goes on serving, and a disposed host can neither serve nor close its sessions cleanly
     /// later. Each session records the update as the reason, which later refusals and resumes quote.
     /// </remarks>
-    public Task CloseAllAsync(CancellationToken cancellationToken) =>
-        host.Sessions.CloseEverySessionAsync(SessionCloseCause.Updating).WaitAsync(cancellationToken);
+    public async Task CloseAllAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await host.Sessions.CloseEverySessionAsync(SessionCloseCause.Updating).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Those that an earlier install or a sign-out took, also when one of the others could not be closed.
+            await host.Sessions.WaitForEveryCloseAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
 }

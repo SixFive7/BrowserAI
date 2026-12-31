@@ -146,7 +146,7 @@ internal interface IUpdateRelays
 /// </summary>
 internal interface IUpdateSessions
 {
-    /// <summary>Every listed session and its countdown, in any order, read from memory.</summary>
+    /// <summary>Every open session and its countdown, in any order, read from memory. One that is closing is listed until that is over.</summary>
     IReadOnlyList<SessionCountdown> Countdowns();
 
     /// <summary>
@@ -156,8 +156,9 @@ internal interface IUpdateSessions
     int RunningCalls { get; }
 
     /// <summary>
-    /// Closes every session cleanly for the person's <i>Install now</i>, side by side, each within
-    /// <see cref="Sessions.SessionTimes.BrowserCloseCap"/>, which is also the most the core waits.
+    /// Closes every session cleanly for the person's <i>Install now</i>, side by side. It ends once every one is
+    /// closed, also one that was closing already. Each browser has <see cref="Sessions.SessionTimes.BrowserCloseCap"/>,
+    /// and the core waits <see cref="UpdateBudgets.SessionsCloseBound"/> for it all.
     /// </summary>
     Task CloseAllAsync(CancellationToken cancellationToken);
 }

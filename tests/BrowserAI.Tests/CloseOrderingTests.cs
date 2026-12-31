@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -656,6 +657,92 @@ internal sealed class CloseOrderingTests
         await shuttingDown.WaitAsync(TestDefaults.InProcessHang);
         await WaitUntilAsync(() => child.HasStopped, StoppedLate);
         await Assert.That(child.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
+    }
+
+    /// <summary>
+    /// Two can close every session at once: a second "Install now", or the end of BrowserAI during an install. The second
+    /// one waits for the sessions that the first one closes, because the process ends after it and every browser with it.
+    /// </summary>
+    /// <param name="installs">Whether the second one is an update, and not the end of BrowserAI.</param>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task WhoClosesEverySessionNextWaitsForTheOnesThatAreClosing(bool installs)
+    {
+        await using var sessions = await HostSessionsAsync(Task.CompletedTask, new ManualClock());
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var client = await rig.ConnectAsync("a client whose session closes for an update");
+        var directory = await OpenAsync(client.Client, sessions, "closing-for-an-update");
+
+        _ = await NavigateOkAsync(client.Client, directory);
+        _ = await RecordedSession.SettledRowAsync(directory, "browser_navigate");
+
+        var child = sessions.SessionChildren.Single();
+        Task first;
+        Task next;
+
+        using (var writer = SqliteDatabase.OpenForWriting(SessionPath.For(directory).DataFile))
+        {
+            // The close's reason waits for this.
+            writer.Execute("BEGIN IMMEDIATE;");
+
+            first = rig.Host.Sessions.CloseEverySessionAsync(SessionCloseCause.Updating);
+
+            await Assert.That(rig.Host.Sessions.HeldCount).IsEqualTo(0);
+
+            // The page and the updater still see it, as one that closes.
+            var listed = rig.Host.Sessions.Countdowns().Single();
+
+            await Assert.That(listed.Directory).IsEqualTo(directory);
+            await Assert.That(listed.Closing).IsTrue();
+            await Assert.That(listed.BrowserIsOpen).IsTrue();
+
+            next = installs
+                ? new Background.BackgroundSessions(rig.Host).CloseAllAsync(CancellationToken.None)
+                : rig.Host.Sessions.DisposeAsync().AsTask();
+
+            await Assert.That(next.IsCompleted).IsFalse().Because("the browser has not even been asked to close");
+            await Assert.That(child.ToolCallsReceived).DoesNotContain(LiveSession.BrowserCloseTool);
+
+            writer.Execute("COMMIT;");
+        }
+
+        await next.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(child.ToolCallsReceived).Contains(LiveSession.BrowserCloseTool);
+        await Assert.That(rig.Host.Sessions.Countdowns()).IsEmpty();
+        await first.WaitAsync(TestDefaults.InProcessHang);
+    }
+
+    /// <summary>
+    /// An update waits for an open browser until its session has decided what its idle countdown comes to. The updater is
+    /// told once the browser has closed, and until then the session is listed as one that closes.
+    /// </summary>
+    [Test]
+    public async Task TheUpdaterIsToldOnceAnIdleCloseIsOver()
+    {
+        var clock = new ManualClock();
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var sessions = await HostSessionsAsync(answer.Task, clock);
+        await using var rig = await SessionHostRig.StartAsync(sessions);
+
+        var listedWhenTold = new ConcurrentQueue<int>();
+
+        rig.Host.Sessions.WhenAnIdleCountdownIsOver = () => listedWhenTold.Enqueue(rig.Host.Sessions.Countdowns().Count);
+
+        var client = await rig.ConnectAsync("a client whose session goes idle");
+        var directory = await OpenAsync(client.Client, sessions, "idle-while-an-update-waits");
+
+        _ = await NavigateOkAsync(client.Client, directory);
+        await IdleUntilTheCloseIsHeldAsync(clock, sessions.SessionChildren.Single());
+
+        await Assert.That(rig.Host.Sessions.Countdowns().Single().Closing).IsTrue();
+        await Assert.That(listedWhenTold.Contains(0)).IsFalse();
+
+        answer.SetResult();
+
+        await WaitUntilAsync(() => listedWhenTold.Contains(0), "nothing told the updater that the browser had closed");
     }
 
     /// <summary>

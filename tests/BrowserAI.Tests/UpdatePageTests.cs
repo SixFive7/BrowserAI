@@ -225,7 +225,9 @@ internal sealed class UpdatePageTests
 
         // And what installing now does.
         await Assert.That(string.Join('\n', UpdatePageContent.InstallNowEffects("1.2.0")))
-            .Contains("DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.");
+            .Contains("DeepSeek Harness tries to reconnect by itself for about two and a half minutes; if BrowserAI is not back in it by then, restart it.")
+            .And.Contains("gets up to a minute to save what is open in it")
+            .And.Contains("When one is still closing after 15 minutes, it installs nothing");
     }
 
     /// <summary>
@@ -327,7 +329,7 @@ internal sealed class UpdatePageTests
         var nothing = Render(empty);
 
         // A conversation that does not answer puts the install off, and the page cannot tell that this is the case.
-        var asks = PageContent.Text("Nothing uses BrowserAI now: it installs once every conversation has confirmed that. When one does not answer, BrowserAI asks again within about 10 minutes.");
+        var asks = PageContent.Text("Nothing uses BrowserAI now: it installs once every conversation has confirmed that. When one does not answer, BrowserAI asks again after its next check for an update.");
 
         await Assert.That(nothing).Contains("<b>Ready to install</b>").And.Contains(asks).And.DoesNotContain("in a moment");
         await Assert.That(Home(empty)).Contains(asks).And.DoesNotContain("in a moment");

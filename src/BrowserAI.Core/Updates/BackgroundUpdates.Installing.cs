@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
-using BrowserAI.Sessions;
 using Microsoft.Extensions.Logging;
 
 namespace BrowserAI.Updates;
@@ -31,7 +30,8 @@ internal sealed partial class BackgroundUpdates
     /// </para>
     /// <para>
     /// Every relay ends first and then every session closes, so that no client can open a session while
-    /// the others close.
+    /// the others close. The package is handed over only when that is over, because the end of this process ends
+    /// a browser that is still saving.
     /// </para>
     /// <para>
     /// Once begun it runs to the end, and <paramref name="cancellationToken"/> ends only the caller's
@@ -174,7 +174,13 @@ internal sealed partial class BackgroundUpdates
                 _ = _relays.TryCloseToNewcomers(agreed: null);
                 await KeepWhatTheRelaysNeedAsync(version).ConfigureAwait(false);
                 await EndRelaysAsync(version, now: true).ConfigureAwait(false);
-                await CloseSessionsAsync().ConfigureAwait(false);
+
+                if (await CloseSessionsAsync(version).ConfigureAwait(false) is { } stillClosing)
+                {
+                    HoldAgain();
+                    return stillClosing;
+                }
+
                 await RaiseInstallingIfItWaitedAsync(version).ConfigureAwait(false);
             }
             else
@@ -233,17 +239,53 @@ internal sealed partial class BackgroundUpdates
             () => BackgroundUpdateLog.RelaysDidNotEnd(_logger, ReadyToEndBound.TotalSeconds),
             "Ending the relays");
 
-    /// <summary>Closes every session, waiting at most <see cref="SessionTimes.BrowserCloseCap"/>. What is left ends when the background exits.</summary>
-    private Task CloseSessionsAsync() =>
-        NoLongerThanAsync(
-            SessionTimes.BrowserCloseCap,
+    /// <summary>
+    /// Closes every session, and answers why nothing is installed when that is not over after
+    /// <see cref="UpdateBudgets.SessionsCloseBound"/>, or <see langword="null"/>. A close that fails is over too.
+    /// </summary>
+    private async Task<string?> CloseSessionsAsync(string version)
+    {
+        var areClosed = true;
+
+        await NoLongerThanAsync(
+            UpdateBudgets.SessionsCloseBound,
             () => _sessions.CloseAllAsync(_ending),
-            () => BackgroundUpdateLog.SessionsDidNotClose(_logger, SessionTimes.BrowserCloseCap.TotalSeconds),
-            "Closing the sessions");
+            () => areClosed = false,
+            "Closing the sessions").ConfigureAwait(false);
+
+        if (areClosed)
+        {
+            return null;
+        }
+
+        var closing = string.Join(", ", Quietly.Read(
+            () => _sessions.Countdowns().Where(static session => session.Closing).Select(static session => session.Directory).ToList(),
+            otherwise: [],
+            failure => BackgroundUpdateLog.SeamFailed(_logger, "Reading the sessions that are still closing", failure)));
+        var minutes = UpdateBudgets.SessionsCloseBound.TotalMinutes;
+
+        BackgroundUpdateLog.SessionsDidNotClose(_logger, version, minutes, closing);
+
+        return $"BrowserAI {version} was not installed, because not every session had closed after {minutes:0} minutes.{(closing.Length > 0 ? $" Still closing: {closing}." : string.Empty)} Press the button again: it installs once they are closed.";
+    }
+
+    /// <summary>Goes back to holding the package, after an install that ended before the hand-over.</summary>
+    private void HoldAgain()
+    {
+        lock (_gate)
+        {
+            _phase = Phase.Held;
+        }
+
+        _relays.OpenToNewcomers();
+        _installing(false);
+        ArmCheck(_clock.GetUtcNow() + CheckInterval);
+        ScheduleTick();
+    }
 
     /// <summary>
-    /// Waits for a step for so long at most. One that takes longer, or fails, is a log line and the install goes
-    /// on. Only a background that stops ends the install here.
+    /// Waits for a step for so long at most. One that takes longer is told to the caller, and one that fails is a
+    /// log line. Only a background that stops ends the install here.
     /// </summary>
     private async Task NoLongerThanAsync(TimeSpan bound, Func<Task> step, Action tookLonger, string what)
     {
@@ -255,7 +297,7 @@ internal sealed partial class BackgroundUpdates
         {
             tookLonger();
         }
-#pragma warning disable CA1031 // The two callers say what is left then, and who ends it.
+#pragma warning disable CA1031 // A relay or a session whose end failed has nothing left to wait for.
         catch (Exception failure) when (failure is not OperationCanceledException || !_ending.IsCancellationRequested)
 #pragma warning restore CA1031
         {

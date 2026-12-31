@@ -23,7 +23,8 @@ namespace BrowserAI.Sessions;
 /// <param name="live">The sessions this process has open, by their key.</param>
 /// <param name="logger">The process log.</param>
 /// <param name="shutdownCause">Why this process closes its sessions, or <c>null</c> while it does not.</param>
-internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> live, ILogger logger, Func<SessionCloseCause?> shutdownCause)
+/// <param name="idleIsOver">Told once an idle countdown has run out and what came of it is over.</param>
+internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> live, ILogger logger, Func<SessionCloseCause?> shutdownCause, Action idleIsOver)
 {
     private readonly ConcurrentDictionary<string, LiveSession> _live = live;
     private readonly ILogger _logger = logger;
@@ -171,16 +172,16 @@ internal sealed class SessionClaims(ConcurrentDictionary<string, LiveSession> li
     /// <summary>The idle timer fired: a session nobody drives is let go.</summary>
     public async Task OnIdleFiredAsync(LiveSession live)
     {
-        if (!live.IsDetached)
+        if (live.IsDetached)
         {
-            return;
+            await ReleaseDetachedAsync(
+                live,
+                live.Closed is not null
+                    ? "the idle close ended its browser"
+                    : "the idle timer fired and found no browser up").ConfigureAwait(false);
         }
 
-        await ReleaseDetachedAsync(
-            live,
-            live.Closed is not null
-                ? "the idle close ended its browser"
-                : "the idle timer fired and found no browser up").ConfigureAwait(false);
+        idleIsOver();
     }
 
     /// <summary>

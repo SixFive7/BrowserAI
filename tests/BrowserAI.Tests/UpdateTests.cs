@@ -461,6 +461,24 @@ internal sealed class UpdateTests
     }
 
     /// <summary>
+    /// The wait for the sessions' close lies beyond every limit inside one close, and a whole "Install now" inside the
+    /// page's own limit. So the one that ends first can say why.
+    /// </summary>
+    [Test]
+    public async Task TheWaitForTheSessionsCloseLiesBetweenTheirOwnLimitsAndThePages()
+    {
+        // One close writes to the session's record up to four times, and closes the browser and its server.
+        var oneClose = (SessionTimes.PerDirectoryGate * 4) + BrowserIdleTimer.CloseBudget + SessionTimes.ChildStandardErrorDrain;
+
+        await Assert.That(UpdateBudgets.SessionsCloseBound).IsGreaterThan(oneClose);
+
+        // Two looks at the program folder, the relays, the sessions and two toasts.
+        var install = (UpdateBudgets.InstallFolderLookBound * 2) + UpdateBudgets.ReadyToEndBound + UpdateBudgets.SessionsCloseBound + (UpdateBudgets.ToastCallBound * 2);
+
+        await Assert.That(install).IsLessThan(UpdateBudgets.CrashTripwire);
+    }
+
+    /// <summary>
     /// Velopack's notice that this process is not an install is not logged as a warning, and everything else it warns of
     /// is.
     /// </summary>

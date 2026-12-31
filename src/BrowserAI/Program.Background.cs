@@ -325,6 +325,7 @@ internal static partial class Program
 
         verbs.Page = page;
         roster.TellUpdatesThrough(updates.Changed, updates.RelayWithdrew);
+        host.Sessions.WhenAnIdleCountdownIsOver = updates.Changed;
 
         server.Start();
         await updates.StartAsync(afterAnUpdate: startedBy is PersonStart.StartedAfterAnUpdate).ConfigureAwait(false);

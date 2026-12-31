@@ -13,8 +13,8 @@ namespace BrowserAI.Updates;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A downloaded update is held while anything uses BrowserAI: a listed session whose countdown has
-/// not run out, or a connected relay whose own countdown runs or whose client has a call in flight.
+/// A downloaded update is held while anything uses BrowserAI: a session whose browser is open or whose
+/// countdown has not run out, or a connected relay whose own countdown runs or whose client has a call in flight.
 /// Nothing ends for an update that is held.
 /// </para>
 /// <para>
@@ -580,14 +580,18 @@ internal sealed partial class BackgroundUpdates : IUpdateHolds, IDisposable
 
             foreach (var session in sessions)
             {
-                if (session.ClosesAt is not { } closes)
+                // An open browser holds past its countdown too, because only the session decides then: the timer that asks
+                // it whether the person used the window in the last seconds can be late.
+                var counts = session.ClosesAt is { } ends && ends > now;
+
+                if (counts || session.BrowserIsOpen || session.ClosesAt is null)
                 {
                     bySessions++;
                 }
-                else if (closes > now)
+
+                if (counts)
                 {
-                    bySessions++;
-                    earliest = earliest is { } known && known <= closes ? known : closes;
+                    earliest = earliest is { } known && known <= session.ClosesAt ? known : session.ClosesAt;
                 }
             }
 

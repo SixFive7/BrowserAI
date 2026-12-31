@@ -518,6 +518,15 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
         }
     }
 
+    /// <summary>Takes a session whose close is over off the list. The core is not told.</summary>
+    public void Closed(string directory)
+    {
+        lock (_gate)
+        {
+            _ = _listed.RemoveAll(listed => listed.Directory == directory);
+        }
+    }
+
     /// <summary>Says how many calls run.</summary>
     public Func<int> CallsThatRun { get; set; } = static () => 0;
 
@@ -530,7 +539,7 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
     /// <summary>What closing the sessions throws, if anything.</summary>
     public Exception? CloseFailure { get; set; }
 
-    /// <summary>What closing the sessions waits for, if anything.</summary>
+    /// <summary>What closing the sessions waits for, if anything. Until then they are listed as closing.</summary>
     public TaskCompletionSource? CloseWaits { get; set; }
 
     /// <inheritdoc />
@@ -552,12 +561,35 @@ internal sealed class ScriptedSessions(ConcurrentQueue<string> events) : IUpdate
     {
         events.Enqueue("close sessions");
 
-        lock (_gate)
+        if (CloseWaits is { Task.IsCompleted: false } waits)
         {
-            _listed.Clear();
+            lock (_gate)
+            {
+                List<SessionCountdown> closing = [.. _listed.Select(static listed => listed with { Closing = true, BrowserIsOpen = true })];
+
+                _listed.Clear();
+                _listed.AddRange(closing);
+            }
+
+            return overAsync(waits.Task);
         }
 
-        return CloseFailure is { } failure ? Task.FromException(failure) : CloseWaits?.Task ?? Task.CompletedTask;
+        clear();
+        return CloseFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+
+        async Task overAsync(Task close)
+        {
+            await close;
+            clear();
+        }
+
+        void clear()
+        {
+            lock (_gate)
+            {
+                _listed.Clear();
+            }
+        }
     }
 }
 

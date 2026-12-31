@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using BrowserAI.Proxy;
-using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using BrowserAI.Updates;
 
@@ -584,7 +583,7 @@ internal sealed class BackgroundUpdatesTests
         using (var rig = new BackgroundUpdateRig())
         {
             var closesAt = rig.Clock.GetUtcNow() + TimeSpan.FromMinutes(4);
-            rig.Sessions.Open(@"C:\work\hidden", "reads the docs", visible: false, closesAt: closesAt);
+            rig.Sessions.Open(@"C:\work\hidden", "reads the docs", visible: false, closesAt: closesAt, browserIsOpen: false);
             rig.Relays.Connect(QuietRelay(rig, "a"));
             rig.Relays.Answer = _ => Yes(rig);
             rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
@@ -615,6 +614,42 @@ internal sealed class BackgroundUpdatesTests
             await Assert.That(rig.EventsStartingWith("apply")).IsEmpty().Because("a session set never to close holds the update for good");
             await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
         }
+    }
+
+    /// <summary>
+    /// The timer that asks a browser whether the person used it in its last seconds can be late on a busy PC. Until the
+    /// session has decided, an open browser holds the update, however far past its countdown it is.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AnOpenBrowserHoldsTheUpdatePastItsCountdownUntilItsSessionHasDecided(bool visible)
+    {
+        const string Directory = @"C:\work\in-use";
+
+        using var rig = new BackgroundUpdateRig();
+        var period = TimeSpan.FromMinutes(4);
+
+        rig.Sessions.Open(Directory, "fills in a form", visible, closesAt: rig.Clock.GetUtcNow() + period);
+        rig.Relays.Answer = _ => Yes(rig);
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        rig.Clock.Advance(period);
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty().Because("the session has not decided yet, and the install would end its browser");
+
+        // The checks that come meanwhile change nothing.
+        rig.Clock.Advance(BackgroundUpdates.CheckInterval * 2);
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+
+        // It closes, and that wakes the core.
+        rig.Sessions.Closed(Directory);
+        updates.Changed();
+        rig.Settle();
+
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
     }
 
     [Test]
@@ -1042,7 +1077,7 @@ internal sealed class BackgroundUpdatesTests
         await Assert.That(rig.Log.Logged("Closing the sessions")).IsTrue();
     }
 
-    /// <summary>Relays that cannot be read cost the installed toast its line, and relays and sessions that take too long are not waited for.</summary>
+    /// <summary>Relays that cannot be read cost the installed toast its line, and relays that take too long are not waited for.</summary>
     [Test]
     public async Task AnInstallGoesOnWithoutTheRelaysItCannotReadAndPastTheOnesThatDoNotEnd()
     {
@@ -1054,7 +1089,6 @@ internal sealed class BackgroundUpdatesTests
 
         rig.Relays.ConnectedFailure = new IOException("the relays' list");
         rig.Relays.EndWaits = new TaskCompletionSource();
-        rig.Sessions.CloseWaits = new TaskCompletionSource();
 
         var installing = updates.InstallNowAsync("1.2.0", CancellationToken.None);
 
@@ -1069,17 +1103,57 @@ internal sealed class BackgroundUpdatesTests
         rig.Clock.Advance(OneTick);
         await WaitUntilAsync(() => rig.Logged(60) && rig.IndexOf("close sessions") >= 0, "relays that did not end were waited for");
 
-        // Again until it is seen, because the wait for the sessions begins on another thread.
-        await WaitUntilAsync(
-            () =>
-            {
-                rig.Clock.Advance(SessionTimes.BrowserCloseCap);
-                return rig.Logged(61);
-            },
-            "sessions that did not close were waited for");
-
         await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang)).IsNull();
         await Assert.That(rig.IndexOf("apply 1.2.0 with [--after-update 1.2.0]")).IsGreaterThanOrEqualTo(0);
+    }
+
+    /// <summary>
+    /// The hand-over ends BrowserAI and every browser with it, so it comes once every session is closed. When that does
+    /// not end, nothing is installed, the answer names the sessions, and the button works again.
+    /// </summary>
+    [Test]
+    public async Task InstallNowWaitsUntilEverySessionIsClosedAndInstallsNothingWhenThatDoesNotEnd()
+    {
+        using var rig = new BackgroundUpdateRig();
+
+        rig.Sessions.Open(@"C:\work\saving", "fills in a form", visible: true, closesAt: null);
+        rig.Client.Offer = BackgroundUpdateRig.Candidate("1.2.0");
+
+        var updates = await rig.StartAsync();
+
+        rig.Sessions.CloseWaits = new TaskCompletionSource();
+
+        var installing = updates.InstallNowAsync("1.2.0", CancellationToken.None);
+
+        await WaitUntilAsync(() => rig.IndexOf("close sessions") >= 0, "no session was closed");
+
+        rig.Clock.Advance(UpdateBudgets.SessionsCloseBound - OneTick);
+
+        await Assert.That(installing.IsCompleted).IsFalse();
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty().Because("the end of BrowserAI would end a browser that is still saving");
+
+        rig.Clock.Advance(OneTick);
+
+        await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang))
+            .IsEqualTo(@"BrowserAI 1.2.0 was not installed, because not every session had closed after 15 minutes. Still closing: C:\work\saving. Press the button again: it installs once they are closed.");
+        await Assert.That(rig.EventsStartingWith("apply")).IsEmpty();
+        await Assert.That(rig.ExitRequests).IsEqualTo(0);
+        await Assert.That(rig.Logged(61)).IsTrue();
+        await Assert.That((await rig.Tries.ReadAsync()).Last).IsNull().Because("nothing was handed to the installer");
+        await Assert.That(rig.Relays.ClosedToNewcomers).IsFalse();
+        await Assert.That(rig.IndexOf("install came to nothing")).IsGreaterThan(rig.IndexOf("close sessions"));
+        await Assert.That((await updates.ReadAsync()).State).IsEqualTo(UpdateHoldState.Held);
+
+        // Pressed again, it waits for the same close.
+        installing = updates.InstallNowAsync("1.2.0", CancellationToken.None);
+
+        await WaitUntilAsync(() => rig.EventsStartingWith("close sessions").Count is 2, "the second press closed nothing");
+        await Assert.That(installing.IsCompleted).IsFalse();
+
+        rig.Sessions.CloseWaits.SetResult();
+
+        await Assert.That(await installing.WaitAsync(TestDefaults.InProcessHang)).IsNull();
+        await Assert.That(rig.EventsStartingWith("apply").Count).IsEqualTo(1);
     }
 
     /// <summary>

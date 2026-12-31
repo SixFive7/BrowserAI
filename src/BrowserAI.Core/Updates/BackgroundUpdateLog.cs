@@ -197,8 +197,8 @@ internal static partial class BackgroundUpdateLog
     [LoggerMessage(
         EventId = 61,
         Level = LogLevel.Warning,
-        Message = "Not every session had closed within {Seconds} s; whatever is left ends when the background exits.")]
-    public static partial void SessionsDidNotClose(ILogger logger, double seconds);
+        Message = "Update {Version} was not installed, because not every session had closed within {Minutes} minutes. Still closing: {Sessions}.")]
+    public static partial void SessionsDidNotClose(ILogger logger, string version, double minutes, string sessions);
 
     [LoggerMessage(
         EventId = 62,

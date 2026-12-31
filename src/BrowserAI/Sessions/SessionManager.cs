@@ -41,6 +41,12 @@ internal sealed class SessionManager : IAsyncDisposable
     /// claimed, let go and deleted as the very object that is in it.
     /// </summary>
     private readonly ConcurrentDictionary<string, LiveSession> _live = new(StringComparer.Ordinal);
+
+    /// <summary>Guards <see cref="_closing"/>, and the step in which a session goes into it out of <see cref="_live"/>.</summary>
+    private readonly Lock _closingGate = new();
+
+    /// <summary>The sessions that <see cref="CloseEverySessionAsync"/> closes now, each with what ends once it is closed.</summary>
+    private readonly Dictionary<LiveSession, TaskCompletionSource> _closing = [];
     private readonly SessionEnvironment _environment;
     private readonly SessionIndex _index;
     private readonly ILogger _logger;
@@ -80,7 +86,7 @@ internal sealed class SessionManager : IAsyncDisposable
         // The one measurement of the session folders, which the page and browserai_list both read.
         _folders = new BackgroundPageFolders(_index, () => Held().Select(static session => session.Directory), _environment.Clock);
 
-        _claims = new SessionClaims(_live, _logger, () => Declared);
+        _claims = new SessionClaims(_live, _logger, () => Declared, () => WhenAnIdleCountdownIsOver());
         _standing = new SessionStanding(_live);
         Browsers = new BrowserReadiness(_environment, _logger, _claims);
         _opening = new SessionOpening(_environment, _live, _index, _logger, _claims, Browsers);
@@ -198,10 +204,45 @@ internal sealed class SessionManager : IAsyncDisposable
 
     /// <summary>
     /// Every open session's idle countdown, by folder, for the updater and the page. Read from
-    /// memory, because it is asked every second. A closed session is not listed.
+    /// memory, because it is asked every second. A session that is closing is listed until that is over
+    /// (<see cref="SessionCountdown.Closing"/>), and a closed one is not.
     /// </summary>
-    public IReadOnlyList<SessionCountdown> Countdowns() =>
-        [.. HeldByFolder().Select(static live => live.Countdown()).OfType<SessionCountdown>()];
+    public IReadOnlyList<SessionCountdown> Countdowns()
+    {
+        LiveSession[] held;
+        HashSet<LiveSession> taken;
+
+        lock (_closingGate)
+        {
+            held = [.. _live.Values];
+            taken = [.. _closing.Keys];
+        }
+
+        return
+        [
+            .. held.Concat(taken)
+                .OrderBy(static live => live.Location.FullPath, SessionPath.ByFolder)
+                .Select(live => live.Countdown() ?? (taken.Contains(live) || live.CloseIsInFlight ? closing(live) : null))
+                .OfType<SessionCountdown>(),
+        ];
+
+        static SessionCountdown closing(LiveSession live) => new(
+            live.Location.FullPath,
+            live.Lock.Record.Purpose is { Length: > 0 } purpose ? purpose : null,
+            live.Settings.Headed,
+            live.Closed?.At ?? live.LastActivity,
+            live.LastActivity,
+            BrowserIsOpen: true)
+        {
+            Closing = true,
+        };
+    }
+
+    /// <summary>
+    /// Told each time a session's idle countdown has run out and what came of it is over. An update waits for that, and
+    /// nothing else tells it.
+    /// </summary>
+    public Action WhenAnIdleCountdownIsOver { get; set; } = static () => { };
 
     /// <summary>The sessions this process holds in the order a reader gets them. The dictionary's own is that of a hash.</summary>
     private IOrderedEnumerable<LiveSession> HeldByFolder() =>
@@ -334,6 +375,9 @@ internal sealed class SessionManager : IAsyncDisposable
 
         await CloseEverySessionAsync(Declared ?? SessionCloseCause.ServerShutDown).ConfigureAwait(false);
 
+        // The end of this process would end a browser that an update or a sign-out is still closing.
+        await WaitForEveryCloseAsync().ConfigureAwait(false);
+
         // After every session has left it.
         if (_ownsTheInputWatch)
         {
@@ -343,27 +387,61 @@ internal sealed class SessionManager : IAsyncDisposable
 
     /// <summary>Closes every session this process holds, at once, and goes on serving.</summary>
     /// <remarks>
+    /// <para>
     /// Apart from <see cref="DisposeAsync"/>, because an update that fails to hand over leaves this
     /// process running, and new sessions still need the manager.
+    /// </para>
+    /// <para>
+    /// It waits for the sessions it takes, and not for those that an earlier call is still closing
+    /// (<see cref="WaitForEveryCloseAsync"/>).
+    /// </para>
     /// </remarks>
     public async Task CloseEverySessionAsync(SessionCloseCause cause)
     {
         var sessions = new List<LiveSession>();
 
-        foreach (var key in _live.Keys)
+        // In one step, so that a session is always found in one of the two.
+        lock (_closingGate)
         {
-            if (_live.TryRemove(key, out var session))
+            foreach (var held in _live)
             {
-                sessions.Add(session);
+                if (_live.TryRemove(held))
+                {
+                    _closing.Add(held.Value, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+                    sessions.Add(held.Value);
+                }
             }
         }
 
         await Task.WhenAll(sessions.Select(session => shutDownAsync(session, cause))).ConfigureAwait(false);
 
-        static async Task shutDownAsync(LiveSession session, SessionCloseCause cause)
+        async Task shutDownAsync(LiveSession session, SessionCloseCause cause)
         {
-            await session.CloseTheBrowserForShutdownAsync(cause).ConfigureAwait(false);
-            await session.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await session.CloseTheBrowserForShutdownAsync(cause).ConfigureAwait(false);
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                TaskCompletionSource? over;
+
+                lock (_closingGate)
+                {
+                    _ = _closing.Remove(session, out over);
+                }
+
+                over!.SetResult();
+            }
+        }
+    }
+
+    /// <summary>Waits for every session that <see cref="CloseEverySessionAsync"/> is closing, whoever called it.</summary>
+    public Task WaitForEveryCloseAsync()
+    {
+        lock (_closingGate)
+        {
+            return Task.WhenAll(_closing.Values.Select(static over => over.Task));
         }
     }
 

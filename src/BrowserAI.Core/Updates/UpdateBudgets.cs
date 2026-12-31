@@ -43,6 +43,17 @@ internal static class UpdateBudgets
     public static TimeSpan ReadyToEndBound => TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long the person's <i>Install now</i> waits until every session is closed. When it runs out, nothing is
+    /// installed: the end of BrowserAI would end a browser that is still saving.
+    /// </summary>
+    /// <remarks>
+    /// Beyond all the limits inside one close together, because the sessions close side by side. The browser has
+    /// <see cref="Sessions.SessionTimes.BrowserCloseCap"/>. Each of the four writes to the session's record waits
+    /// <see cref="Sessions.SessionTimes.PerDirectoryGate"/> for another program that writes there.
+    /// </remarks>
+    public static TimeSpan SessionsCloseBound => TimeSpan.FromMinutes(15);
+
+    /// <summary>
     /// How long after a try that installed nothing the same version is installed unasked again. Twice
     /// as long after every further one (<see cref="FailedUpdateWait"/>).
     /// </summary>

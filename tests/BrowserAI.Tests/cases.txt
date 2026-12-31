@@ -14,7 +14,7 @@ BackgroundProcessTests 10
 BackgroundRecordTests 31
 BackgroundServerTests 47
 BackgroundStopTests 10
-BackgroundUpdatesTests 46
+BackgroundUpdatesTests 49
 BackgroundVerbsTests 5
 BannedSymbolTests 1
 BrokenInstallTests 11
@@ -39,7 +39,7 @@ ClientReconnectTests 7
 ClientRecordFileTests 2
 ClientRunTests 2
 CloseBoundsTests 3
-CloseOrderingTests 29
+CloseOrderingTests 32
 CloseReasonTests 19
 CloseWithoutAServerTests 3
 CodexStateTests 2
@@ -238,7 +238,7 @@ UnreadableBrowserInstallTests 2
 UnrecognisedArgumentTests 7
 UpdatePageTests 25
 UpdateSourceTests 4
-UpdateTests 20
+UpdateTests 21
 UpdateToastContentTests 15
 UpdateToastsTests 19
 UpstreamReviewTests 4
