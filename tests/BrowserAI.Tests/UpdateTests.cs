@@ -107,11 +107,37 @@ internal sealed class UpdateTests
         var feed = UpdateFeed.Create(UpdateConfiguration.ProductionBaseUrl!);
         using var http = new HttpClient();
 
-        using var answer = await http.GetAsync(new Uri(feed.ManifestUrl));
+        var (status, body, fault) = (0, string.Empty, string.Empty);
 
-        await Assert.That((int)answer.StatusCode).IsEqualTo(200);
+        // A connection can break, and GitHub says now and then that it has a fault of its own or is asked too much.
+        // None of that says anything about the address, so it is asked again. Any other answer is judged at once.
+        async Task<bool> answersAsync()
+        {
+            try
+            {
+                using var answer = await http.GetAsync(new Uri(feed.ManifestUrl));
 
-        var body = await answer.Content.ReadAsStringAsync();
+                (status, body) = ((int)answer.StatusCode, await answer.Content.ReadAsStringAsync());
+
+                if (status is < 500 and not 429)
+                {
+                    return true;
+                }
+
+                fault = $"GitHub answered {status}.";
+            }
+            catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+            {
+                fault = failure.Message;
+            }
+
+            // The wait looks up to fifty times a second, which is too often for somebody else's server.
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            return false;
+        }
+
+        await Assert.That(await WaitForAsync(answersAsync)).IsTrue().Because($"the feed gave no answer that says anything about its address. The last try: {fault}");
+        await Assert.That(status).IsEqualTo(200);
 
         await Assert.That(body).Contains("\"Assets\"");
 

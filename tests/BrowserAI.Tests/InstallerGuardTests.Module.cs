@@ -48,8 +48,7 @@ internal sealed partial class InstallerGuardTests
 
         using var run = await NodeInstallerRun.StartAsync(payload, ProvisionedBrowsers.Chromium, Path.Combine(scratch.Path, "browsers"), NullLogger.Instance, _ => null);
 
-        await WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
-        await run.OutputEndedAsync();
+        await InstallerOutput.ReadToTheEndAsync(run);
 
         var said = run.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 

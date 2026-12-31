@@ -793,10 +793,16 @@ internal sealed class CloseOrderingTests
         answer.SetResult();
         await WaitUntilAsync(() => child.HasStopped, "the child was never ended once its close had been answered");
 
-        // Another call answers after everything the resume did, and its row comes behind the resume's.
-        _ = await rig.Client.RoundTripAsync("tools/call", Call(SessionToolSurface.Close, new JsonObject { ["session"] = directory, ["why"] = "the suite asking how it was closed" }));
+        // The resume writes its row in its own time, because its caller has gone and no answer waits for it.
+        IReadOnlyList<SessionLogRow> rows = [];
 
-        var rows = (await RecordedSession.LogOfAsync(directory)).Where(static entry => entry.Tool is SessionToolSurface.Resume).ToList();
+        await WaitUntilAsync(
+            async () =>
+            {
+                rows = [.. (await RecordedSession.LogOfAsync(directory)).Where(static entry => entry.Tool is SessionToolSurface.Resume)];
+                return rows.Count > 1 && rows.All(static entry => entry.Outcome is not SessionStore.InFlight);
+            },
+            "the resume that its caller left never got a row with an outcome");
 
         await Assert.That(rows.Select(static entry => entry.Outcome)).IsEquivalentTo([SessionStore.HeldBack, SessionStore.Failed]);
         await Assert.That(rows[^1].Failure).IsEqualTo("The caller stopped waiting before the close was over. The close went on, and the session's browser server was ended once it was.");

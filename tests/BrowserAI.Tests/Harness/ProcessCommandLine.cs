@@ -69,6 +69,14 @@ internal static partial class ProcessCommandLine
 
             if (status < 0)
             {
+                // The process can end between the two calls, and then Windows does not answer the size any more either.
+                var again = 0;
+
+                if (NtQueryInformationProcess(handle, ProcessCommandLineInformation, nint.Zero, 0, ref again) is not (StatusInfoLengthMismatch or StatusBufferTooSmall))
+                {
+                    return null;
+                }
+
                 throw new Win32Exception(
                     $"NtQueryInformationProcess(ProcessCommandLineInformation) failed for pid {processId} with 0x{status:X8}.");
             }

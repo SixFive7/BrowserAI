@@ -100,8 +100,7 @@ internal sealed class InstallerNetworkTests
                 var name => new Uri($"http://{name}.example:8080"),
             });
 
-        await WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
-        await run.OutputEndedAsync();
+        await InstallerOutput.ReadToTheEndAsync(run);
 
         var ways = string.Join(" ", taken.Split(' ').Select(static way => way is "-" ? way : $"http://{way}.example:8080/"));
 
@@ -201,13 +200,14 @@ internal sealed class InstallerNetworkTests
             NullLogger.Instance,
             _ => new Uri("http://127.0.0.1:9"));
 
-        await WaitUntilAsync(() => run.HasExited, "the script in the installer's place never ended");
-        await run.OutputEndedAsync();
+        await InstallerOutput.ReadToTheEndAsync(run);
 
         var said = run.Output;
 
         await Assert.That(run.ExitCode).IsEqualTo(1).Because(said[..Math.Min(said.Length, 2_000)]);
-        await Assert.That(said.TrimEnd()).EndsWith("Error: the last line");
+
+        // The two outputs are read side by side, so the line on the one can come behind the last line on the other.
+        await Assert.That(said.Split('\n', StringSplitOptions.RemoveEmptyEntries).Last(line => !line.StartsWith('{', StringComparison.Ordinal)).TrimEnd()).IsEqualTo("Error: the last line");
 
         var read = JsonNode.Parse(said.Split('\n').First(line => line.StartsWith('{', StringComparison.Ordinal)))!;
 

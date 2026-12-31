@@ -46,9 +46,9 @@ internal sealed class DeadChildTests
         });
 
         // The child dies as a killed node process does: its end of the pipe closes with no answer. It counts as
-        // dead only when the transport says so, so a resume before that may answer that nothing changed.
+        // dead only once the transport is disconnected, so a resume before that may answer that nothing changed.
         await sessions.SessionChildren[0].DisposeAsync();
-        await WaitUntilTheTransportNoticedAsync(rig);
+        await WaitUntilTheServerCountsAsGoneAsync(rig, directory);
 
         var resumed = TextOf(await CallAsync(rig, SessionToolSurface.Resume, new JsonObject
         {
@@ -156,7 +156,7 @@ internal sealed class DeadChildTests
             await WaitUntilLoggedAsync(rig, "the suite holding the row of this resume back");
 
             await sessions.SessionChildren[0].DisposeAsync();
-            await WaitUntilTheTransportNoticedAsync(rig);
+            await WaitUntilTheServerCountsAsGoneAsync(rig, directory);
 
             writer.Execute("COMMIT;");
         }
@@ -243,7 +243,7 @@ internal sealed class DeadChildTests
         });
 
         await sessions.SessionChildren[0].DisposeAsync();
-        await WaitUntilTheTransportNoticedAsync(rig);
+        await WaitUntilTheServerCountsAsGoneAsync(rig, directory);
 
         var answer = await CallAsync(rig, "browser_navigate", new JsonObject
         {
@@ -303,7 +303,7 @@ internal sealed class DeadChildTests
             await WaitUntilLoggedAsync(rig, Why);
 
             await sessions.SessionChildren[0].DisposeAsync();
-            await WaitUntilTheTransportNoticedAsync(rig);
+            await WaitUntilTheServerCountsAsGoneAsync(rig, directory);
 
             writer.Execute("COMMIT;");
         }
@@ -486,12 +486,17 @@ internal sealed class DeadChildTests
         }
     }
 
-    /// <summary>
-    /// Waits until the child's transport has logged the end of its stream, which is what makes the child dead for
-    /// BrowserAI.
-    /// </summary>
-    private static Task WaitUntilTheTransportNoticedAsync(McpTestHarness rig) =>
-        WaitUntilLoggedAsync(rig, "the peer closed its end of the connection");
+    /// <summary>Waits until BrowserAI counts the session's browser server as gone.</summary>
+    /// <remarks>
+    /// The transport writes its line about the end of the stream before it is disconnected, so a call that is sent at
+    /// that line can still find the server there.
+    /// </remarks>
+    private static async Task WaitUntilTheServerCountsAsGoneAsync(McpTestHarness rig, string directory)
+    {
+        var server = rig.Host.Sessions.Find(directory)!.Child;
+
+        await WaitUntilAsync(() => server.ChildHasGone, "the end of the browser server was never noticed");
+    }
 
     private static async Task WaitUntilLoggedAsync(McpTestHarness rig, string text)
     {
