@@ -52,29 +52,23 @@ internal sealed partial class ActionLimitTests
         await using var open = await OpenAsync(browser, "late");
 
         var began = Stopwatch.StartNew();
-        var ranOut = 0;
 
         while (true)
         {
-            _ = await CallOkAsync(open.Client, "browser_evaluate", open.With(new JsonObject
-            {
-                ["function"] = $"() => {{ setTimeout(() => {{ window.free = Date.now(); document.getElementById('late').disabled = false; }}, {(int)needed.TotalMilliseconds}); return 'waits'; }}",
-            }));
+            var sent = default(DateTimeOffset);
 
-            var sent = DateTimeOffset.UtcNow;
-            var pressed = await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = "#late" }));
+            var pressed = await ClickedInTimeAsync(
+                async () =>
+                {
+                    _ = await CallOkAsync(open.Client, "browser_evaluate", open.With(new JsonObject
+                    {
+                        ["function"] = $"() => {{ setTimeout(() => {{ window.free = Date.now(); document.getElementById('late').disabled = false; }}, {(int)needed.TotalMilliseconds}); return 'waits'; }}",
+                    }));
 
-            // On a PC that is very busy the page's own timer can come after the whole limit. Then the click was right to
-            // give up, and it is tried again on a new page.
-            if ((bool?)pressed["isError"] is true
-                && LinesOf(pressed).Contains($"Timeout {(int)SessionTimes.ActionLimit.TotalMilliseconds}ms exceeded", StringComparison.Ordinal)
-                && !(await open.TitleAsync()).Contains("late pressed", StringComparison.Ordinal)
-                && ++ranOut < 5)
-            {
-                Patience.AskedAgain("a click on a button that its page frees late", SessionTimes.ActionLimit);
-                _ = await CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
-                continue;
-            }
+                    sent = DateTimeOffset.UtcNow;
+                    return await CallAsync(open.Client, Click, open.With(new JsonObject { ["target"] = "#late" }));
+                },
+                () => CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page })));
 
             await Assert.That((bool?)pressed["isError"]).IsNotEqualTo(true).Because(LinesOf(pressed));
             await Assert.That(await open.TitleAsync()).Contains("late pressed");
@@ -93,6 +87,78 @@ internal sealed partial class ActionLimitTests
             await Assert.That(began.Elapsed).IsLessThan(TestDefaults.BrowserHang).Because("no click was sent in time for the button to keep it waiting");
             _ = await CallOkAsync(open.Client, "browser_navigate", open.With(new JsonObject { ["url"] = Page }));
         }
+    }
+
+    /// <summary>
+    /// Clicks, and on a new page once more while the whole limit runs out, at most five times. On a PC that is very busy
+    /// the page's own timer can come that late, and so can the end of a click that did press the button.
+    /// </summary>
+    /// <param name="click">Clicks once.</param>
+    /// <param name="freshPage">Opens the page anew, on which nothing is pressed.</param>
+    /// <returns>The first answer that is no such timeout, or the last one.</returns>
+    private static async Task<JsonObject> ClickedInTimeAsync(Func<Task<JsonObject>> click, Func<Task> freshPage)
+    {
+        for (var clicked = 1; ; clicked++)
+        {
+            var answer = await click();
+
+            if ((bool?)answer["isError"] is not true
+                || !LinesOf(answer).Contains($"Timeout {(int)SessionTimes.ActionLimit.TotalMilliseconds}ms exceeded", StringComparison.Ordinal)
+                || clicked is 5)
+            {
+                return answer;
+            }
+
+            Patience.AskedAgain("a click on a button that its page frees late", SessionTimes.ActionLimit);
+            await freshPage();
+        }
+    }
+
+    /// <summary>
+    /// A click that pressed the button and ran out of time after that is tried on a new page. Any other error is the answer,
+    /// and so is a limit that runs out each time.
+    /// </summary>
+    /// <param name="said">What each click answers, the last one also from then on. An answer without an error is empty.</param>
+    /// <param name="clicks">How many clicks there are.</param>
+    /// <param name="last">The answer that counts.</param>
+    [Test]
+    [Arguments(new[] { "Timeout 30000ms exceeded", "" }, 2, "")]
+    [Arguments(new[] { "Timeout 30000ms exceeded" }, 5, "Timeout 30000ms exceeded")]
+    [Arguments(new[] { "Timeout 5000ms exceeded", "" }, 1, "Timeout 5000ms exceeded")]
+    [Arguments(new[] { "Ref e12 not found", "" }, 1, "Ref e12 not found")]
+    public async Task OnlyAClickThatUsedUpTheWholeLimitIsTriedOnANewPage(string[] said, int clicks, string last)
+    {
+        _ = Patience.KeepApart();
+
+        var clicked = 0;
+        var pages = 1;
+        var pressedOn = 0;
+
+        var answer = await ClickedInTimeAsync(
+            () =>
+            {
+                var text = said[Math.Min(clicked++, said.Length - 1)];
+
+                // Each click presses the button of its page, also one that is answered with an error.
+                pressedOn = pages;
+
+                return Task.FromResult(new JsonObject
+                {
+                    ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+                    ["isError"] = text.Length > 0,
+                });
+            },
+            () =>
+            {
+                pages++;
+                return Task.CompletedTask;
+            });
+
+        await Assert.That(clicked).IsEqualTo(clicks);
+        await Assert.That(LinesOf(answer)).IsEqualTo(last);
+
+        // No button is pressed twice.
+        await Assert.That((pages, pressedOn)).IsEqualTo((clicks, clicks));
     }
 
     [Test]
@@ -208,7 +274,7 @@ internal sealed partial class ActionLimitTests
         // have its text all the same.
         const string Waiting = RanOut + "  - waiting for locator('#gone')\n";
 
-        string[] mouse = ["browser_click", "browser_drag", "browser_drop"];
+        string[] mouse = ["browser_click", "browser_drag", "browser_drop", "browser_hover"];
         string[] fields = ["browser_type", "browser_fill_form", "browser_select_option"];
 
         answers = [.. answers, .. mouse.Select(static tool => (tool, Waiting, true, false)), .. fields.Select(static tool => (tool, Waiting, true, true))];
