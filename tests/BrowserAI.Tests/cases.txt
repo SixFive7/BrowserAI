@@ -105,7 +105,7 @@ LauncherEvidenceTests 2
 LineCutterTests 2
 LinkGuardTests 8
 LinkSchemeTests 4
-LinkStartTests 32
+LinkStartTests 34
 LockFileTests 13
 LoopbackSiteTests 2
 LosslessPassthroughTests 22

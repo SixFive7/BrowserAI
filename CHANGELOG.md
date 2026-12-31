@@ -379,6 +379,10 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   again. When the page is the cause, a button that something covers for example, the agent hears that after
   30 seconds. [Calls that take long](docs/guide/slow-calls.md#other-waits) has all the limits.
 
+- 🐛 **A link to a folder on BrowserAI's page opens the folder on a busy PC too.**
+  When BrowserAI did not answer within ten seconds, the click did nothing, and only the log said so. It
+  has 30 seconds now.
+
 - 🐛 **A Firefox session, and one that acts as a phone, comes back with all its tabs on a busy PC too.**
   When the browser was slow to start, the answer could leave out a tab that came up late, or keep a blank
   page beside them. BrowserAI waits longer for the tabs then.

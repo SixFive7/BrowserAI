@@ -125,6 +125,59 @@ internal sealed class LinkStartTests
         await Assert.That(logs.Logged($"opened {folder} in Explorer")).IsTrue();
     }
 
+    /// <summary>
+    /// A background that is only slow still has its folder opened: nobody is told when a click on a link did nothing. One
+    /// tick before the end its answer counts, and at the end the start gives up.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ALinkIsWaitedForAsLongAsItsOwnBoundAndNoLonger(bool answersInTime)
+    {
+        const string Folder = @"C:\Users\sam\AppData\Local\BrowserAI\logs";
+
+        var answer = new TaskCompletionSource<LinkAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new ManualClock();
+        var desktop = new RecordingDesktop();
+
+        await using var background = await BackgroundServerRig.StartAsync(verbs: new FakeBackgroundVerbs { Link = _ => answer.Task });
+        using var logs = new CapturingLoggerProvider();
+
+        try
+        {
+            var start = LinkStart.RunAsync($"{Scheme}:open-folder?folder=logs&t={PageGate.NewToken()}", Scheme, background.Identity.PipeName, desktop.AsDesktop(), logs.CreateLogger("link"), clock: clock);
+
+            // The question has its bound before it is sent.
+            await WaitUntilAsync(
+                () =>
+                {
+                    _ = clock.FireTheNextWithin(ProcessBounds.PipeBusyRetry);
+                    return background.Verbs.Links.Count is 1;
+                },
+                "the link's start never asked the background");
+
+            clock.Advance(ProcessBounds.LinkStartBound - TimeSpan.FromTicks(ManualClock.OneTick) - TimeSpan.FromTicks(clock.GetTimestamp()));
+
+            if (answersInTime)
+            {
+                answer.SetResult(new LinkAnswer.Open(Folder));
+            }
+            else
+            {
+                clock.Advance(TimeSpan.FromTicks(ManualClock.OneTick));
+            }
+
+            await Assert.That(await start.WaitAsync(TestDefaults.InProcessHang)).IsEqualTo(answersInTime ? 0 : 1);
+            await Assert.That(desktop.Opened.ToList()).IsEquivalentTo(answersInTime ? [Folder] : Array.Empty<string>());
+            await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
+            await Assert.That(logs.Records.Count).IsEqualTo(1);
+        }
+        finally
+        {
+            _ = answer.TrySetResult(new LinkAnswer.Refused("The test is over."));
+        }
+    }
+
     /// <summary>The link start exits with 1, and the line for an opened folder is not written.</summary>
     [Test]
     public async Task AFolderTheShellDoesNotOpenIsLoggedAsNotOpenedOnALineOfItsOwn()

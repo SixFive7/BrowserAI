@@ -4,19 +4,16 @@
 namespace BrowserAI.Background;
 
 /// <summary>
-/// The arguments that make a person's start open a page, and how long such a start waits for the
-/// background to hand out a tab.
+/// The arguments that make a person's start open a page, and how long such a start waits for one
+/// before it says so.
 /// </summary>
 internal static class PageStart
 {
-    /// <summary>
-    /// How long a folder link's start waits for its answer, and how long a person's start waits for a
-    /// tab before it tells the person so.
-    /// </summary>
+    /// <summary>How long a person's start waits for a tab before it tells the person so.</summary>
     /// <remarks>
-    /// Long enough for the background to start the page's web server before it answers. A person's
-    /// start that runs out of it does not take the background for hung, because a busy machine looks
-    /// the same from here.
+    /// Long enough for the background to start the page's web server before it answers. A start that
+    /// runs out of it does not take the background for hung, because a busy machine looks the same from
+    /// here.
     /// </remarks>
     public static TimeSpan HandOutBound { get; } = ProcessBounds.HandOutBound;
 

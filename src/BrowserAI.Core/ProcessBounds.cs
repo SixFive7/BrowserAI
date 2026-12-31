@@ -16,10 +16,15 @@ namespace BrowserAI;
 internal static class ProcessBounds
 {
     /// <summary>
-    /// How long a folder link's start waits for the background's answer, and how long a person's start
-    /// waits before it tells the person that it is still waiting.
+    /// How long a person's start waits for a page before it tells the person that it is still waiting.
     /// </summary>
     public static TimeSpan HandOutBound { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How long a folder link's start waits for the background's answer. Nobody is told when it runs
+    /// out, so it is long; a person who saw nothing for that time has clicked again.
+    /// </summary>
+    public static TimeSpan LinkStartBound { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>How long one look for the background waits while every instance of its pipe is busy.</summary>
     public static TimeSpan BackgroundBusyBound { get; } = TimeSpan.FromSeconds(2);
