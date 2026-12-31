@@ -93,7 +93,7 @@ internal sealed partial record AskedAgain(JsonObject Envelope, string Said)
     }
 
     /// <summary>
-    /// Upstream's words for an action that ran past its time, as @playwright/mcp 0.0.83 says them.
+    /// Upstream's words for an action that ran past its time, as @playwright/mcp 0.0.88 says them.
     /// </summary>
     [GeneratedRegex(@"TimeoutError: browserBackend\.callTool: Timeout \d+ms exceeded\.")]
     private static partial Regex UpstreamsActionTimeout();

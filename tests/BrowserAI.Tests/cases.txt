@@ -63,7 +63,7 @@ ErrorCatalogueTests 67
 FailedUpdateTests 11
 FakeChildHarnessTests 15
 FakeRegisterAiTests 4
-FileAccessRootTests 3
+FileAccessRootTests 5
 FileArgumentTests 6
 FileIdentityTests 4
 FirefoxSessionTests 7

@@ -200,7 +200,7 @@ Upstream ends such a call after 30 seconds, and nothing BrowserAI passes changes
 `timeouts.action` is 5,000 ms unless the file says otherwise, and BrowserAI leaves it. A screenshot counts as an action, and on a busy PC it can answer `isError: true` with `TimeoutError: browserBackend.callTool: Timeout 5000ms exceeded.` The next one is whole. The picture is taken before the file name is looked at, so a name that is refused can get this answer too. So can a click, which may have done its work all the same. A navigation gets 60 seconds, and after every action the server waits 500 ms for the page to settle.
 
 - **Holds for:** `@playwright/mcp` 0.0.88
-- **Relied on by:** `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `SuspendedBrowser`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`
+- **Relied on by:** `FirefoxSessionTests.AFirefoxScreenshotThatOutlastsUpstreamsActionTimeoutIsAnsweredWithItAndTheNextIsWhole`, `AskedAgain`, `ToolCalls.CallOkAsync`, `SuspendedBrowser`, `FileAccessRootTests.AWriteOutsideTheSessionIsRefusedAndOneInsideItLands`, `TraceViewerTests.InARealBrowserATraceOpensFromItsLinkAndReplaysWhatTheAgentDid`
 - **Check again:** `defaultConfig` in the bundle. The test suspends a real Firefox and reads the answer.
 
 ### A page that goes on to another address while it is asked gives an error

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
 using System.Text.Json.Nodes;
+using BrowserAI.Proxy;
 
 namespace BrowserAI.Tests.Harness;
 
@@ -25,13 +26,17 @@ internal static class ToolCalls
         client.RoundTripAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
 
     /// <summary>Makes a call that has to succeed. A refusal is thrown, with its text.</summary>
+    /// <remarks>
+    /// A screenshot is asked for again while Playwright's own five seconds run out (<see cref="AskedAgain"/>). A click
+    /// is not, because it may have done its work: a test that clicks on a real page looks at the page first.
+    /// </remarks>
     public static Task<JsonObject> CallOkAsync(McpTestHarness rig, string tool, JsonObject arguments) =>
         CallOkAsync(rig.Client, tool, arguments);
 
     /// <inheritdoc cref="CallOkAsync(McpTestHarness, string, JsonObject)"/>
     public static async Task<JsonObject> CallOkAsync(RawPipeClient client, string tool, JsonObject arguments)
     {
-        var answer = await CallAsync(client, tool, arguments);
+        var answer = await AnsweredInTimeAsync(tool, arguments, sent => CallAsync(client, tool, sent));
 
         return (bool?)answer["isError"] is true
             ? throw new InvalidOperationException($"'{tool}' was refused: {TextOf(answer)}")
@@ -41,12 +46,19 @@ internal static class ToolCalls
     /// <summary>Makes a call that has to succeed. A refusal is thrown, with its text and the program's standard error.</summary>
     public static async Task<JsonObject> CallOkAsync(RawStdioClient client, string tool, JsonObject arguments)
     {
-        var answer = await CallAsync(client, tool, arguments);
+        var answer = await AnsweredInTimeAsync(tool, arguments, sent => CallAsync(client, tool, sent));
 
         return (bool?)answer["isError"] is true
             ? throw new InvalidOperationException($"'{tool}' was refused: {TextOf(answer)}{Environment.NewLine}{client.StandardErrorSoFar()}")
             : answer;
     }
+
+    private static async Task<JsonObject> AnsweredInTimeAsync(string tool, JsonObject arguments, Func<JsonObject, Task<JsonObject>> call) =>
+        tool is ScreenshotLimit.ScreenshotTool
+            ? (await AskedAgain.WhileUpstreamsTimeRunsOutAsync(
+                tool,
+                async () => new JsonObject { ["result"] = (await call(arguments.DeepClone().AsObject())).DeepClone() })).Envelope["result"]!.AsObject()
+            : await call(arguments);
 
     /// <summary>Opens a small page in a session, which starts its browser.</summary>
     public static Task<JsonObject> NavigateAsync(McpTestHarness rig, string directory, string why) =>

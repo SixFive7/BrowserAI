@@ -173,6 +173,45 @@ internal sealed partial class FileAccessRootTests
     }
 
     /// <summary>
+    /// <see cref="ToolCalls"/> asks for a screenshot again by itself, so that a test which needs one does not have to
+    /// know of upstream's five seconds. Any other tool is asked once: a click may have done its work all the same.
+    /// </summary>
+    [Test]
+    [Arguments("browser_take_screenshot", 3)]
+    [Arguments("browser_click", 1)]
+    public async Task OnlyAScreenshotThatHasToSucceedIsAskedForAgainByItself(string tool, int asked)
+    {
+        var calls = 0;
+
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(child =>
+            child.Tools[tool] = new FakeToolBehaviour
+            {
+                RawResultFor = _ => ++calls < 3
+                    ? """{"isError":true,"content":[{"type":"text","text":"### Error\nTimeoutError: browserBackend.callTool: Timeout 5000ms exceeded."}]}"""
+                    : """{"content":[{"type":"text","text":"It is there."}]}""",
+            });
+
+        var arguments = new JsonObject
+        {
+            [SessionToolSurface.SessionParameter] = rig.Session,
+            [SessionToolSurface.WhyParameter] = "the suite asking what a busy PC did not finish",
+        };
+
+        if (asked > 1)
+        {
+            await Assert.That(TextOf(await CallOkAsync(rig, tool, arguments))).IsEqualTo("It is there.");
+        }
+        else
+        {
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => CallOkAsync(rig, tool, arguments));
+
+            await Assert.That(refused!.Message).Contains("Timeout 5000ms exceeded");
+        }
+
+        await Assert.That(calls).IsEqualTo(asked);
+    }
+
+    /// <summary>
     /// Every pointer in a real child's answers names a file and lines that exist, because BrowserAI
     /// does not move or rename what the child writes.
     /// </summary>
