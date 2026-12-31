@@ -170,8 +170,8 @@ internal static class ProcessBounds
     public static TimeSpan VelopackUninstallHookLimit { get; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// What every hook's longest path leaves of Velopack's limit, for its short steps and for starting
-    /// and ending the process.
+    /// What every hook's longest path leaves of Velopack's limit, for its short steps and for ending the
+    /// process. A hook counts its time from the creation of the process, so the start is in it already.
     /// </summary>
     public static TimeSpan HookMargin { get; } = TimeSpan.FromSeconds(3);
 

@@ -40,12 +40,13 @@ internal sealed record RegistrationBudget(TimeSpan Timeout, TimeSpan Wait)
     /// <see cref="Uninstall"/> and <see cref="Install"/>.
     /// </summary>
     /// <param name="elapsed">
-    /// How long the hook has run when the registration starts, a wait for another pass and the sign-in
-    /// task included.
+    /// How long the hook has run when the registration starts, a wait for another pass and every step for
+    /// Windows included.
     /// </param>
     /// <remarks>
-    /// The task is done by then. When it took its whole <see cref="ProcessBounds.ScheduledTasksCallBound"/>
-    /// and nothing else took time, the run still gets <see cref="Install"/>.
+    /// Those steps are done by then. When the sign-in task took its whole
+    /// <see cref="ProcessBounds.ScheduledTasksCallBound"/> and nothing else took time, the run still gets
+    /// <see cref="Install"/>.
     /// </remarks>
     public static RegistrationBudget ForInstallAfter(TimeSpan elapsed)
     {

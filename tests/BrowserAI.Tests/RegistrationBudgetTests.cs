@@ -212,9 +212,10 @@ internal sealed class RegistrationBudgetTests
             ScratchLogonTasks.AppId,
             elapsed: () =>
             {
-                // After the sign-in task the hook asks how long that step took, and then what is left for RegisterAI. From
-                // there to the next question a program has the settings, so a read that comes after it finds them closed.
-                if (!tasks.Registered.IsEmpty && ++asked is 2)
+                // After the sign-in task the hook asks how long that step took, how long the PATH took, and then what is left
+                // for RegisterAI. From there to the next question a program has the settings, so a read that comes after it
+                // finds them closed.
+                if (!tasks.Registered.IsEmpty && ++asked is 3)
                 {
                     program.Add(new FileStream(RegistrationSettingsFile.In(data.Path).Where, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous));
                 }
@@ -229,6 +230,37 @@ internal sealed class RegistrationBudgetTests
         await Assert.That(program).Count().IsEqualTo(1);
         await program[0].DisposeAsync();
         await Assert.That(tool.Verbs).Contains("register");
+    }
+
+    /// <summary>
+    /// Velopack counts a hook's time from the start of its process, and on an overloaded PC seconds go by before the
+    /// program's first line. The time of day tells how many; from there on the hook's own clock counts.
+    /// </summary>
+    [Test]
+    public async Task AHookCountsItsTimeFromTheCreationOfItsProcess()
+    {
+        var clock = new ManualClock();
+        var created = (clock.GetUtcNow() - TimeSpan.FromSeconds(7)).ToFileTime();
+
+        var elapsed = HookSteps.SinceTheProcessWasMade(created, clock);
+
+        await Assert.That(elapsed()).IsEqualTo(TimeSpan.FromSeconds(7));
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        clock.SetTheWallClock(TimeSpan.FromHours(1));
+
+        await Assert.That(elapsed()).IsEqualTo(TimeSpan.FromSeconds(9));
+
+        // A time of day that was put back since the process was made is no time that the hook gets on top.
+        elapsed = HookSteps.SinceTheProcessWasMade((clock.GetUtcNow() + TimeSpan.FromMinutes(5)).ToFileTime(), clock);
+
+        await Assert.That(elapsed()).IsEqualTo(TimeSpan.Zero);
+
+        // And every hook of an installer is given that count. Read from the source, because such a hook writes the
+        // tasks, the registry and the AI apps of the person who runs the tests.
+        var hook = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.Root.FullName, "src", "BrowserAI.Core", "Registration", "HookRegistration.cs"));
+
+        await Assert.That(hook).Contains("elapsed: HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System));");
     }
 
     /// <summary>
@@ -273,8 +305,8 @@ internal sealed class RegistrationBudgetTests
     /// </summary>
     /// <remarks>
     /// The margin covers what is not counted here: the PATH entry, the record, the toast activator
-    /// and the folder links' scheme, which are writes of milliseconds, and the start and end of the
-    /// process. The uninstall's question about the data root is left out because it comes last and
+    /// and the folder links' scheme, which are writes of milliseconds, and the end of the process. Its start
+    /// is in what a hook has spent (<see cref="AHookCountsItsTimeFromTheCreationOfItsProcess"/>). The uninstall's question about the data root is left out because it comes last and
     /// may wait for a person.
     /// </remarks>
     [Test]

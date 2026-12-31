@@ -598,13 +598,13 @@ internal sealed class RegistrationTests
         var slow = await loggedAsync(ProcessBounds.HookSlowAfter - links);
         var ordinary = await loggedAsync(ProcessBounds.HookSlowAfter - links - TimeSpan.FromTicks(1));
 
-        // The task comes first where the hook makes it, and last where the hook takes it away.
+        // What nothing but a hook makes comes before the AI apps, and is taken away after them.
         var order = intent is RegistrationIntent.Uninstall
-            ? "AI apps 0.0 s, PATH 0.0 s, sign-in task 0.0 s"
-            : "sign-in task 0.0 s, AI apps 0.0 s, PATH 0.0 s";
+            ? "AI apps 0.0 s, PATH 0.0 s, sign-in task 0.0 s, toasts 4.0 s, folder links 1.0 s"
+            : "sign-in task 0.0 s, toasts 4.0 s, folder links 1.0 s, PATH 0.0 s, AI apps 0.0 s";
 
         await Assert.That(slow).Contains($"The {intent} hook took 5.0 s for these steps: start 0.0 s, ");
-        await Assert.That(slow).Contains($", lock 0.0 s, {order}, toasts 4.0 s, folder links 1.0 s");
+        await Assert.That(slow).Contains($", lock 0.0 s, {order}");
 
         await Assert.That(ordinary).Contains($"{intent} hook is running");
         await Assert.That(ordinary).DoesNotContain("for these steps");

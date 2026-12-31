@@ -1358,6 +1358,55 @@ internal sealed class SettingsRegistrationTests
         await Assert.That((await file.ReadAsync()).Settings!.ToTakeOut).IsEmpty();
     }
 
+    /// <summary>
+    /// Nothing but a hook puts the program on the PATH and connects the notifications and the folder links. So all of it
+    /// is there when RegisterAI starts, which can take until Velopack ends the hook. An uninstall takes it away after the
+    /// apps' entries.
+    /// </summary>
+    [Test]
+    public async Task WhatNothingButAHookMakesIsThereBeforeAnInstallStartsRegisterAi()
+    {
+        using var install = await ScratchDirectory.CreateAsync("windows-first");
+        using var data = await ScratchDirectory.CreateAsync("windows-first-data");
+
+        var image = await InstalledLayout.CreateAsync(install.Path);
+        var path = new ScratchUserPath();
+        var there = new SortedSet<string>(StringComparer.Ordinal);
+        var seen = new List<string>();
+        var tool = new BeforeEachRun(new FakeRegisterAi(), verb =>
+        {
+            seen.Add($"{verb}: {string.Join(", ", there)}, {(path.Value?.Text.Contains(install.Path, StringComparison.OrdinalIgnoreCase) is true ? "PATH" : "no PATH")}");
+            return Task.CompletedTask;
+        });
+
+        foreach (var intent in new[] { RegistrationIntent.Install, RegistrationIntent.Uninstall })
+        {
+            _ = await HookRegistration.RunAsync(
+                intent,
+                Version,
+                image,
+                tool,
+                new LocalAppDataPaths(data.Path),
+                path,
+                new ScratchLogonTasks(),
+                ScratchLogonTasks.AppId,
+                toastActivator: step("notifications"),
+                linkScheme: step("folder links"),
+                elapsed: static () => TimeSpan.Zero);
+        }
+
+        await Assert.That(string.Join(" | ", seen)).IsEqualTo("register: folder links, notifications, PATH | unregister: folder links, notifications, PATH")
+            .Because("an install that Velopack ends while RegisterAI runs would lack them until the next install or update");
+        await Assert.That(there).IsEmpty();
+        await Assert.That(path.Value?.Text ?? string.Empty).DoesNotContain(install.Path);
+
+        Func<RegistrationIntent, string, string> step(string what) => (intent, root) =>
+        {
+            _ = intent is RegistrationIntent.Uninstall ? there.Remove(what) : there.Add(what);
+            return what;
+        };
+    }
+
     /// <summary>The hook waits for a program that has the settings open as long as it has time left.</summary>
     [Test]
     public async Task TheInstallHookWaitsForAProgramThatHasTheSettingsOpen()
@@ -1373,10 +1422,16 @@ internal sealed class SettingsRegistrationTests
         var program = OpenForReading(file.Where);
         var letsGo = Task.CompletedTask;
 
+        var tool = new BeforeEachRun(new FakeRegisterAi(), verb =>
+        {
+            // At the last run before the settings are written, so the first try finds them open.
+            letsGo = verb is "unregister" ? letGoLaterAsync() : letsGo;
+            return Task.CompletedTask;
+        });
+
         await using (program)
         {
-            // After the last step before the settings, so the first try finds them open.
-            _ = await InstallHookAsync(image, new FakeRegisterAi(), data.Path, static () => TimeSpan.Zero, _ => letsGo = letGoLaterAsync());
+            _ = await InstallHookAsync(image, tool, data.Path, static () => TimeSpan.Zero);
             await letsGo;
         }
 
@@ -1795,7 +1850,7 @@ internal sealed class SettingsRegistrationTests
             new ScratchLogonTasks(),
             ScratchLogonTasks.AppId);
 
-    /// <summary>The install hook, with something that happens on the PC at its folder links, the last step before the settings.</summary>
+    /// <summary>The install hook, with something that happens on the PC at its folder links.</summary>
     private static Task<HookOutcome> InstallHookAsync(string image, IRegisterAi tool, string dataRoot, Func<TimeSpan> elapsed, Action<string>? atTheFolderLinks = null) =>
         HookRegistration.RunAsync(
             RegistrationIntent.Install,

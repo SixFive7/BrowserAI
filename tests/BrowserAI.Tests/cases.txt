@@ -157,7 +157,7 @@ RecordAtItsLimitTests 5
 RecordWithoutASessionTests 32
 RegisterAiPayloadTests 6
 RegisterAiTests 22
-RegistrationBudgetTests 17
+RegistrationBudgetTests 18
 RegistrationPassLockTests 30
 RegistrationTests 36
 ReinstallBrowserTests 60
@@ -202,7 +202,7 @@ SessionRecordTests 39
 SessionTimeZoneTests 16
 SessionToolTests 10
 SettingsHoldBackTests 47
-SettingsRegistrationTests 58
+SettingsRegistrationTests 59
 SignInTaskTests 39
 SlowCallTests 45
 SqliteStorageTests 29

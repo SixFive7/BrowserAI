@@ -17,6 +17,25 @@ internal sealed class HookSteps(Func<TimeSpan> elapsed)
     private readonly List<(string Step, TimeSpan Took)> _ended = [];
     private TimeSpan _last;
 
+    /// <summary>How long a hook has run, from the moment its process was made. Velopack counts its limit from there.</summary>
+    /// <remarks>
+    /// On an overloaded PC seconds can go by between that moment and the first line of this program. A hook that did
+    /// not count them would think that it has them left, and Velopack would end it in the middle of a step.
+    /// </remarks>
+    /// <param name="createdFileTime">When this process was made, as Windows says it.</param>
+    /// <param name="clock">The clock. The time of day is read once, so that a change of it later moves nothing.</param>
+    /// <returns>What says how long it has run.</returns>
+    public static Func<TimeSpan> SinceTheProcessWasMade(long createdFileTime, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+
+        var before = clock.GetUtcNow() - DateTimeOffset.FromFileTime(createdFileTime);
+        var started = clock.GetTimestamp();
+
+        // The time of day can have been put back since.
+        return () => (before > TimeSpan.Zero ? before : TimeSpan.Zero) + clock.GetElapsedTime(started);
+    }
+
     /// <summary>A step has ended, and took all the time since the one before it.</summary>
     /// <param name="step">What to call it in the line.</param>
     public void Ended(string step)

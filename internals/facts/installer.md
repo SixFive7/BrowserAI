@@ -86,7 +86,7 @@ Every process below inherits the variable, so it does not prove that the install
 
 The numbers are fixed in Velopack's code. A hook that runs out is ended, and the install, the update or the uninstall goes on. Only an install that is not silent shows a warning; otherwise Velopack's log alone says it.
 
-So the update hook registers BrowserAI with no AI app. The background does that at its next start, where there is time. And the hook of an install registers the sign-in task before the AI apps: without the task there is no next start.
+So the update hook registers BrowserAI with no AI app. The background does that at its next start, where there is time. And the hook of an install first does what only a hook does, and registers the AI apps after that: the sign-in task, without which there is no next start, then the notifications, the folder links and the `PATH`. Every hook counts its time from the creation of its process, because Velopack does: on a busy PC seconds go by before the program's first line.
 - **Holds for:** Velopack 1.2.161
 - **Relied on by:** `ProcessBounds.VelopackInstallHookLimit`, `ProcessBounds.VelopackUpdateHookLimit`, `ProcessBounds.VelopackUninstallHookLimit`, `ProcessBounds.HookMargin`
 - **Check again:** find the calls of `run_hook` in Velopack's Rust source at the new tag, and `show_install_hook_warning` beside the one of the install. `RegistrationBudgetTests.EveryHooksLongestPathFitsVelopacksLimitWithTheMargin` and `SignInTaskTests.AnInstallHasItsTaskBeforeItStartsRegisterAiAndAnUninstallKeepsItUntilAfter` hold BrowserAI's side.

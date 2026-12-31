@@ -470,8 +470,9 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
 - 🐛 **BrowserAI starts by itself also after an install on a slow or busy PC.**
   The installer gives BrowserAI 30 seconds to set itself up. Your AI apps came first, and when they took
   that long, the task that starts BrowserAI was never made. The Start Menu then asked you to install again,
-  and your AI apps got no browser. The task now comes first, and an app that was not reached in time is set
-  up when BrowserAI starts.
+  and your AI apps got no browser. The task now comes first, and with it what else only the installer does:
+  the notifications, the folder links and your PATH. An app that was not reached in time is set up when
+  BrowserAI starts. The installer also counts the seconds in which a busy PC had not started BrowserAI yet.
 
 - 🐛 **An AI app that was too slow while BrowserAI set itself up gets it a little later.**
   On a busy PC an app can take too long to answer. It then had no browser until the next start of

@@ -122,7 +122,8 @@ internal static class HookRegistration
             settings: overridden,
             tell: message => UserPrompt.TellAsync(DataRootDisposal.PromptTitle, message),
             toastActivator: ToastActivatorStep.Apply,
-            linkScheme: (intent, installRoot) => LinkSchemeStep.Apply(intent, installRoot, InstallLocation.AppId, overridden));
+            linkScheme: (intent, installRoot) => LinkSchemeStep.Apply(intent, installRoot, InstallLocation.AppId, overridden),
+            elapsed: HookSteps.SinceTheProcessWasMade(ProcessLiveness.CreationTimeOfThisProcess(), TimeProvider.System));
 
     /// <summary>
     /// Runs one hook against a given image path and given stand-ins, which is how the test suite runs
@@ -215,7 +216,7 @@ internal static class HookRegistration
         if (located is not null
             && StandardLocation.Judge(appId, located.InstallRoot, standardRoot ?? StandardLocation.InstallRoot) is { } notSetUp)
         {
-            return await NotSetUpAsync(intent, notSetUp, located, paths, userPath, tasks, appId).ConfigureAwait(false);
+            return await NotSetUpAsync(intent, notSetUp, located, paths, userPath, tasks, appId, elapsed()).ConfigureAwait(false);
         }
 
         RegistrationPassLock? held = null;
@@ -309,21 +310,24 @@ internal static class HookRegistration
                 // BrowserAI does not read the installer's environment.
                 var installed = settings ?? InstallerSettings.None;
 
-                // Before the AI apps, because nothing starts BrowserAI without the task, nothing but this hook and its
-                // saved copy makes it, and Velopack ends a hook that takes too long, while an AI app that was missed
-                // gets its entry at the next start.
+                // Before the AI apps, because RegisterAI can take all the time there is, Velopack ends a hook that takes
+                // too long, and nothing but a hook makes these. An AI app that was missed gets its entry at the next
+                // start. The task is the first of them, because nothing starts BrowserAI without it. The PATH is the
+                // last, because every open window is told of the change, and one that hangs is waited for.
                 if (intent is not RegistrationIntent.Uninstall)
                 {
                     await changeTheTaskAsync().ConfigureAwait(false);
+                    changeTheRegistry();
+                    changeThePath();
                 }
 
                 // Every app RegisterAI knows, each with its own answer: an entry that is not BrowserAI's refuses
                 // that app and says nothing about the others.
                 //
-                // The update hook registers nothing: Velopack kills it after 15 s, and one slow app would cost
-                // every step below. The next start of the background makes the entries follow the settings, with
-                // more time. The install follows the settings a person left behind. The uninstall removes every
-                // entry of BrowserAI's whatever the settings say, and keeps the settings.
+                // The update hook registers nothing: Velopack kills it after 15 s, which is too short for one slow app.
+                // The next start of the background makes the entries follow the settings, with more time. The install
+                // follows the settings a person left behind. The uninstall removes every entry of BrowserAI's whatever the
+                // settings say, and keeps the settings.
                 if (intent is RegistrationIntent.Install)
                 {
                     // The settings are read after the wait for the other pass, so that what a person switched meanwhile
@@ -348,37 +352,16 @@ internal static class HookRegistration
 
                 steps.Ended("AI apps");
 
-                // A Codex project entry names the program without its folder, because Codex expands no variable in
-                // a command, so it is found through the PATH. After the record, so that a failure here does not
-                // cost that; before the question about the data, which may wait for a person.
-                pathEntry = ChangeThePath(intent, located, userPath, logger);
-                steps.Ended("PATH");
-
-                // After the AI apps, because an entry that is left in one is worse than a task left behind.
+                // After the AI apps, because an entry that is left in one is worse than what is left in Windows. Before the
+                // question about the data, which may wait for a person.
                 if (intent is RegistrationIntent.Uninstall)
                 {
+                    changeThePath();
                     await changeTheTaskAsync().ConfigureAwait(false);
+                    changeTheRegistry();
                 }
 
-                // A click on a toast reaches a COM class registered for this install. Without it a toast still
-                // shows, and a click opens nothing.
-                if (located is not null && toastActivator is not null)
-                {
-                    var activator = toastActivator(intent, located.InstallRoot);
-                    RegistrationHookLog.ToastActivator(logger, activator);
-                    steps.Ended("toasts");
-                }
-
-                // A folder link on the page reaches the command registered for this pack's scheme. Without it a
-                // link opens nothing, and the page still shows the path.
-                if (located is not null && linkScheme is not null)
-                {
-                    var scheme = linkScheme(intent, located.InstallRoot);
-                    RegistrationHookLog.LinkScheme(logger, scheme);
-                    steps.Ended("folder links");
-                }
-
-                // Behind every step that nothing but an install makes, because it can wait for a program that has the
+                // Behind every step that nothing but a hook makes, because it can wait for a program that has the
                 // settings open, and Velopack ends a hook that takes too long.
                 //
                 // Only under the lock: the pass that has it writes the settings as well, and writing them here could undo
@@ -418,6 +401,35 @@ internal static class HookRegistration
                         ? await SignInTask.ApplyAsync(intent, located, paths.RootAppDir, appId, tasks, logger, SignInTask.ArgumentsFor(installed.DataRoot, installed.UpdateSource, installed.Homes)).ConfigureAwait(false)
                         : null;
                     steps.Ended("sign-in task");
+                }
+
+                // A Codex project entry names the program without its folder, because Codex expands no variable in
+                // a command, so it is found through the PATH.
+                void changeThePath()
+                {
+                    pathEntry = ChangeThePath(intent, located, userPath, logger);
+                    steps.Ended("PATH");
+                }
+
+                void changeTheRegistry()
+                {
+                    // A click on a toast reaches a COM class registered for this install. Without it a toast still
+                    // shows, and a click opens nothing.
+                    if (located is not null && toastActivator is not null)
+                    {
+                        var activator = toastActivator(intent, located.InstallRoot);
+                        RegistrationHookLog.ToastActivator(logger, activator);
+                        steps.Ended("toasts");
+                    }
+
+                    // A folder link on the page reaches the command registered for this pack's scheme. Without it a
+                    // link opens nothing, and the page still shows the path.
+                    if (located is not null && linkScheme is not null)
+                    {
+                        var scheme = linkScheme(intent, located.InstallRoot);
+                        RegistrationHookLog.LinkScheme(logger, scheme);
+                        steps.Ended("folder links");
+                    }
                 }
             }
 
@@ -502,7 +514,8 @@ internal static class HookRegistration
         IAppPaths paths,
         IUserPathStore userPath,
         ILogonTasks tasks,
-        string? appId)
+        string? appId,
+        TimeSpan elapsed)
     {
         var logger = NullLogger.Instance;
 
@@ -516,7 +529,7 @@ internal static class HookRegistration
             else
             {
                 // The update hook has the shorter limit of the two, and the task below is all that comes after this.
-                _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, target.InstallRoot, RegistrationBudget.UpdatePassWaitAfter(TimeSpan.Zero), logger).ConfigureAwait(false);
+                _ = await ReplacedProgramFolder.PutSessionsBackAsync(intent, target.InstallRoot, RegistrationBudget.UpdatePassWaitAfter(elapsed), logger).ConfigureAwait(false);
             }
 
             var pathEntry = ChangeThePath(RegistrationIntent.Uninstall, target, userPath, logger);
@@ -583,7 +596,7 @@ internal static class HookRegistration
 
         return await RegistrationRuns.RegisterAsync(settings, RegistrationIntent.Install, imagePath, tool, installed.RelayArguments, logger, budget, note: noteAsync).ConfigureAwait(false);
 
-        // One try, because the steps for Windows come after this, and the next start makes a removal that was not noted.
+        // One try, because the time is RegisterAI's, and the next start makes a removal that was not noted.
         // Without the lock none: the pass that has it can be a switch that a person flips.
         Task<bool> noteAsync(IReadOnlyList<string> apps) =>
             locked ? SettingsRegistration.NoteAsync(dataRoot, apps, logger, TimeSpan.Zero) : Task.FromResult(false);
