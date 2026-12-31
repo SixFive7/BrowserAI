@@ -159,6 +159,11 @@ internal static class StillRunningText
         return Encoding.UTF8.GetString(written.WrittenSpan);
     }
 
+    /// <summary>What the caller reads in place of <c>still_running</c> when the session was deleted while the call ran, which takes the result along.</summary>
+    public static string OfADeletedSession(string tool, string session) =>
+        $"The session at '{session}' was deleted while '{tool}' was still running, so the result of this call is gone and nothing can fetch it. "
+        + "What the call was doing may have happened, in part or in full: check that before you repeat it in another session.";
+
     private static string Advice(string tool) =>
         $"Nothing went wrong: {tool} is still running. Call {SessionToolSurface.WaitForResult} with this '{SessionToolSurface.CallParameter}' to get its result, which can be fetched once. It answers within 45 seconds too, so call it again while it says {Status}. Do not call {tool} again.";
 }

@@ -31,4 +31,10 @@ internal static partial class SlowCallLog
         Level = LogLevel.Warning,
         Message = "{Calls} call(s) still ran {Bound} after the background began to end. The sessions are closed all the same.")]
     public static partial void StillRunAtTheEnd(ILogger logger, int calls, TimeSpan bound);
+
+    [LoggerMessage(
+        EventId = 94,
+        Level = LogLevel.Information,
+        Message = "'{Tool}' was not done after {Seconds} s, and its session was deleted meanwhile. Its caller was told that its result is gone.")]
+    public static partial void TurnedLateWithoutItsSession(ILogger logger, string tool, double seconds);
 }

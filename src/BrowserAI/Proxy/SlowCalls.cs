@@ -368,6 +368,7 @@ internal sealed class SlowCalls : IAsyncDisposable
                 && !string.Equals(call.Tool, SessionToolSurface.Destroy, StringComparison.Ordinal)
                 && (call.Ready.IsCompleted || call.MadeItsSession || !string.Equals(call.Tool, SessionToolSurface.Init, StringComparison.Ordinal)))
             {
+                call.ItsSessionWasDeleted = true;
                 _ = Release(call);
             }
         }
@@ -415,9 +416,19 @@ internal sealed class SlowCalls : IAsyncDisposable
         return left > TimeSpan.Zero ? Task.Delay(left, Time, cancellationToken) : Task.CompletedTask;
     }
 
+    /// <summary>Tells the caller of a call that turned late how to get its result, or that there will be none.</summary>
     private async Task SayStillRunningAsync(CallInHand call)
     {
         var log = LoggerFor(call);
+
+        // No value is said that nothing stands under any more: the caller would ask for it in vain.
+        if (call is { ItsSessionWasDeleted: true, Session: { } deleted })
+        {
+            SlowCallLog.TurnedLateWithoutItsSession(log, call.Tool, RelayConstants.AnswerWithin.TotalSeconds);
+
+            await call.SendAsync(CallAnswer.Text(StillRunningText.OfADeletedSession(call.Tool, deleted.FullPath), isError: true)).ConfigureAwait(false);
+            return;
+        }
 
         SlowCallLog.TurnedLate(log, call.Tool, RelayConstants.AnswerWithin.TotalSeconds);
 

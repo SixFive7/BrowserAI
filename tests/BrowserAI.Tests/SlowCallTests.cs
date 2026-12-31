@@ -763,6 +763,14 @@ internal sealed partial class SlowCallTests
 
         clock.Advance(RelayConstants.AnswerWithin);
         await served.WaitAsync(TestDefaults.InProcessHang);
+
+        // The caller of a call with no result left is not sent to fetch one.
+        var said = TextOf((await rig.Client.AwaitAsync(9001, "tools/call")).Result!);
+
+        await Assert.That(said).IsEqualTo(kept
+            ? StillRunningText.Of(late.Value!, tool, RelayConstants.AnswerWithin, rig.Session!)
+            : StillRunningText.OfADeletedSession(tool, rig.Session!));
+
         goOn.SetResult();
         await late.WorkIsDone.WaitAsync(TestDefaults.InProcessHang);
 

@@ -89,6 +89,13 @@ internal sealed class CallInHand
         set => Volatile.Write(ref field, value);
     }
 
+    /// <summary>Whether the session it is about was deleted while it ran, which takes its result along.</summary>
+    public bool ItsSessionWasDeleted
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
+
     /// <summary>Whether <c>still_running</c> may be said of the call itself. A wait and a repeat say it of the call they wait for.</summary>
     public bool MayTurnLate => !JoinsAnother && !string.Equals(Tool, SessionToolSurface.WaitForResult, StringComparison.Ordinal);
 
@@ -353,7 +360,7 @@ internal sealed class CallInHand
 
             if (_forgotten)
             {
-                // Its session was deleted while it ran. Its caller hears still_running, and nothing stands under the value.
+                // Its session was deleted while it ran, so nothing may stand under the value.
                 _ = _calls.TakesBack(this, Value);
             }
 
