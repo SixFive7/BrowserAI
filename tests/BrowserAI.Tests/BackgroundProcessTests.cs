@@ -397,6 +397,7 @@ internal sealed class BackgroundProcessTests
     /// who has the name: to say that another background of this user runs would be untrue.
     /// </summary>
     [Test]
+    [NotInParallel([nameof(BackgroundProcessTests), AnotherAccountsPipe.OneAtATime])]
     [Property("Ring", "Program")]
     public async Task ABackgroundWhoseNameAnotherAccountHasEndsAndSaysWhoHasIt()
     {
@@ -423,7 +424,7 @@ internal sealed class BackgroundProcessTests
         var logs = Path.Combine(root.Path, "logs");
         var said = string.Join(Environment.NewLine, await Task.WhenAll(Directory.EnumerateFiles(logs).Select(path => File.ReadAllTextAsync(path))));
 
-        await Assert.That(said).Contains(BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner()));
+        await Assert.That(said).Contains(BackgroundPipe.TakenBy(await AnotherAccountsPipe.OwnerAsync()));
         await Assert.That(said).DoesNotContain("Another background already serves");
         await Assert.That(File.Exists(BackgroundRecord.PathFor(root.Path, AnotherAccountsPipe.Name))).IsFalse();
     }

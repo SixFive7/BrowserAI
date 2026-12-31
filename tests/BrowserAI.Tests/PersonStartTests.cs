@@ -760,6 +760,7 @@ internal sealed class PersonStartTests
     /// of this user cannot take the name. The person is told whose it is, in the only box there is.
     /// </summary>
     [Test]
+    [NotInParallel(AnotherAccountsPipe.OneAtATime)]
     public async Task AStartThatMeetsAnotherAccountsPipeStartsNothingAndTellsThePersonWhoseItIs()
     {
         using var scratch = await StartScratch.CreateAsync("person-start-not-ours");
@@ -787,7 +788,7 @@ internal sealed class PersonStartTests
             },
         };
 
-        var whose = BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner());
+        var whose = BackgroundPipe.TakenBy(await AnotherAccountsPipe.OwnerAsync());
         var shown = await OpenAsync(settings, page: null, logs);
 
         await Assert.That(shown).IsNull();

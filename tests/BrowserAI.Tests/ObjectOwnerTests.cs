@@ -20,9 +20,12 @@ internal sealed class ObjectOwnerTests
     /// BrowserAI from sending. The control is a pipe this test makes, as the background makes its own.
     /// </summary>
     [Test]
+    [NotInParallel(AnotherAccountsPipe.OneAtATime)]
     public async Task APipeAnotherAccountServesIsNotHandedOutAndSaysWhoseItIs()
     {
-        using (var refused = NamedPipes.OpenClient(AnotherAccountsPipe.Name, out var error, out var other))
+        var (refused, error, other) = await AnotherAccountsPipe.OpenAsync();
+
+        using (refused)
         {
             await Assert.That(refused.IsInvalid).IsTrue().Because("a connection to another account's pipe was handed out");
             await Assert.That(error).IsEqualTo(NamedPipes.ErrorAccessDenied);

@@ -80,6 +80,7 @@ internal sealed class BackgroundStopTests
 
     /// <summary>The hook goes on without the background, and its log says whose the pipe is.</summary>
     [Test]
+    [NotInParallel(AnotherAccountsPipe.OneAtATime)]
     public async Task AStopThatMeetsAnotherAccountsPipeAsksNothingAndSaysWhoseItIs()
     {
         using var data = await ScratchDirectory.CreateAsync("background-stop-not-ours");
@@ -87,7 +88,7 @@ internal sealed class BackgroundStopTests
         var (outcome, detail) = await BackgroundStop.AskAndWaitAsync(AnotherAccountsPipe.Name, BackgroundRecord.PathFor(data.Path, AnotherAccountsPipe.Name), TestDefaults.InProcessHang);
 
         await Assert.That(outcome).IsEqualTo(BackgroundStopOutcome.NotAsked).Because(detail);
-        await Assert.That(detail).IsEqualTo($"BrowserAI's background could not be asked to stop: {BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner())}");
+        await Assert.That(detail).IsEqualTo($"BrowserAI's background could not be asked to stop: {BackgroundPipe.TakenBy(await AnotherAccountsPipe.OwnerAsync())}");
     }
 
     /// <summary>

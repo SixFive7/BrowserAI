@@ -62,6 +62,7 @@ internal sealed class LinkStartTests
 
     /// <summary>The link's token is worth something to whoever reads it, so another account's pipe is sent nothing.</summary>
     [Test]
+    [NotInParallel(AnotherAccountsPipe.OneAtATime)]
     public async Task ALinkThatMeetsAnotherAccountsPipeAsksNothingAndSaysWhoseItIs()
     {
         using var logs = new CapturingLoggerProvider();
@@ -74,7 +75,7 @@ internal sealed class LinkStartTests
         await Assert.That(desktop.Opened).IsEmpty();
         await Assert.That(desktop.Told).IsEmpty().Because("any web page can show such a link");
         await Assert.That(logs.Records.Count).IsEqualTo(1);
-        await Assert.That(logs.Records[0].Message).Contains(BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner()));
+        await Assert.That(logs.Records[0].Message).Contains(BackgroundPipe.TakenBy(await AnotherAccountsPipe.OwnerAsync()));
         await Assert.That(logs.Records[0].Message).DoesNotContain(token);
     }
 

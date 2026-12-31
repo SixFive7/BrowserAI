@@ -478,6 +478,7 @@ internal sealed class BackgroundFinderTests
     /// at every look.
     /// </summary>
     [Test]
+    [NotInParallel(AnotherAccountsPipe.OneAtATime)]
     public async Task AnotherAccountsPipeIsNoBackgroundAndIsTheReasonThereIsNone()
     {
         using var data = await ScratchDirectory.CreateAsync("finder-not-ours");
@@ -498,11 +499,11 @@ internal sealed class BackgroundFinderTests
         await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
         await Assert.That(await finder.TryConnectAsync(hang.Token)).IsNull();
 
-        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.PipeNotOurs(AnotherAccountsPipe.Owner()));
+        await Assert.That(await finder.ExplainAsync(lastBackgroundPid: null)).IsEqualTo(new BackgroundAbsence.PipeNotOurs(await AnotherAccountsPipe.OwnerAsync()));
         await Assert.That(seams.TasksRead).IsEmpty();
 
         await Assert.That(string.Join(" | ", logs.Records.Where(record => record.EventId.Id is 37).Select(record => record.Message)))
-            .IsEqualTo($"The relay sent nothing to {AnotherAccountsPipe.Name}. {BackgroundPipe.TakenBy(AnotherAccountsPipe.Owner())}");
+            .IsEqualTo($"The relay sent nothing to {AnotherAccountsPipe.Name}. {BackgroundPipe.TakenBy(await AnotherAccountsPipe.OwnerAsync())}");
 
         // An update that is installing is still said first: it ends by itself.
         seams.UpdaterRuns = true;
