@@ -85,8 +85,8 @@ internal sealed class RelayRig : IAsyncDisposable
     /// <summary>What the default classifier answers for any client: Claude Code in a terminal.</summary>
     public static RelayReconnect Classification => RelayReconnect.McpReconnect;
 
-    /// <summary>The clock every countdown in the engine runs on.</summary>
-    public ManualClock Clock { get; } = new();
+    /// <summary>The clock every countdown in the engine runs on. The PC has been on for an hour when the relay starts.</summary>
+    public ManualClock Clock { get; } = ManualClock.RunningFor(TimeSpan.FromHours(1));
 
     public FakeBackgroundFinder Finder { get; } = new();
 

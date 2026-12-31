@@ -217,7 +217,7 @@ internal sealed partial class RelayEngine
 
             // The record of the list this relay answered is finished before the process can end, so that the
             // relay its client starts next can read it.
-            await RecordingFinishedAsync().ConfigureAwait(false);
+            await RecordingFinishedAsync(_end?.Reason is RelayEnding.ForAnUpdate ? RelayConstants.LastWordsBound : Timeout.InfiniteTimeSpan).ConfigureAwait(false);
 
             // Last: whatever still holds the token, a parked read of the client's input or a finder call, is
             // told the relay has gone.
@@ -254,7 +254,7 @@ internal sealed partial class RelayEngine
 
     private Task HandleAsync(RelayEvent happened) => happened switch
     {
-        ClientFrameArrived arrived => OnClientFrameAsync(RelayFrame.Read(arrived.Bytes), arrived.At, held: false),
+        ClientFrameArrived arrived => OnClientFrameAsync(arrived.Frame, arrived.At, held: false),
         ClientInputEnded => OnClientInputEnded(),
         BackgroundFrameArrived frame when frame.Epoch == _epoch => OnBackgroundFrameAsync(RelayFrame.Read(frame.Bytes)),
         BackgroundEnded ended when ended.Epoch == _epoch => OnBackgroundEndedAsync(),
@@ -388,12 +388,16 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Reads the client's frames on a task of their own, until its input ends.</summary>
+    /// <remarks>
+    /// The loop above handles nothing while it writes an answer, so what the client sent before it had that answer waits in
+    /// the queue meanwhile. This task alone sees it come, which is why it counts the messages and notes the cancellations.
+    /// </remarks>
     private void StartReadingTheClient() =>
         _ = Task.Run(async () =>
         {
             try
             {
-                await RelayLines.ReadAsync(_clientInput, frame => Post(new ClientFrameArrived(frame, Now)), _stopping).ConfigureAwait(false);
+                await RelayLines.ReadAsync(_clientInput, OnRead, _stopping).ConfigureAwait(false);
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
             {
@@ -404,6 +408,18 @@ internal sealed partial class RelayEngine
                 Post(new ClientInputEnded());
             }
         });
+
+    private void OnRead(byte[] bytes)
+    {
+        var frame = RelayFrame.Read(bytes, Interlocked.Increment(ref _lastRead));
+
+        if (CancelledBy(frame) is { } id)
+        {
+            _ = _cancelsWaiting.TryAdd(id, 0);
+        }
+
+        Post(new ClientFrameArrived(frame, Now));
+    }
 
     /// <summary>Stops the timers, closes the pipe and refuses every event that arrives after.</summary>
     private async Task ShutDownAsync()
@@ -435,12 +451,12 @@ internal sealed partial class RelayEngine
     private abstract record RelayEvent;
 
     /// <summary>A frame of the client.</summary>
-    /// <param name="Bytes">The frame.</param>
+    /// <param name="Frame">The frame.</param>
     /// <param name="At">
     /// When it was read. The loop can come to it seconds later, while it waits for a disk, and the client counts its limit on
     /// a call from about this moment.
     /// </param>
-    private sealed record ClientFrameArrived(byte[] Bytes, DateTimeOffset At) : RelayEvent;
+    private sealed record ClientFrameArrived(RelayFrame Frame, DateTimeOffset At) : RelayEvent;
 
     private sealed record ClientInputEnded : RelayEvent;
 

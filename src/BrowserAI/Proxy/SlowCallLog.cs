@@ -27,6 +27,12 @@ internal static partial class SlowCallLog
     public static partial void FailedLate(ILogger logger, string tool, Exception failure);
 
     [LoggerMessage(
+        EventId = 96,
+        Level = LogLevel.Error,
+        Message = "'{Tool}' failed inside BrowserAI after its session was deleted. Its caller was told that its result is gone, and nobody hears of the failure.")]
+    public static partial void FailedWithoutItsSession(ILogger logger, string tool, Exception failure);
+
+    [LoggerMessage(
         EventId = 93,
         Level = LogLevel.Warning,
         Message = "{Calls} call(s) still ran {Bound} after the background began to end. The sessions are closed all the same.")]

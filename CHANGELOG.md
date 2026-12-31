@@ -393,7 +393,7 @@ The browsers are those of 2.1.0, so nothing is downloaded again. Your sessions k
   behind. BrowserAI may be ten seconds late now as long as it shows that it works, which is still in time
   for every AI app. And the time that a call was on its way to BrowserAI now counts in full.
 
-- 🐛 **An agent always reads the warning before BrowserAI does what it warned about.**
+- 🐛 **A warning that came too late to reach an agent is given again.**
   On a very busy PC a warning, such as the one about other settings for a session, could come too late to
   reach the agent. The same call then went through the next time, without anybody having read it. Now the
   agent gets the warning again.

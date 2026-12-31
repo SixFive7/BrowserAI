@@ -226,7 +226,7 @@ internal sealed partial class RelayEngine
             {
                 if (happened is ClientFrameArrived arrived)
                 {
-                    await OnClientFrameAsync(RelayFrame.Read(arrived.Bytes), arrived.At, held: false).ConfigureAwait(false);
+                    await OnClientFrameAsync(arrived.Frame, arrived.At, held: false).ConfigureAwait(false);
                 }
             }
             finally

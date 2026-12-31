@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using BrowserAI.Protocol;
@@ -19,6 +20,12 @@ internal sealed partial class RelayEngine
 
     /// <summary>The calls whose next answer carries a result that the background keeps until it hears what became of it.</summary>
     private readonly HashSet<RequestId> _keptResults = [];
+
+    /// <summary>The requests whose cancellation was read from the client and still waits for its turn in the queue.</summary>
+    private readonly ConcurrentDictionary<RequestId, byte> _cancelsWaiting = new();
+
+    /// <summary>The number of the message read last from the client (<see cref="RelayFrame.Number"/>).</summary>
+    private long _lastRead;
     private readonly HashSet<RequestId> _probes = [];
 
     private LinkPhase _phase = LinkPhase.NotLooking;
@@ -298,7 +305,7 @@ internal sealed partial class RelayEngine
 
         if (isKept)
         {
-            SayWhetherItWasReceived(id, received: isAwaited && !_clientGone);
+            SayWhetherItWasReceived(id, received: isAwaited && !_clientGone && !_cancelsWaiting.ContainsKey(id));
         }
     }
 
@@ -306,10 +313,14 @@ internal sealed partial class RelayEngine
     /// Tells the background what became of a result that it keeps. In the same step as the answer, so that it goes out
     /// before anything the client sends after it has read that answer.
     /// </summary>
+    /// <remarks>
+    /// With it goes the number of the last message read from the client by now. A call up to that number can have been sent
+    /// before the client had the answer, while the answer was still being written, although it is passed on after this.
+    /// </remarks>
     private void SayWhetherItWasReceived(RequestId id, bool received) =>
         _link?.Send(RelayWire.Notification(
             RelayProtocol.ResultReceived,
-            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["received"] = received }));
+            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["received"] = received, ["read"] = Interlocked.Read(ref _lastRead) }));
 
     private async Task OnHelloAnsweredAsync(RelayFrame frame)
     {
@@ -415,7 +426,7 @@ internal sealed partial class RelayEngine
     {
         _link?.Send(RelayWire.Notification(
             RelayProtocol.Arrived,
-            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["at"] = AwakeAt(arrivedAt) }));
+            new JsonObject { ["requestId"] = RelayWire.IdOf(id), ["at"] = AwakeAt(arrivedAt), ["number"] = frame.Number }));
 
         _forwarded[id] = new Forwarded(id, tool, arrivedAt);
         _link?.Send(frame.Bytes);

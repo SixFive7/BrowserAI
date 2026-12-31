@@ -30,7 +30,7 @@ internal sealed class CallInHand
     private readonly RequestId _id;
     private readonly JsonObject? _asks;
     private readonly long _arrived;
-    private readonly TimeSpan _onItsWay;
+    private readonly RelayArrival? _relayed;
     private readonly CancellationTokenSource _work;
     private readonly TaskCompletionSource _nothingIsOwed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _workIsDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,14 +49,14 @@ internal sealed class CallInHand
     private ITimer? _askedTimer;
     private ITimer? _hour;
 
-    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, long came, TimeSpan onItsWay, CallTurn? turn)
+    public CallInHand(SlowCalls calls, CallerConnection connection, McpServer caller, JsonRpcRequest request, long arrived, long came, RelayArrival? relayed, CallTurn? turn)
     {
         _calls = calls;
         _caller = caller;
         _id = request.Id;
         _asks = WhatItAsks(request);
         _arrived = arrived;
-        _onItsWay = onItsWay;
+        _relayed = relayed;
         _turn = turn;
         _work = CancellationTokenSource.CreateLinkedTokenSource(calls.Ending);
         Work = _work.Token;
@@ -74,6 +74,13 @@ internal sealed class CallInHand
 
     /// <summary>When it came, in the order of its connection (<see cref="CallerConnection.NextMoment"/>).</summary>
     public long Came { get; }
+
+    /// <summary>Its place among what its caller sent: the relay's number for it, or <see cref="Came"/> when no relay said one.</summary>
+    /// <remarks>
+    /// Only the relay sees a call come while an answer is still being written to its client. Here such a call comes after
+    /// the word that the client has that answer.
+    /// </remarks>
+    public long Place => _relayed?.Number ?? Came;
 
     /// <summary>Whether it repeats a call that answered <c>still_running</c>, and waits for that one's result.</summary>
     public bool JoinsAnother
@@ -234,8 +241,12 @@ internal sealed class CallInHand
         }
     }
 
-    /// <summary>How long ago the call reached the relay.</summary>
-    public TimeSpan SinceItCame() => _onItsWay + _calls.Time.GetElapsedTime(_arrived);
+    /// <summary>How long ago the call reached the relay, or this process when no relay said when.</summary>
+    /// <remarks>
+    /// One subtraction, because this process can stand still between any two readings: of an age made up of two parts,
+    /// what went by between them would be missing.
+    /// </remarks>
+    public TimeSpan SinceItCame() => _relayed is { At: var at } ? _calls.AwakeSince(at) : _calls.Time.GetElapsedTime(_arrived);
 
     /// <summary>Ties the call to the session it drives, whose countdown it holds while somebody can still want it.</summary>
     public void Drives(LiveSession.DrivingScope driving)
@@ -285,7 +296,7 @@ internal sealed class CallInHand
         }
 
         // What is announced is sent as well: the relay goes by the next answer to this request.
-        await Connection.AnnounceAsync(_id, () => goesOut(Connection)).ConfigureAwait(false);
+        await Connection.AnnounceAsync(_id, lastRead => goesOut(Connection, lastRead)).ConfigureAwait(false);
         await _caller.SendMessageAsync(answer.For(_id, Connection), CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -322,9 +333,9 @@ internal sealed class CallInHand
             // The pipe broke, so nobody says that the client has it.
         }
 
-        void theClientHasIt()
+        void theClientHasIt(long lastRead)
         {
-            answer.GoesOut?.Invoke(Connection);
+            answer.GoesOut?.Invoke(Connection, lastRead);
             received();
         }
     }

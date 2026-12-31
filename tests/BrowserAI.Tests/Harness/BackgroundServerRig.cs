@@ -574,8 +574,11 @@ internal sealed class BackgroundPipeClient : IDisposable
     public bool ReceivesResults { get; set; } = true;
 
     /// <summary>What a relay says of an answer that the background announced as a kept result. The id is JSON.</summary>
-    public static string ResultReceived(string id, bool received) =>
-        "{\"jsonrpc\":\"2.0\",\"method\":\"browserai/result-received\",\"params\":{\"requestId\":" + id + ",\"received\":" + (received ? "true" : "false") + "}}";
+    /// <param name="id">The request.</param>
+    /// <param name="received">Whether the client got the answer.</param>
+    /// <param name="read">The number of the last message that the relay had read from its client by then, or <see langword="null"/> to say none.</param>
+    public static string ResultReceived(string id, bool received, long? read = null) =>
+        "{\"jsonrpc\":\"2.0\",\"method\":\"browserai/result-received\",\"params\":{\"requestId\":" + id + ",\"received\":" + (received ? "true" : "false") + (read is { } last ? ",\"read\":" + last.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty) + "}}";
 
     /// <summary>Writes one frame, given without its newline.</summary>
     public Task SendAsync(string json) =>

@@ -95,7 +95,10 @@ internal static class RelayConstants
     /// </remarks>
     public static TimeSpan ActivityReportGap { get; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>How long a relay that ends waits until what it still had to tell the background is written.</summary>
+    /// <summary>
+    /// How long a relay that ends waits until what it still had to tell the background is written, and after an update's
+    /// end until its tool list is recorded.
+    /// </summary>
     /// <remarks>
     /// The background reads all the time, so this runs out only when the background hangs. Claude Code ends a server by
     /// force a second or more after it has closed the server's input, and the relay is gone well before that.

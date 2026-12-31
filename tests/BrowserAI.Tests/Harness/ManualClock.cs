@@ -41,6 +41,20 @@ internal sealed class ManualClock : TimeProvider
     private Action? _atTheNextReading;
     private Action<ITimer>? _atTheNextChoice;
 
+    /// <summary>
+    /// A clock that has been running for a while, as on a PC that was started before the program. Its time of day is the
+    /// Unix epoch all the same.
+    /// </summary>
+    /// <remarks>On a clock that begins at zero a moment and the time since the program's start are the same number.</remarks>
+    public static ManualClock RunningFor(TimeSpan since)
+    {
+        var clock = new ManualClock();
+
+        clock.Advance(since);
+        clock.SetTheWallClock(-since);
+        return clock;
+    }
+
     /// <summary>One tick of this clock, for a test that stops just short of a moment.</summary>
     public const long OneTick = 1;
 

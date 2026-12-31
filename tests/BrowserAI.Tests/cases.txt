@@ -164,7 +164,7 @@ RegistrationPassLockTests 30
 RegistrationTests 36
 ReinstallBrowserTests 60
 RelayFrameTests 28
-RelayTests 129
+RelayTests 134
 ReleaseCutTests 1
 ReleaseFailureTests 1
 ReleaseRunsTests 9
@@ -203,10 +203,10 @@ SessionPolicyTests 12
 SessionRecordTests 39
 SessionTimeZoneTests 16
 SessionToolTests 10
-SettingsHoldBackTests 47
+SettingsHoldBackTests 48
 SettingsRegistrationTests 69
 SignInTaskTests 47
-SlowCallTests 47
+SlowCallTests 50
 SqliteStorageTests 29
 SqliteTargetsTests 1
 SqliteTests 5

@@ -41,10 +41,17 @@ internal sealed class RelayFrame
     private (int Start, int Length)? _params;
     private (int Start, int Length)? _payload;
 
-    private RelayFrame(byte[] bytes) => Bytes = bytes;
+    private RelayFrame(byte[] bytes, long number)
+    {
+        Bytes = bytes;
+        Number = number;
+    }
 
     /// <summary>The frame as it arrived, without its newline.</summary>
     public byte[] Bytes { get; }
+
+    /// <summary>Its place among the messages read from the client, counted from one; 0 for a message of anyone else.</summary>
+    public long Number { get; }
 
     public FrameKind Kind { get; private set; } = FrameKind.Unreadable;
 
@@ -65,11 +72,14 @@ internal sealed class RelayFrame
     /// <summary>A response's <c>result</c> or <c>error</c> value's bytes.</summary>
     public ReadOnlySpan<byte> Payload => Slice(_payload);
 
-    public static RelayFrame Read(byte[] bytes)
+    /// <summary>Reads one message.</summary>
+    /// <param name="bytes">The message without its newline.</param>
+    /// <param name="number">Its place among the client's messages (<see cref="Number"/>).</param>
+    public static RelayFrame Read(byte[] bytes, long number = 0)
     {
         ArgumentNullException.ThrowIfNull(bytes);
 
-        var frame = new RelayFrame(bytes);
+        var frame = new RelayFrame(bytes, number);
 
         try
         {

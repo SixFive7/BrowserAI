@@ -16,6 +16,9 @@ internal sealed class WireFrame(byte[] bytes)
     /// <summary>For a call that a relay passed on: when the relay says it had come, in milliseconds on the clock of the PC's time awake.</summary>
     public long? ArrivedAt { get; init; }
 
+    /// <summary>For a call that a relay passed on: its place among the messages that the relay read from its client.</summary>
+    public long? Number { get; init; }
+
     public JsonObject Json { get; } = JsonNode.Parse(bytes)?.AsObject() ?? throw new InvalidOperationException("The frame is JSON null.");
 
     public string Text => FrameChannel.TextOf(Bytes);
@@ -348,7 +351,7 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
 
     /// <summary>
     /// Reads the next frame the relay wrote. A call comes as two frames, when it reached the relay and right behind it the
-    /// call, and is returned as one: <see cref="WireFrame.ArrivedAt"/> has what the first one said.
+    /// call, and is returned as one: <see cref="WireFrame.ArrivedAt"/> and <see cref="WireFrame.Number"/> have what the first one said.
     /// </summary>
     /// <exception cref="InvalidOperationException">The pipe closed, a call came without its moment, or a moment without its call.</exception>
     public async Task<WireFrame> NextAsync()
@@ -369,11 +372,13 @@ internal sealed class FakeBackground(PipeDuplex hop) : IDisposable
 
         return call.Method is "tools/call"
             && frame.IdText is null
-            && frame.Params is { Count: 2 } said
+            && frame.Params is { Count: 3 } said
             && JsonNode.DeepEquals(said["requestId"], JsonNode.Parse(call.Text)!["id"])
             && said["at"] is JsonValue at
             && at.TryGetValue(out long moment)
-                ? new WireFrame(call.Bytes) { ArrivedAt = moment }
+            && said["number"] is JsonValue number
+            && number.TryGetValue(out long place)
+                ? new WireFrame(call.Bytes) { ArrivedAt = moment, Number = place }
                 : throw new InvalidOperationException($"The relay said {frame.Text} and then {call.Text}.");
 
         async Task<WireFrame> readAsync()
@@ -520,6 +525,9 @@ internal sealed class FakeToolListRecord : IToolListRecord
     /// <summary>What a read returns in place of the record, for one that takes as long as a test wants.</summary>
     public Task<ListedToolList?>? HeldRead { get; init; }
 
+    /// <summary>What a write waits for, for one that takes as long as a test wants.</summary>
+    public Task HeldWrite { get; init; } = Task.CompletedTask;
+
     /// <summary>Whether a write fails, as on a full disk.</summary>
     public bool FailsToWrite
     {
@@ -571,7 +579,7 @@ internal sealed class FakeToolListRecord : IToolListRecord
             }
 
             _listed = listed;
-            return Task.CompletedTask;
+            return HeldWrite;
         }
     }
 }

@@ -22,9 +22,9 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     private readonly Lock _gate = new();
     private readonly Dictionary<string, DateTimeOffset> _created = [with(StringComparer.Ordinal)];
     private readonly ConcurrentDictionary<CallInHand, byte> _calls = new();
-    private readonly ConcurrentDictionary<RequestId, long> _reachedTheRelay = new();
+    private readonly ConcurrentDictionary<RequestId, RelayArrival> _reachedTheRelay = new();
     private readonly ConcurrentDictionary<RequestId, CallArrival> _arrivals = new();
-    private readonly ConcurrentDictionary<RequestId, Action> _announced = new();
+    private readonly ConcurrentDictionary<RequestId, Action<long>> _announced = new();
     private readonly List<CallInHand> _unfetched = [];
     private readonly CallTurns _turns = new();
     private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -105,15 +105,18 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 
     /// <summary>Announces that the next answer to a request counts only once the client has it: a result that is kept, or a warning that holds the call back.</summary>
     /// <param name="request">The request.</param>
-    /// <param name="received">What to do once the client has it. It is done before anything the client sends after that is handled.</param>
-    public async Task AnnounceAsync(RequestId request, Action received)
+    /// <param name="received">
+    /// What to do once the client has it, with the place of the last message that came before that (<see cref="CallInHand.Place"/>).
+    /// It is done before anything the client sends after that is handled.
+    /// </param>
+    public async Task AnnounceAsync(RequestId request, Action<long> received)
     {
         ArgumentNullException.ThrowIfNull(received);
 
         if (Announces is not { } announce)
         {
             // Without a relay, what is written is received.
-            received();
+            received(NextMoment());
             return;
         }
 
@@ -122,11 +125,14 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     }
 
     /// <summary>The relay said whether its client got an answer that was announced. The pump calls this in the order of the wire.</summary>
-    public void ResultReceived(RequestId request, bool received)
+    /// <param name="request">The request that was answered.</param>
+    /// <param name="received">Whether the client got it.</param>
+    /// <param name="lastRead">The number of the last message that the relay had read from its client by then.</param>
+    public void ResultReceived(RequestId request, bool received, long? lastRead)
     {
         if (_announced.TryRemove(request, out var then) && received)
         {
-            then();
+            then(lastRead ?? NextMoment());
         }
     }
 
@@ -236,10 +242,10 @@ internal sealed class CallerConnection(int? clientProcessId = null)
     public void LateCallEnded() => _ = Interlocked.Decrement(ref _late);
 
     /// <summary>The relay said when the call that comes next reached it (<see cref="Relay.RelayProtocol.Arrived"/>).</summary>
-    public void ReachedTheRelay(RequestId request, long at) => _reachedTheRelay[request] = at;
+    public void ReachedTheRelay(RequestId request, RelayArrival arrival) => _reachedTheRelay[request] = arrival;
 
     /// <summary>When a request reached the relay, or <see langword="null"/> when no relay said so. Read once.</summary>
-    public long? TakeReachedTheRelay(RequestId request) => _reachedTheRelay.TryRemove(request, out var at) ? at : null;
+    public RelayArrival? TakeReachedTheRelay(RequestId request) => _reachedTheRelay.TryRemove(request, out var arrival) ? arrival : null;
 
     /// <summary>Settles what depends on the order of the calls: which call this one repeats, and its turn at its session's browser. The pump calls this in the order of the wire.</summary>
     /// <remarks>
@@ -319,3 +325,8 @@ internal sealed class CallerConnection(int? clientProcessId = null)
 /// <param name="Came">When it came, in the order of its connection (<see cref="CallerConnection.NextMoment"/>).</param>
 /// <param name="Repeats">The call it repeats and whose result it gets, or <see langword="null"/> when it is a call of its own.</param>
 internal readonly record struct CallArrival(long Came, CallInHand? Repeats);
+
+/// <summary>What the relay said of a call before it passed it on.</summary>
+/// <param name="At">When it reached the relay, in milliseconds on the <see cref="Runtime.AwakeClock"/>.</param>
+/// <param name="Number">Its number among the messages that the relay read from its client.</param>
+internal readonly record struct RelayArrival(long At, long? Number);

@@ -666,9 +666,6 @@ internal sealed partial class SlowCallTests
         await using var rig = await SlowRig.StartAsync();
         using var relay = await rig.Background.ConnectARelayAsync();
 
-        // The clock counts from zero, and a call cannot have come before that.
-        rig.Clock.Advance(RelayConstants.AnswerWithin);
-
         var destroyed = await rig.OpenAsync(relay, "destroyed");
         var stays = await rig.OpenAsync(relay, "stays");
         var gone = await lookedAtAsync("destroyed");
@@ -722,14 +719,18 @@ internal sealed partial class SlowCallTests
 
     /// <summary>
     /// A call can have read its session and not be late yet when that session is deleted. It gives nothing out once it
-    /// is late. An <c>init</c> at that moment waits for the delete and makes a session of its own.
+    /// is late, and when it fails after that the log promises nobody its error. An <c>init</c> at that moment waits for the
+    /// delete and makes a session of its own.
     /// </summary>
     /// <param name="tool">The tool of the call that runs meanwhile.</param>
     /// <param name="kept">Whether its result is kept.</param>
+    /// <param name="fails">Whether its work fails once it goes on.</param>
     [Test]
-    [Arguments(SessionToolSurface.CatchUp, false)]
-    [Arguments(SessionToolSurface.Init, true)]
-    public async Task ACallThatTurnsLateAfterItsSessionWasDeletedHasNoResult(string tool, bool kept)
+    [Arguments(SessionToolSurface.CatchUp, false, false)]
+    [Arguments(SessionToolSurface.CatchUp, false, true)]
+    [Arguments(SessionToolSurface.Init, true, false)]
+    [Arguments(SessionToolSurface.Init, true, true)]
+    public async Task ACallThatTurnsLateAfterItsSessionWasDeletedHasNoResult(string tool, bool kept, bool fails)
     {
         const string Said = "what the session held";
 
@@ -751,33 +752,70 @@ internal sealed partial class SlowCallTests
                 call.Names(rig.Session);
                 read.SetResult(call);
                 await goOn.Task;
+
+                if (fails)
+                {
+                    throw new InvalidOperationException(Said);
+                }
+
                 await call.AnswerAsync(CallAnswer.Text(Said, isError: false));
             },
             CancellationToken.None);
 
-        var late = await read.Task.WaitAsync(TestDefaults.InProcessHang);
+        CallInHand late;
 
-        await HeldFiles.WaitUntilOthersLetGoAsync(rig.Session!);
+        try
+        {
+            late = await read.Task.WaitAsync(TestDefaults.InProcessHang);
 
-        var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(rig.Session!));
+            await HeldFiles.WaitUntilOthersLetGoAsync(rig.Session!);
 
-        await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
+            var destroyed = await rig.Client.RoundTripAsync("tools/call", Destroy(rig.Session!));
 
-        clock.Advance(RelayConstants.AnswerWithin);
-        await served.WaitAsync(TestDefaults.InProcessHang);
+            await Assert.That((bool?)destroyed["isError"]).IsFalse().Because(destroyed.ToJsonString());
 
-        // The caller of a call with no result left is not sent to fetch one.
-        var said = TextOf((await rig.Client.AwaitAsync(9001, "tools/call")).Result!);
+            clock.Advance(RelayConstants.AnswerWithin);
+            await served.WaitAsync(TestDefaults.InProcessHang);
 
-        await Assert.That(said).IsEqualTo(kept
-            ? StillRunningText.Of(late.Value!, tool, RelayConstants.AnswerWithin, rig.Session!)
-            : StillRunningText.OfADeletedSession(tool, rig.Session!));
+            // The caller of a call with no result left is not sent to fetch one.
+            var answer = (await rig.Client.AwaitAsync(9001, "tools/call")).Result!;
+            var said = TextOf(answer);
 
-        goOn.SetResult();
+            await Assert.That(said).IsEqualTo(kept
+                ? StillRunningText.Of(late.Value!, tool, RelayConstants.AnswerWithin, rig.Session!)
+                : StillRunningText.OfADeletedSession(tool, rig.Session!));
+            await Assert.That((bool?)answer["isError"] is true).IsEqualTo(!kept);
+            await Assert.That(said.Contains(SessionToolSurface.WaitForResult, StringComparison.Ordinal)).IsEqualTo(kept);
+        }
+        finally
+        {
+            goOn.SetResult();
+        }
+
         await late.WorkIsDone.WaitAsync(TestDefaults.InProcessHang);
 
         await Assert.That(late.IsLate).IsTrue();
-        await Assert.That(TextOf(await rig.Client.RoundTripAsync("tools/call", Wait(late.Value!)))).IsEqualTo(kept ? Said : SessionErrors.NoResultUnderThatCall());
+
+        var fetched = await rig.Client.SendAsync("tools/call", Wait(late.Value!));
+
+        if (kept && fails)
+        {
+            await Assert.That(fetched.Error).IsNotNull();
+        }
+        else
+        {
+            await Assert.That(TextOf(fetched.Result!)).IsEqualTo(kept ? Said : SessionErrors.NoResultUnderThatCall());
+        }
+
+        var failures = rig.Logs.Records.Where(static line => line.Exception is InvalidOperationException { Message: Said }).ToList();
+
+        await Assert.That(failures.Count).IsEqualTo(fails ? 1 : 0);
+
+        if (fails)
+        {
+            await Assert.That(failures[0].Message.Contains("Whoever asks for its result", StringComparison.Ordinal)).IsEqualTo(kept);
+        }
+
         await Assert.That(rig.Host.SlowCalls.Count).IsEqualTo(0);
     }
 
@@ -1260,7 +1298,9 @@ internal sealed partial class SlowCallTests
 
         await rig.SendSlowAsync(relay, "passed-on", directory, Snapshot);
 
-        rig.Clock.Advance(TimeSpan.FromSeconds(15));
+        rig.Clock.Advance(TimeSpan.FromSeconds(15) - TimeSpan.FromMilliseconds(1));
+        await Assert.That(await FramesBeforeABarrierAsync(relay)).IsEmpty().Because("the call was answered before its 45 seconds were over");
+        rig.Clock.Advance(TimeSpan.FromMilliseconds(1));
 
         var (held, _) = await relay.AnswerToAsync("held");
 
@@ -1270,6 +1310,56 @@ internal sealed partial class SlowCallTests
         rig.Clock.Advance(TimeSpan.FromSeconds(30));
 
         await Assert.That((int?)JsonNode.Parse((await relay.AnswerToAsync("passed-on")).Answer.ToolText)!["runningSeconds"]).IsEqualTo(45);
+    }
+
+    /// <summary>
+    /// A busy PC can let this process stand still between any two of its steps, also while it takes a call up. What goes by
+    /// then counts once.
+    /// </summary>
+    [Test]
+    public async Task ACallsAgeIsReadInOnePieceWhateverGoesByWhileItIsTakenUp()
+    {
+        const string Said = "the result itself";
+
+        var clock = ManualClock.RunningFor(TimeSpan.FromHours(1));
+        await using var rig = await McpTestHarness.ThroughTheProxyAsync(sessions: await RigSessionEnvironment.CreateAsync(clock: clock));
+
+        var began = new TaskCompletionSource<CallInHand>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = AskOf(9001, SessionToolSurface.CatchUp, rig.Session!);
+
+        // Thirty seconds in the relay, and five more while the call is taken up here.
+        rig.Proxy.Connection.ReachedTheRelay(request.Id, new RelayArrival((clock.AwakeTimestamp() / TimeSpan.TicksPerMillisecond) - 30_000, Number: 1));
+        rig.Proxy.Connection.Arrived(request);
+        clock.AtTheNextReading(() => clock.Advance(TimeSpan.FromSeconds(5)));
+
+        var served = rig.Host.SlowCalls.ServeAsync(
+            rig.Proxy.Connection,
+            rig.Server,
+            request,
+            async (call, _) =>
+            {
+                began.SetResult(call);
+                await goOn.Task;
+                await call.AnswerAsync(CallAnswer.Text(Said, isError: false));
+            },
+            CancellationToken.None);
+
+        try
+        {
+            var call = await began.Task.WaitAsync(TestDefaults.InProcessHang);
+
+            await Assert.That(call.SinceItCame()).IsEqualTo(TimeSpan.FromSeconds(35));
+            clock.Advance(TimeSpan.FromSeconds(7));
+            await Assert.That(call.IsLate).IsFalse().Because("the call was said to be still running 42 seconds after it came");
+        }
+        finally
+        {
+            goOn.SetResult();
+        }
+
+        await served.WaitAsync(TestDefaults.InProcessHang);
+        await Assert.That(TextOf((await rig.Client.AwaitAsync(9001, "tools/call")).Result!)).IsEqualTo(Said);
     }
 
     /// <summary>
@@ -1810,7 +1900,7 @@ internal sealed partial class SlowCallTests
 
         public static async Task<SlowRig> StartAsync(FakeToolBehaviour? answer = null)
         {
-            var rig = new SlowRig(new ManualClock());
+            var rig = new SlowRig(ManualClock.RunningFor(TimeSpan.FromHours(1)));
             var behaviour = answer ?? new FakeToolBehaviour { RawResult = RawAnswer };
 
             rig.Sessions = await RigSessionEnvironment.CreateAsync(

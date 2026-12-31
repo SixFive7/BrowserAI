@@ -541,7 +541,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 ? null
                 : HeldBackCall.OfAnInit(location.Key, browser, asked, holds, others);
 
-            if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Came))
+            if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Place))
             {
                 return HoldBack(regretted, others.Any
                     ? SessionErrors.SessionBesideOthersHeldBack(location.FullPath, holds, others, longerIdle)
@@ -641,7 +641,7 @@ internal sealed class SessionManager : IAsyncDisposable
     {
         SessionToolLog.CallHeldBack(_logger, held.Tool, held.Session);
 
-        return new(text, IsError: true) { GoesOut = reader => reader.HeldBack.Tell(held, reader.NextMoment()) };
+        return new(text, IsError: true) { GoesOut = (reader, lastRead) => reader.HeldBack.Tell(held, lastRead) };
     }
 
     /// <summary><c>browserai_resume</c>: opens a session that exists, or answers for one that is open.</summary>
@@ -729,7 +729,7 @@ internal sealed class SessionManager : IAsyncDisposable
 
                 regretted = differences.Count is 0 || onlyHides ? null : HeldBackCall.OfAResume(location.Key, requested, differences);
 
-                if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Came))
+                if (regretted is not null && !connection.HeldBack.WasTold(regretted, call.Place))
                 {
                     SessionToolLog.Why(already.Logger, SessionToolSurface.Resume, why);
 
@@ -931,7 +931,7 @@ internal sealed class SessionManager : IAsyncDisposable
                 {
                     regretted = HeldBackCall.OfAResume(location.Key, requested, differences, madeAt);
 
-                    if (!connection.HeldBack.WasTold(regretted, call.Came))
+                    if (!connection.HeldBack.WasTold(regretted, call.Place))
                     {
                         return HoldBack(regretted, told);
                     }

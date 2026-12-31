@@ -47,12 +47,15 @@ internal sealed record CallAnswer
     /// <summary>Whether it goes to a repeat that joined the call.</summary>
     public bool ForARepeat { get; init; }
 
-    /// <summary>Called once the caller has the answer, with the connection it went to, which is not the call's own when the result is fetched on another.</summary>
+    /// <summary>
+    /// Called once the caller has the answer, with the connection it went to, which is not the call's own when the result is
+    /// fetched on another, and with the place of the last message that came on it before that (<see cref="CallInHand.Place"/>).
+    /// </summary>
     /// <remarks>
     /// The relay says so before it passes on anything that the caller sends after it has read the answer
     /// (<see cref="CallerConnection.AnnounceAsync"/>).
     /// </remarks>
-    public Action<CallerConnection>? GoesOut { get; init; }
+    public Action<CallerConnection, long>? GoesOut { get; init; }
 
     /// <summary>What a call that failed inside BrowserAI answers: the same as the SDK would send.</summary>
     public static CallAnswer InternalError { get; } = new()

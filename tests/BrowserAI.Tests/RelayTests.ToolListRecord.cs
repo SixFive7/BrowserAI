@@ -142,6 +142,49 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
+    /// A record that a program holds open keeps a relay whose client went, and not one that ends for an update: its client
+    /// is still there, and what it sends then is read by nobody.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AnUpdatesEndDoesNotWaitForARecordThatIsHeldOpen(bool forAnUpdate)
+    {
+        var letGo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var rig = RelayRig.Start(record: new FakeToolListRecord { HeldWrite = letGo.Task });
+        var (background, _) = await rig.ConnectedAsync(KnownClients.ClaudeCode);
+
+        try
+        {
+            _ = await rig.ListAsync();
+
+            if (forAnUpdate)
+            {
+                await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/end","params":{"now":true,"version":"3.0.0"}}""");
+                await WaitUntilAsync(
+                    () => rig.Running.IsCompleted || rig.Clock.UntilTheNewestTimerFires() == RelayConstants.LastWordsBound,
+                    "the relay neither ended nor waited a moment for its record");
+                rig.Clock.Advance(RelayConstants.LastWordsBound);
+            }
+            else
+            {
+                rig.EndTheClientsInput();
+                await Assert.That(await background.ClosedAsync()).IsTrue();
+                rig.Clock.Advance(SessionTimes.RenameBudget);
+                await Assert.That(rig.Running.IsCompleted).IsFalse().Because("the relay ended before its record was written");
+                letGo.SetResult();
+            }
+
+            await Assert.That((await rig.EndedAsync()).Reason).IsEqualTo(forAnUpdate ? RelayEnding.ForAnUpdate : RelayEnding.ClientWentAway);
+        }
+        finally
+        {
+            _ = letGo.TrySetResult();
+        }
+    }
+
+    /// <summary>
     /// The record names the bytes the client was answered, the build and the moment. Only an answered
     /// <c>tools/list</c> writes it, and once in a relay's life.
     /// </summary>

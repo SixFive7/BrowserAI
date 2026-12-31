@@ -199,11 +199,11 @@ internal sealed class RelayLink : TransportBase, IRelayLink
                 return true;
 
             case JsonRpcNotification { Method: RelayProtocol.Arrived } arrived:
-                // When the call that comes next reached the relay: its caller has been waiting since then.
+                // When the call that comes next reached the relay, and as which message: its caller has been waiting since then.
                 if (RequestIdIn(arrived.Params) is { } next
                     && WireJson.Value<long>(WireJson.Member(arrived.Params, "at")) is >= 0 and var at)
                 {
-                    _connection.ReachedTheRelay(next, at);
+                    _connection.ReachedTheRelay(next, new RelayArrival(at, WireJson.Value<long>(WireJson.Member(arrived.Params, "number"))));
                 }
 
                 return true;
@@ -211,7 +211,10 @@ internal sealed class RelayLink : TransportBase, IRelayLink
             case JsonRpcNotification { Method: RelayProtocol.ResultReceived } answered:
                 if (RequestIdIn(answered.Params) is { } announced)
                 {
-                    _connection.ResultReceived(announced, WireJson.Value<bool>(WireJson.Member(answered.Params, "received")) is true);
+                    _connection.ResultReceived(
+                        announced,
+                        WireJson.Value<bool>(WireJson.Member(answered.Params, "received")) is true,
+                        WireJson.Value<long>(WireJson.Member(answered.Params, "read")));
                 }
 
                 return true;

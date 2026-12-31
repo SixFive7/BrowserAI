@@ -450,9 +450,77 @@ internal sealed partial class RelayTests
 
         await Assert.That(said.Count).IsGreaterThan(0).Because("the background never heard what became of the result");
         await Assert.That(said[0].Method).IsEqualTo(RelayProtocol.ResultReceived);
-        await Assert.That(said[0].Params!.ToJsonString()).IsEqualTo("{\"requestId\":" + id + ",\"received\":" + (before is "nothing" ? "true" : "false") + "}");
+        await Assert.That(said[0].Params!["requestId"]!.ToJsonString()).IsEqualTo(id);
+        await Assert.That((bool?)said[0].Params!["received"]).IsEqualTo(before is "nothing");
         await Assert.That(said.Count(static frame => frame.Method is RelayProtocol.ResultReceived)).IsEqualTo(1);
         await Assert.That((await rig.BarrierAsync()).Where(static frame => frame.Method is not null)).IsEmpty();
+    }
+
+    /// <summary>
+    /// On a busy PC an app can send more while the relay still writes an answer to it. The relay says which calls it had
+    /// read by then, because such a call goes to the background after the word that the app has the answer. An app that
+    /// cancelled the answered call meanwhile drops the answer, so it does not have it.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WhatWasReadWhileAnAnswerWasStillBeingWrittenIsSaidToHaveComeBeforeIt(bool cancelled)
+    {
+        const string Result = """{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"a warning"}],"isError":true}}""";
+
+        await using var rig = RelayRig.Start(gated: true);
+        var (background, _) = await rig.ConnectedAsync();
+        _ = await rig.ListAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("7"));
+        await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(RelayRig.CallFrame("7"));
+        _ = await rig.BarrierAsync();
+        await rig.SettledAsync();
+
+        rig.Gate!.Hold();
+
+        try
+        {
+            await background.SendAsync("""{"jsonrpc":"2.0","method":"browserai/kept-result","params":{"requestId":7}}""");
+            await background.SendAsync(Result);
+            await rig.Gate.Waiting.WaitAsync(TestDefaults.InProcessHang);
+
+            await rig.SendAsync(cancelled ? RelayRig.CancelFrame("7") : RelayRig.CallFrame("8"));
+            await rig.QueuedAsync(1);
+        }
+        finally
+        {
+            rig.Gate.Open();
+        }
+
+        await Assert.That((await rig.NextAsync()).Text).IsEqualTo(Result);
+
+        var said = await NextAboutCallsAsync(background);
+
+        await Assert.That(said.Method).IsEqualTo(RelayProtocol.ResultReceived);
+        await Assert.That((bool?)said.Params!["received"]).IsEqualTo(!cancelled);
+
+        var read = (long)said.Params!["read"]!;
+
+        if (cancelled)
+        {
+            await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(RelayRig.CancelFrame("7"));
+        }
+        else
+        {
+            var beside = await NextAboutCallsAsync(background);
+
+            await Assert.That(beside.Text).IsEqualTo(RelayRig.CallFrame("8"));
+            await Assert.That(beside.Number).IsEqualTo(read);
+        }
+
+        // The answer to a later call of the same id is the app's again, and a call that comes after it has a number beyond it.
+        await rig.SendAsync(RelayRig.CallFrame("9"));
+
+        var after = await NextAboutCallsAsync(background);
+
+        await Assert.That(after.Text).IsEqualTo(RelayRig.CallFrame("9"));
+        await Assert.That(after.Number).IsEqualTo(read + 1);
     }
 
     /// <summary>
@@ -500,7 +568,8 @@ internal sealed partial class RelayTests
                 var said = await NextAboutCallsAsync(background);
 
                 await Assert.That(said.Method).IsEqualTo(RelayProtocol.ResultReceived);
-                await Assert.That(said.Params!.ToJsonString()).IsEqualTo("""{"requestId":7,"received":true}""");
+                await Assert.That((int?)said.Params!["requestId"]).IsEqualTo(7);
+                await Assert.That((bool?)said.Params!["received"]).IsTrue();
             }
             else
             {
@@ -715,8 +784,9 @@ internal sealed partial class RelayTests
     }
 
     /// <summary>
-    /// Only a background process that has gone without its pipe for the hang bound is a person's to
-    /// end. Before that, and when its age is not known, the answer says that it is still starting.
+    /// Only a background process that has gone without its pipe for the hang bound is a person's to end. Before that the
+    /// answer says that it is still starting. Without its age nobody knows whether its pipe is there, and nothing is said
+    /// of either.
     /// </summary>
     [Test]
     public async Task AProcessWithNoPipeIsAPersonsToEndOnlyOnceItIsOldEnough()
@@ -731,15 +801,17 @@ internal sealed partial class RelayTests
         await Assert.That(old).Contains("end that process (pid 4321) in Task Manager");
         Match(old, nameof(RelayErrors.NoPipe), RelayErrors.NoPipe("browser_navigate", 4321, RelayRig.LogPath, RelayConstants.HoldBound));
 
-        foreach (var starting in new[] { new BackgroundAbsence.Starting(4321, oldEnough + OneTick), new BackgroundAbsence.Starting(4321) })
-        {
-            var young = await answeredAsync(starting);
+        var young = await answeredAsync(new BackgroundAbsence.Starting(4321, oldEnough + OneTick));
 
-            await Assert.That(young).IsEqualTo(
-                "BrowserAI's background process (pid 4321) is still starting and did not open its pipe in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
-                + "Call it again: BrowserAI holds that call for up to 45 seconds too, and passes it on as soon as its background process takes it.");
-            Match(young, nameof(RelayErrors.StillStarting), RelayErrors.StillStarting("browser_navigate", 4321, RelayConstants.HoldBound));
-        }
+        await Assert.That(young).IsEqualTo(
+            "BrowserAI's background process (pid 4321) is still starting and did not open its pipe in the 45 seconds this call was held, so 'browser_navigate' was NOT run: nothing reached a browser. "
+            + "Call it again: BrowserAI holds that call for up to 45 seconds too, and passes it on as soon as its background process takes it.");
+        Match(young, nameof(RelayErrors.StillStarting), RelayErrors.StillStarting("browser_navigate", 4321, RelayConstants.HoldBound));
+
+        Match(
+            await answeredAsync(new BackgroundAbsence.Starting(4321)),
+            nameof(RelayErrors.NoReasonYet),
+            RelayErrors.NoReasonYet("browser_navigate", RelayConstants.HoldBound));
 
         static async Task<string> answeredAsync(BackgroundAbsence absence)
         {

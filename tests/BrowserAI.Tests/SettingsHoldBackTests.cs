@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json.Nodes;
 using BrowserAI.Proxy;
+using BrowserAI.Relay;
 using BrowserAI.Runtime;
 using BrowserAI.Sessions;
 using BrowserAI.Storage;
@@ -413,6 +414,67 @@ internal sealed class SettingsHoldBackTests
 
         await Assert.That(held.WasTold(call, came: 4)).IsFalse();
         await Assert.That(held.WasTold(call, came: 6)).IsTrue();
+    }
+
+    /// <summary>
+    /// The relay can have read a call before its app had the warning about an equal one, and pass it on after the word that
+    /// the app has that warning. It goes by the number that the relay read it under, and is held back too.
+    /// </summary>
+    [Test]
+    public async Task ACallThatWasReadBeforeTheWarningWasWrittenIsHeldBackToo()
+    {
+        await using var sessions = await SessionsAsync(new ManualClock());
+        await using var background = await BackgroundServerRig.StartAsync(sessions: sessions);
+        using var relay = await background.ConnectARelayAsync();
+
+        var directory = SessionPath.For(Path.Combine(sessions.Root, "read-meanwhile"));
+        var opened = await relay.RequestAsync("tools/call", new JsonObject
+        {
+            ["name"] = SessionToolSurface.Init,
+            ["arguments"] = InitArguments(directory.FullPath, Settings(headed: false)),
+        });
+
+        await Assert.That(opened.IsToolError).IsFalse().Because(opened.Text);
+
+        relay.ReceivesResults = false;
+
+        var first = await resumeAsync(11);
+
+        await Assert.That(first.ToolText).StartsWith(SettingsHoldBack.HeldBackOnce);
+
+        // Its app had the warning when the relay had read twelve messages.
+        await relay.SendAsync(BackgroundPipeClient.ResultReceived("\"11\"", received: true, read: 12));
+        await Assert.That((await resumeAsync(12)).ToolText).IsEqualTo(first.ToolText);
+        await relay.SendAsync(BackgroundPipeClient.ResultReceived("\"12\"", received: true, read: 12));
+
+        var through = await resumeAsync(13);
+
+        await Assert.That(through.IsToolError).IsFalse().Because(through.Text);
+
+        async Task<WireFrame> resumeAsync(int number)
+        {
+            var id = number.ToString(CultureInfo.InvariantCulture);
+
+            await relay.SendAsync(new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["method"] = RelayProtocol.Arrived,
+                ["params"] = new JsonObject { ["requestId"] = id, ["at"] = 0, ["number"] = number },
+            }.ToJsonString());
+            await relay.SendAsync(new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = id,
+                ["method"] = "tools/call",
+                ["params"] = new JsonObject
+                {
+                    ["name"] = SessionToolSurface.Resume,
+                    ["arguments"] = ResumeArguments(directory.FullPath, Settings(headed: false, transcript: true)),
+                },
+            }.ToJsonString());
+
+            return (await relay.AnswerToAsync(id)).Answer;
+        }
     }
 
     /// <summary>Whoever is on another connection has not read the warning.</summary>

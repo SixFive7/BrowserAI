@@ -135,7 +135,7 @@ internal sealed class SlowCalls : IAsyncDisposable
 
         var arrived = Time.GetTimestamp();
         var (came, first) = connection.TakeArrival(request);
-        var call = new CallInHand(this, connection, caller, request, arrived, came, OnItsWay(connection.TakeReachedTheRelay(request.Id)), connection.TakeTurn(request.Id));
+        var call = new CallInHand(this, connection, caller, request, arrived, came, connection.TakeReachedTheRelay(request.Id), connection.TakeTurn(request.Id));
 
         if (first is not null)
         {
@@ -400,14 +400,12 @@ internal sealed class SlowCalls : IAsyncDisposable
     }
 
     /// <summary>
-    /// How long a call was on its way when its work here begins: in the relay, in the pipe and in this process. A busy PC
-    /// can hold it up for seconds in each of them, and its caller has been waiting all that time.
+    /// How long ago a moment was that a relay named. A busy PC can hold a call up for seconds in the relay, in the pipe and
+    /// in this process, and its caller has been waiting all that time.
     /// </summary>
-    /// <param name="reachedTheRelay">When it reached the relay, or <see langword="null"/> when no relay said so.</param>
-    private TimeSpan OnItsWay(long? reachedTheRelay) =>
-        reachedTheRelay is { } at
-            ? TimeSpan.FromMilliseconds(Math.Clamp((_awake.GetTimestamp() / TimeSpan.TicksPerMillisecond) - at, 0, int.MaxValue))
-            : TimeSpan.Zero;
+    /// <param name="at">The moment, in milliseconds on the <see cref="AwakeClock"/>.</param>
+    public TimeSpan AwakeSince(long at) =>
+        TimeSpan.FromMilliseconds(Math.Clamp((_awake.GetTimestamp() / TimeSpan.TicksPerMillisecond) - at, 0, int.MaxValue));
 
     private Task BoundAsync(CallInHand call, CancellationToken cancellationToken)
     {
@@ -454,7 +452,14 @@ internal sealed class SlowCalls : IAsyncDisposable
         {
             var log = LoggerFor(call);
 
-            SlowCallLog.FailedLate(log, call.Tool, failure);
+            if (call.ItsSessionWasDeleted)
+            {
+                SlowCallLog.FailedWithoutItsSession(log, call.Tool, failure);
+            }
+            else
+            {
+                SlowCallLog.FailedLate(log, call.Tool, failure);
+            }
         }
 
         lock (_gate)

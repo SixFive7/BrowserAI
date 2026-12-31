@@ -44,11 +44,13 @@ internal static class RelayProtocol
 
     /// <summary>When a call reached the relay, a notification sent just before every call.</summary>
     /// <remarks>
-    /// <c>{"requestId":&lt;the call's id, as the client wrote it&gt;,"at":&lt;whole milliseconds&gt;}</c>, on the
-    /// clock of <see cref="Runtime.AwakeClock.OfThisPc"/>, which every process of the PC reads the same.
+    /// <c>{"requestId":&lt;the call's id, as the client wrote it&gt;,"at":&lt;whole milliseconds&gt;,"number":&lt;its
+    /// place among the messages read from the client&gt;}</c>. The moment is on the clock of
+    /// <see cref="Runtime.AwakeClock.OfThisPc"/>, which every process of the PC reads the same.
     /// The clock of <see cref="RelayConstants.AnswerWithin"/> starts when the call reaches the relay, and
     /// only the relay knows when that was. The background works out how long the call has waited when it begins
-    /// with it, so that the time in the relay's queue and in the pipe counts too.
+    /// with it, so that the time in the relay's queue and in the pipe counts too. The number says whether the call was sent
+    /// after its client had an answer (<see cref="ResultReceived"/>).
     /// </remarks>
     public const string Arrived = MethodPrefix + "arrived";
 
@@ -62,8 +64,10 @@ internal static class RelayProtocol
 
     /// <summary>Whether the relay's client got the answer that <see cref="KeptResult"/> announced; a notification.</summary>
     /// <remarks>
-    /// <c>{"requestId":&lt;the call's id&gt;,"received":true|false}</c>. It goes out before anything the client sends
-    /// after it has read the answer, so that the same call sent again to run anew is not taken for a repeat.
+    /// <c>{"requestId":&lt;the call's id&gt;,"received":true|false,"read":&lt;a number&gt;}</c>. It goes out before anything
+    /// the client sends after it has read the answer, so that the same call sent again to run anew is not taken for a
+    /// repeat. <c>read</c> is the number of the last message that the relay had read from its client by then: a call up to
+    /// that number (<see cref="Arrived"/>) can have been sent before the client had this answer.
     /// </remarks>
     public const string ResultReceived = MethodPrefix + "result-received";
 

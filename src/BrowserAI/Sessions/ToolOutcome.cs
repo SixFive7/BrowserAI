@@ -13,7 +13,7 @@ internal sealed record ToolOutcome(string Text, bool IsError)
     /// <summary>
     /// Told once the caller has the answer: <see cref="Proxy.CallAnswer.GoesOut"/>.
     /// </summary>
-    public Action<CallerConnection>? GoesOut { get; init; }
+    public Action<CallerConnection, long>? GoesOut { get; init; }
 
     /// <summary>
     /// Whether the call was refused for its arguments, before it wrote a row into the log of the

@@ -33,6 +33,45 @@ internal sealed partial class RelayTests
         Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.At(TimeSpan.FromDays(1))));
     }
 
+    /// <summary>The same when the background was heard last in the answer to a probe, while a call was outstanding.</summary>
+    [Test]
+    public async Task TheHangSentenceNamesTheLogOfTheMomentTheLastProbeWasAnswered()
+    {
+        var answeredAt = TimeSpan.FromDays(1) + RelayConstants.ProbeInterval;
+
+        await using var rig = RelayRig.Start(facts: RelayRig.Facts with { LogAt = RelayWire.Instant });
+        var (background, _) = await rig.ConnectedAsync(KnownClients.ClaudeCode);
+        _ = await rig.ListAsync();
+
+        await rig.StepAsync(answeredAt - RelayConstants.ProbeInterval);
+        await rig.SendAsync(RelayRig.CallFrame("1"));
+        await Assert.That((await NextAboutCallsAsync(background)).Text).IsEqualTo(RelayRig.CallFrame("1"));
+        await rig.StepAsync(RelayConstants.ProbeInterval);
+
+        // Reports of activity can stand before it.
+        var probe = await background.NextAsync();
+
+        while (probe.Method is not "ping")
+        {
+            probe = await background.NextAsync();
+        }
+
+        await background.SendAsync(Frames.Empty(probe.IdText!));
+
+        // The relay has handled the answer once it passes on what came behind it.
+        const string Marker = """{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"marker","progress":1}}""";
+        await background.SendAsync(Marker);
+        await Assert.That((await rig.NextAsync()).Text).IsEqualTo(Marker);
+
+        rig.Clock.Sleep(TimeSpan.FromDays(2));
+        await rig.StepAsync(RelayConstants.HangBound);
+        _ = await rig.BarrierAsync();
+
+        await rig.SendAsync(RelayRig.CallFrame("2"));
+
+        Match((await OnlyAnswerAsync(rig, "2")).ToolText, nameof(RelayErrors.Hung), RelayErrors.Hung("browser_navigate", wasPassedOn: false, RelayRig.At(answeredAt)));
+    }
+
     /// <summary>
     /// While a call is outstanding the relay asks the background every ten seconds whether it is alive.
     /// When nothing has been answered for the hang bound, a running call is answered with the hang

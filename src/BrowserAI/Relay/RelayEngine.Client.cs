@@ -72,6 +72,11 @@ internal sealed partial class RelayEngine
     /// <returns>A task that completes once the frame is handled.</returns>
     private async Task OnClientFrameAsync(RelayFrame frame, DateTimeOffset at, bool held)
     {
+        if (CancelledBy(frame) is { } cancelled)
+        {
+            _ = _cancelsWaiting.TryRemove(cancelled, out _);
+        }
+
         // Every message counts as activity except `ping`: a client that pings an idle server to keep it
         // alive would otherwise hold every update for ever.
         if (!held && !IsPing(frame))
@@ -309,11 +314,16 @@ internal sealed partial class RelayEngine
     }
 
     /// <summary>Waits for the record's write, when this relay started one.</summary>
-    private async Task RecordingFinishedAsync()
+    /// <remarks>
+    /// The write waits out a program that has the record open, for as long as every record does. After an update's end the
+    /// client is still there and can send a call that nobody reads, so then the relay does not wait that long: without the
+    /// record, the client's first call to the next relay is refused once.
+    /// </remarks>
+    private async Task RecordingFinishedAsync(TimeSpan bound)
     {
         if (_recording is { } recording)
         {
-            await recording.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await recording.WaitAsync(bound, _clock).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -472,7 +482,7 @@ internal sealed partial class RelayEngine
             return;
         }
 
-        if (frame.Method is NotificationMethods.CancelledNotification && DropAnUnansweredCall(frame))
+        if (CancelledBy(frame) is { } cancelled && DropAnUnansweredCall(cancelled))
         {
             return;
         }
@@ -480,19 +490,20 @@ internal sealed partial class RelayEngine
         PassOnOrDrop(frame, at);
     }
 
+    /// <summary>The request that a message cancels, or <see langword="null"/> for any other message.</summary>
+    private static RequestId? CancelledBy(RelayFrame frame) =>
+        frame is { Kind: FrameKind.Notification, Method: NotificationMethods.CancelledNotification }
+            ? RelayFrame.IdMember(frame.Params, "requestId"u8)
+            : null;
+
     /// <summary>
     /// Drops a cancelled call that nothing has answered yet, with no answer, as MCP has it; or forgets a
     /// passed-on one, whose cancellation then goes on to the background.
     /// </summary>
-    /// <param name="frame">The client's <c>notifications/cancelled</c>.</param>
+    /// <param name="id">The call that the client's <c>notifications/cancelled</c> names.</param>
     /// <returns><see langword="true"/> when the cancellation was used up here.</returns>
-    private bool DropAnUnansweredCall(RelayFrame frame)
+    private bool DropAnUnansweredCall(RequestId id)
     {
-        if (RelayFrame.IdMember(frame.Params, "requestId"u8) is not { } id)
-        {
-            return false;
-        }
-
         if (_subscriptions.Remove(id))
         {
             // The relay's own subscription: no answer, and nothing for the background to hear of.
