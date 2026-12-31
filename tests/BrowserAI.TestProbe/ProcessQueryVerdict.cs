@@ -49,4 +49,12 @@ internal static class ProcessQueryVerdict
         AccessDenied => Verdict.Exited,
         _ => Verdict.Unreadable,
     };
+
+    /// <summary>Classifies a pid that opened, by the creation time that the walk has for it and the one it has now.</summary>
+    /// <param name="walked">The walk's, or 0 when the walk could not read it. Then nothing says whether this is the same process.</param>
+    /// <param name="now">The one of the process that has the pid now.</param>
+    public static Verdict ForCreationTime(long walked, long now) =>
+        walked is 0 ? Verdict.Unreadable
+        : walked == now ? Verdict.Queried
+        : Verdict.Exited;
 }

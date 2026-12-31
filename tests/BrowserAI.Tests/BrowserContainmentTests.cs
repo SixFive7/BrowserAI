@@ -170,7 +170,6 @@ internal sealed class BrowserContainmentTests
                 "job-launcher",
                 scratch.Path,
                 readyFile,
-                // The launcher waits as long as this test does, so that there is one limit and not a hidden tighter one.
                 ReportPatience.TotalSeconds.ToString(CultureInfo.InvariantCulture),
                 RepositoryPayload.Layout.NodeExecutable,
                 driver,
@@ -184,7 +183,9 @@ internal sealed class BrowserContainmentTests
         // here on.
         var launcherCreated = ProcessIdentity.CreationTimeOf(launcher.Id);
 
-        await LauncherWait.ForDoneAsync(donePath, ReportPatience, scratch.Path, launcher.Id, launcherCreated);
+        // The launcher has that patience for the driver's ready file and again for the tree to stop growing. This wait is
+        // longer than both, so the launcher's own account of what it waited for comes first.
+        await LauncherWait.ForDoneAsync(donePath, (ReportPatience * 2) + TestDefaults.InProcessHang, scratch.Path, launcher.Id, launcherCreated);
 
         var reportPath = Path.Combine(scratch.Path, "report.json");
         var report = (JsonObject)JsonNode.Parse(await File.ReadAllTextAsync(reportPath))!;

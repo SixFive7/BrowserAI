@@ -748,10 +748,13 @@ internal static partial class JobProbe
             return Reading.Unreadable($"GetProcessTimes failed with {Marshal.GetLastPInvokeError().ToString(CultureInfo.InvariantCulture)}");
         }
 
-        return created == entry.CreatedFileTime
-            ? Read(handle, job)
-            : Reading.Exited(
-                $"its pid now names a process created at {created.ToString(CultureInfo.InvariantCulture)}, and not the one the walk listed, so that one had exited between the walk and the query");
+        return ProcessQueryVerdict.ForCreationTime(entry.CreatedFileTime, created) switch
+        {
+            ProcessQueryVerdict.Verdict.Queried => Read(handle, job),
+            ProcessQueryVerdict.Verdict.Exited => Reading.Exited(
+                $"its pid now names a process created at {created.ToString(CultureInfo.InvariantCulture)}, and not the one the walk listed, so that one had exited between the walk and the query"),
+            _ => Reading.Unreadable("the walk could not read when this process was created, so nothing says whether its pid still names the same one"),
+        };
     }
 
     /// <summary>

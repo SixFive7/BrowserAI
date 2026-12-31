@@ -151,6 +151,12 @@ internal sealed class JobContainmentTests
                 .IsEqualTo(ProcessQueryVerdict.Verdict.Unreadable)
                 .Because($"{unrelated} is not a pid that vanished and nothing here may absorb it");
         }
+
+        // A pid that opens is the walked process when its creation time is the same. A walk that could not read that time
+        // knows nothing, and a live process must not pass for one that has gone.
+        await Assert.That(ProcessQueryVerdict.ForCreationTime(walked: 500, now: 500)).IsEqualTo(ProcessQueryVerdict.Verdict.Queried);
+        await Assert.That(ProcessQueryVerdict.ForCreationTime(walked: 500, now: 600)).IsEqualTo(ProcessQueryVerdict.Verdict.Exited);
+        await Assert.That(ProcessQueryVerdict.ForCreationTime(walked: 0, now: 600)).IsEqualTo(ProcessQueryVerdict.Verdict.Unreadable);
     }
 
     /// <summary>
