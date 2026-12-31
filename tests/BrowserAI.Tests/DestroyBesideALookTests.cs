@@ -376,17 +376,10 @@ internal sealed class DestroyBesideALookTests
             made += answers.Count;
             answered += answers.Count(look => (bool?)look.Answer["isError"] is not true);
 
-            // A look that meets the deletion at each of its tries says that it could not read the record, once its time for
-            // that is over. On a busy PC two tries can be that far apart. One that says so sooner did not wait.
-            var late = answers.Where(static look => look.Took >= SessionTimes.RecordReopenPatience && TextOf(look.Answer).Contains(CouldNotRead, StringComparison.Ordinal)).ToList();
-
-            refusedLate += late.Count;
+            refusedLate += answers.Count(static look => SaysItCouldNotRead(TextOf(look.Answer)));
             wrong.AddRange(answers
-                .Except(late)
-                .Select(static look => (Refused: (bool?)look.Answer["isError"] is true, look.Took, Text: TextOf(look.Answer)))
-                .Where(look => look.Refused != look.Text.Contains(NothingThere, StringComparison.Ordinal)
-                    || look.Text.Contains("UNKNOWN, not empty", StringComparison.Ordinal))
-                .Select(look => $"round {round}, a look of {look.Took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms: {look.Text}"));
+                .Where(static look => !IsToldWhatIsTrue(look.Answer, look.Took))
+                .Select(look => $"round {round}, a look of {look.Took.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)} ms: {TextOf(look.Answer)}"));
         }
 
         await OutputLine.SayAsync(
@@ -476,12 +469,21 @@ internal sealed class DestroyBesideALookTests
         await File.WriteAllBytesAsync(shared, []);
 
         SqliteException? met;
+        SessionToolException? refused;
 
         // It asks for what a deletion asks for, shares everything, and still refuses SQLite.
         await using (new FileStream(shared, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.Asynchronous | FileOptions.DeleteOnClose))
         {
             met = await Assert.That(async () => await (await SessionStore.OpenForReadingAsync(path.DataFile)).CloseAsync()).Throws<SqliteException>();
+
+            // The page of a look that had read the record before.
+            refused = await Assert.That(async () => await CatchUpTool.PageOfAsync(path, origin: string.Empty, skip: 0, page: 1)).Throws<SessionToolException>();
         }
+
+        // The race above takes that refusal for a true answer once the time for it is over, and only as an error.
+        await Assert.That(IsToldWhatIsTrue(answered(isError: true), SessionTimes.RecordReopenPatience)).IsTrue().Because(refused!.Message);
+        await Assert.That(IsToldWhatIsTrue(answered(isError: true), TimeSpan.Zero)).IsFalse().Because(refused.Message);
+        await Assert.That(IsToldWhatIsTrue(answered(isError: false), SessionTimes.RecordReopenPatience)).IsFalse().Because(refused.Message);
 
         await Assert.That(met!.Result).IsEqualTo(Sqlite.CannotOpen);
 
@@ -492,6 +494,12 @@ internal sealed class DestroyBesideALookTests
         // Any other refusal is taken for the answer, and so is every refusal when the caller has no time.
         await Assert.That(await TimesAskedAsync(path, Sqlite.NotADatabase, SessionTimes.RenameBudget)).IsEqualTo(1);
         await Assert.That(await TimesAskedAsync(path, met.Result, TimeSpan.Zero)).IsEqualTo(1);
+
+        JsonObject answered(bool isError) => new()
+        {
+            ["isError"] = isError,
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = refused!.Message }),
+        };
     }
 
     /// <summary>
@@ -635,6 +643,31 @@ internal sealed class DestroyBesideALookTests
 
     /// <summary>What a look says of a record that is there and that SQLite could not open or read.</summary>
     private const string CouldNotRead = "is there and BrowserAI could not read it: ";
+
+    /// <summary>What it says when that happens at its second read, for the page.</summary>
+    private const string CouldNotReadThePage = "could not be read for page ";
+
+    /// <summary>
+    /// Whether an answer is a refusal of a look that could not read the record. It opens with the record's path, and the
+    /// answer of a look that did read the session can hold that sentence further on, as the failure of an earlier look.
+    /// </summary>
+    private static bool SaysItCouldNotRead(string text) =>
+        text.StartsWith('\'', StringComparison.Ordinal) && (text.Contains(CouldNotRead, StringComparison.Ordinal) || text.Contains(CouldNotReadThePage, StringComparison.Ordinal));
+
+    /// <summary>Whether a look beside a destroy got a true answer.</summary>
+    /// <remarks>
+    /// A look that meets the deletion at each of its tries says that it could not read the record, once its time for that is
+    /// over. On a busy PC two tries can be that far apart. One that says so sooner did not wait.
+    /// </remarks>
+    private static bool IsToldWhatIsTrue(JsonObject answer, TimeSpan took)
+    {
+        var refused = (bool?)answer["isError"] is true;
+        var text = TextOf(answer);
+
+        return SaysItCouldNotRead(text)
+            ? refused && took >= SessionTimes.RecordReopenPatience
+            : refused == text.Contains(NothingThere, StringComparison.Ordinal) && !text.Contains("UNKNOWN, not empty", StringComparison.Ordinal);
+    }
 
     private static async Task<List<(JsonObject Answer, TimeSpan Took)>> LooksAsync(HostConnection looker, string directory, int times)
     {
