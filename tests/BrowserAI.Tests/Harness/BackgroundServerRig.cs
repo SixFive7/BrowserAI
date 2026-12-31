@@ -670,6 +670,7 @@ internal sealed class BackgroundPipeClient : IDisposable
                 throw new TimeoutException($"'{method}' still ran {TestDefaults.BrowserHang.TotalMinutes:F0} minutes after its first answer: {answer.Text}");
             }
 
+            StillRunning.FollowedAgain((string?)parameters?["name"] ?? method, began.Elapsed);
             answer = await askAsync(StillRunning.Fetching(call, parameters));
         }
 
