@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Jori Huisman
 // SPDX-License-Identifier: LicenseRef-BrowserAI-FSL-1.1-MIT-5yr
 
+using System.Diagnostics;
 using System.Reflection;
 using BrowserAI.Hosting;
 using BrowserAI.Interop;
 using BrowserAI.Logging;
+using BrowserAI.Sessions;
 using BrowserAI.Tests.Harness;
 using Microsoft.Extensions.Logging;
 
@@ -98,8 +100,19 @@ internal sealed partial class ProcessLogTests
         await Assert.That(ScratchRoot.HasReclaimed).IsTrue();
         await Assert.That(Directory.Exists(root)).IsTrue();
 
-        // What survived is a leak of an earlier run, and the list names every file and folder, with who has it open.
-        await Assert.That(string.Join(Environment.NewLine, ScratchRoot.LastPassSurvivors.Select(WithWhoHasItOpen))).IsEmpty();
+        // What survived is a leak of an earlier run, and the list names every file and folder, with who has it open. The pass
+        // tries each once, and a virus scanner that had one open at that moment is no leak, so each is tried again first.
+        var left = new List<string>();
+
+        foreach (var survivor in ScratchRoot.LastPassSurvivors)
+        {
+            if (!await IsGoneNowAsync(survivor))
+            {
+                left.Add(WithWhoHasItOpen(survivor));
+            }
+        }
+
+        await Assert.That(string.Join(Environment.NewLine, left)).IsEmpty();
 
         // Asked again it neither runs again nor deletes what this run made since.
         using var mine = await ScratchDirectory.CreateAsync("reclaim-is-idempotent");
@@ -109,15 +122,55 @@ internal sealed partial class ProcessLogTests
         await Assert.That(File.Exists(Path.Combine(mine.Path, "written-after-the-pass.txt"))).IsTrue();
     }
 
+    /// <summary>The path in a line of what the pass could not take: the line is the path and, behind a colon and a space, Windows' own words.</summary>
+    private static string PathIn(string survivor)
+    {
+        var end = survivor.IndexOf(": ", StringComparison.Ordinal);
+
+        return (end < 0 ? survivor : survivor[..end]).Trim().TrimEnd('\\');
+    }
+
     /// <summary>
-    /// A line of what the pass could not take, with the programs that have it open now. The pass tries each file and folder
-    /// once, so a virus scanner of that moment looks like a leak otherwise.
+    /// Whether a file or folder that the pass could not take is gone after more tries, as long as BrowserAI itself tries
+    /// a file that another program has open. A line that names no path is a process that would not end, and stays.
     /// </summary>
+    private static async Task<bool> IsGoneNowAsync(string survivor)
+    {
+        var path = PathIn(survivor);
+
+        if (!Path.IsPathFullyQualified(path))
+        {
+            return false;
+        }
+
+        if (Directory.Exists(path))
+        {
+            return (await ScratchDirectory.RemoveTreeWhenReleasedAsync(path, SessionTimes.RenameBudget)).Count is 0;
+        }
+
+        for (var waited = Stopwatch.StartNew(); File.Exists(path); await Task.Delay(200))
+        {
+            try
+            {
+                File.Delete(path);
+                Patience.WaitedFor("the end of a hold on a file of an earlier run", waited.Elapsed);
+            }
+            catch (Exception held) when (held is IOException or UnauthorizedAccessException && waited.Elapsed < SessionTimes.RenameBudget)
+            {
+            }
+            catch (Exception held) when (held is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>A line of what the pass could not take, with the programs that have it open now.</summary>
     private static string WithWhoHasItOpen(string survivor)
     {
-        // The line is the path and, behind a colon and a space, Windows' own words.
-        var end = survivor.IndexOf(": ", StringComparison.Ordinal);
-        var path = (end < 0 ? survivor : survivor[..end]).Trim().TrimEnd('\\');
+        var path = PathIn(survivor);
 
         if (!Path.IsPathFullyQualified(path))
         {

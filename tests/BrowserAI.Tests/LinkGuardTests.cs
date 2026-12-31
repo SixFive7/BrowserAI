@@ -273,6 +273,9 @@ internal sealed partial class LinkGuardTests
 
             var (held, other) = heldIsTheModule ? (module, config) : (config, module);
 
+            // BrowserAI tries once, and a virus scanner can still be reading the file that nobody is to hold here.
+            await TestFiles.WaitUntilOthersLetGoAsync(other);
+
             await using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.Asynchronous))
             {
                 await ChildLaunch.DeleteFilesAsync(config);

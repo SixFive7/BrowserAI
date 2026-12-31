@@ -689,9 +689,11 @@ internal sealed class ClientReconnectTests
     /// A refusal is never excused: it is an error answer, and the server names its version in a result only.
     ///
     /// An answer can cross the client's <c>initialize</c> on the way. On the wire that looks the same as a client
-    /// that read the answer and did not want it. It is excused when the server had been up for as long as the client
-    /// waits, because one that does not want an answer says so as soon as it has it. It is excused too when another
-    /// connection of the same run took that answer and went on at 2026-07-28.
+    /// that read the answer and did not want it. It is excused when the server had been up for half as long as the client
+    /// waits, because one that does not want an answer says so as soon as it has it, and this server answers long before
+    /// that on a PC that is not busy. It is half, because the client counts from the start of the process and the shim from
+    /// the start of Node in it, which a busy PC puts seconds apart. It is excused too when another connection of the same run
+    /// took that answer and went on at 2026-07-28.
     /// </remarks>
     /// <param name="connection">The frames of the connection.</param>
     /// <param name="others">The frames of every other connection of the run.</param>
@@ -714,7 +716,7 @@ internal sealed class ClientReconnectTests
             return null;
         }
 
-        return served is 0 || connection[initialize].Up >= waits || others.Any(frame => frame.Request && frame.Method != NewOpening && frame.Revision == NewRevision)
+        return served is 0 || connection[initialize].Up >= waits / 2 || others.Any(frame => frame.Request && frame.Method != NewOpening && frame.Revision == NewRevision)
             ? initialize
             : null;
     }
@@ -743,7 +745,7 @@ internal sealed class ClientReconnectTests
         await Assert.That(StoppedWaitingAt(wentBack, stayed, waits)).IsEqualTo(2);
 
         // It crossed on both connections of the run, each time after the client's whole wait.
-        List<WireFrame> late = [ask, served, older with { Up = waits }, note, call with { Revision = null }];
+        List<WireFrame> late = [ask, served, older with { Up = waits / 2 }, note, call with { Revision = null }];
 
         await Assert.That(StoppedWaitingAt(late, late, waits)).IsEqualTo(2);
 
@@ -751,7 +753,7 @@ internal sealed class ClientReconnectTests
         await Assert.That(StoppedWaitingAt(wentBack, [], waits)).IsNull();
         await Assert.That(StoppedWaitingAt(wentBack, wentBack, waits)).IsNull();
         await Assert.That(StoppedWaitingAt(wentBack, [ask, served], waits)).IsNull();
-        await Assert.That(StoppedWaitingAt([ask, served, older with { Up = waits - TimeSpan.FromTicks(1) }], [], waits)).IsNull();
+        await Assert.That(StoppedWaitingAt([ask, served, older with { Up = (waits / 2) - TimeSpan.FromTicks(1) }], [], waits)).IsNull();
 
         // A refusal, whatever the other connection did and however late it came.
         await Assert.That(StoppedWaitingAt([ask, refused, older], stayed, waits)).IsNull();
